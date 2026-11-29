@@ -81,6 +81,26 @@ function vbRefPiece(val){
   const t=m?m[0]:"";
   return t.length>=4&&/\d/.test(t)&&/[A-Za-z]/.test(t)?t:"";
 }
+/* « LED rouge Vf < 2 V » : {coul:"red", vfMax:2} ; null si ce n'est pas une LED en clair */
+const VB_COULEURS={rouge:"red",vert:"green",verte:"green",bleu:"blue",bleue:"blue",jaune:"yellow",
+  orange:"orange",blanc:"white",blanche:"white",ambre:"amber"};
+const VB_COUL_RE=/\b(red|green|blue|yellow|orange|white|amber)\b/gi;
+function vbLed(val){
+  const t=String(val||"");
+  if(!/\bLED\b/i.test(t))return null;
+  const m=t.toLowerCase().match(/\b(rouge|verte?|bleue?|jaune|orange|blanche?|ambre|red|green|blue|yellow|white|amber)\b/);
+  const vf=t.replace(",",".").match(/vf\s*[<≤]\s*(\d+(?:\.\d+)?)/i);
+  return {coul:m?(VB_COULEURS[m[1]]||m[1]):"",vfMax:vf?parseFloat(vf[1]):null};
+}
+/* Vf de la fiche (« 1.8V~2.4V » → 2.4, le pire) ; null si la fiche ne le dit pas */
+function vbVf(part){
+  const s=part.specs||part.key_specs||part.attributes;
+  const ent=Array.isArray(s)?s.map(a=>a&&[a.name,a.value]):s&&typeof s==="object"?Object.entries(s):[];
+  const e=ent.find(x=>x&&/forward\s*voltage|\bvf\b/i.test(x[0]));
+  if(!e)return null;
+  const v=[...String(e[1]).replace(",",".").matchAll(/(\d+(?:\.\d+)?)\s*V(?![a-z])/gi)].map(m=>+m[1]);
+  return v.length?Math.max(...v):null;
+}
 /* Pièce JLCPCB face à une ligne de BOM : {statut:"ok"|"revoir"|"bloque", notes}. */
 function vbJuger(g,part,besoin){
   const notes=[];let statut="ok";
@@ -104,6 +124,19 @@ function vbJuger(g,part,besoin){
     const ob=vbTol(g.val), op=vbTol(carac);
     if(ob!=null&&op==null){pire("revoir");notes.push("tolérance illisible dans la fiche JLCPCB");}
     if(ob!=null&&op!=null&&op>ob){pire("revoir");notes.push("tolérance "+op+" % au lieu de "+ob+" %");}
+  }else if(vbLed(g.val)){
+    const {coul,vfMax}=vbLed(g.val);
+    if(coul){
+      const lues=[...carac.matchAll(VB_COUL_RE)].map(m=>m[1].toLowerCase());
+      if(!lues.length){pire("revoir");notes.push("couleur illisible dans la fiche JLCPCB");}
+      else if(!lues.includes(coul)){pire("bloque");notes.push("couleur "+lues[0]+" au lieu de "+coul);}
+    }
+    if(vfMax!=null){
+      const vf=vbVf(part);
+      if(vf==null){pire("revoir");notes.push("Vf illisible dans la fiche JLCPCB");}
+      else if(vf>vfMax){pire("bloque");notes.push("Vf "+vf+" V > "+vfMax+" V");}
+      else if(vf===vfMax)notes.push("Vf "+vf+" V, à la limite");   // Vf typique à 20 mA : plus bas au courant d'une LED témoin
+    }
   }else if(g.val){
     const n=s=>String(s||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
     const a=n(vbRefPiece(g.val)||g.val), b=n(part.model);
@@ -128,6 +161,8 @@ function vbRequete(g){
     return [vbFmt(v,unite).replace(/\s/g,"").replace("µ","u").replace("Ω",""),
       t!=null?t+"V":"",d,vbTol(g.val)!=null?vbTol(g.val)+"%":"",g.pkg,{F:"capacitor",Ω:"resistor",H:"inductor"}[unite]].filter(Boolean).join(" ");
   }
+  const led=vbLed(g.val);
+  if(led)return [led.coul,"LED",g.pkg].filter(Boolean).join(" ");
   return [vbRefPiece(g.val)||g.val,g.pkg].filter(Boolean).join(" ");
 }
 async function vbAppel(nom,args){

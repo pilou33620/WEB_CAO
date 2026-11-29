@@ -5001,6 +5001,16 @@ TA("Vérif BOM JLCPCB : valeur, tension, stock et boîtier jugés, candidats pro
       throw new Error("MCP16251T-I/CH refusé");
     if(vbJuger({refs:["D1"],val:"LED rouge Vf < 2 V",pkg:"0805"},{model:"LED-0805-G",package:"0805",stock:9},1).statut!=="revoir")
       throw new Error("LED quelconque acceptée");
+    // LED en clair : couleur et Vf lus dans la fiche, recherche en anglais
+    {
+      const d={refs:["D200"],val:"LED rouge Vf < 2 V",pkg:"0805"};
+      const led=(desc,vf)=>vbJuger(d,{model:"X",package:"0805",stock:9,description:desc,specs:vf?{"Forward Voltage (VF)":vf}:{}},1);
+      if(vbRequete(d)!=="red LED 0805")throw new Error("requête LED : "+vbRequete(d));
+      if(led("Red 0805 LED","1.8V~2V").statut!=="ok")throw new Error("LED rouge 2 V refusée");
+      if(led("Green 0805 LED","1.8V").statut!=="bloque")throw new Error("LED verte acceptée");
+      if(led("Red 0805 LED","1.9V~2.4V").statut!=="bloque")throw new Error("Vf 2,4 V accepté");
+      if(led("Red 0805 LED","").statut!=="revoir"||led("0805 LED","1.8V").statut!=="revoir")throw new Error("fiche LED illisible");
+    }
     if(!/^MCP16251 SOT-23-6$/.test(vbRequete({refs:["U1"],val:"MCP16251 (boost, 3,3 V réglé)",pkg:"SOT-23-6"})))throw new Error("requête MCP");
     if(!jlcNonPose({ref:"P100",pkg:"Trou metalise diam. trou 1.2mm"})||jlcNonPose({ref:"P1",value:"X",pkg:"Trou x"}))throw new Error("trou métallisé");
     if(vbJuger({refs:["R1"],val:"10k 1%",pkg:"0603"},{package:"0603",stock:9,description:"10kΩ ±5% 0603"},1).statut!=="revoir")
