@@ -78,7 +78,7 @@ const EXPOSE=["capaDecouplage","capaCibleMasse","capaViasExistants","capaViaPlac
   "closeZone","fullBoardZone","zoneMask","labelMask","maskAt","classOf","setNetClass","defaultWidth",
   "applyClasses","jointAt","splitTrack","netTracks","selectNetRouting",
   "deleteNetRouting","autoClass","classOptionsHtml","poserClasseNet","schemaPublie","listNets","mkFp","w2s","runDrc","padsOf",
-  "buildFabFiles","jlcGerberFiles","jlcBomLignes","jlcBomCsvText","jlcCplLignes","ipcAccess","propsEnMil","jlcCplXlsx","normFp","jlcNonPose","jlcFpsAPoser","vbValeur","vbListe","routeJauge","pousseAuDepot","pousseGlisse","accrocheAxes","accrocheGuides","snapNorm","bouclesRetirer","jlcRotation","vbVerifierLigne","vbValeurFiche","vbJuger","vbRequete","vbVerifier","vbAppliquer","exportJlcpcb","gerberCopper","gerberMask","gerberPaste","gerberSilk",
+  "buildFabFiles","jlcGerberFiles","jlcBomLignes","jlcBomCsvText","jlcCplLignes","ipcAccess","propsEnMil","jlcCplXlsx","normFp","jlcNonPose","jlcFpsAPoser","vbValeur","vbListe","routeJauge","pousseAuDepot","pousseGlisse","accrocheAxes","accrocheGuides","snapNorm","bouclesRetirer","jlcRotation","vbVerifierLigne","vbValeurFiche","vbJuger","vbRequete","vbVerifier","vbAppliquer","vbRapport","vbEcartes","exportJlcpcb","gerberCopper","gerberMask","gerberPaste","gerberSilk",
   /* animation 3D de fabrication.zip (41-animation-3d.js) */
   "anim3dDonnees","anim3dPage","anim3dModeles","anim3dPose","anim3dAuto","anim3dExporter","silkTraits","silkRogne","silkContour","SILK_GARDE","fabLivrer","THREE_SOURCE",
   "gerberEdge","gerberOutline","ipcNetlist","ipc317","masterDrawingPdf","noAcc",
@@ -4986,6 +4986,10 @@ TA("Vérif BOM JLCPCB : valeur, tension, stock et boîtier jugés, candidats pro
     if(vbListe({alternatives:[1]}).length!==1||vbListe([1,2]).length!==2||vbListe(null).length)throw new Error("vbListe");
     if(rb.candidats[0].p.lcsc!=="C8")throw new Error("Basic d'abord : "+rb.candidats.map(c=>c.p.lcsc));
     if(rb.candidats.some(c=>c.p.lcsc==="C7"))throw new Error("10 µF proposé pour 100 µF");
+    // le rapport copiable : statut, équivalent coché, recherche et résultats écartés (le 10 µF)
+    const rap=vbRapport(res,5,[[rb.g.refs,"C8"]]);
+    if(!/^\[BLOQUANT\] /m.test(rap)||!rap.includes("[COCHÉ] C8")||!rap.includes("recherche : « ")||!/écarté\(s\) : valeur 10 µF/.test(rap))
+      throw new Error("rapport :\n"+rap);
     const n=vbAppliquer([[rb.g.refs,"C8"]]);
     if(n!==1||b.lcsc!=="C8"||!jlcBomCsvText().includes(",C8"))throw new Error("code non posé");
     // CPL : dessus, anti-horaire (360 − rot) ; dessous, JLCPCB veut l'angle tel quel (180 − l'angle KiCad, lui-même 180 − rot)

@@ -140,6 +140,8 @@ async function vbVerifierLigne(g,nbCartes){
     else{out.part=part;Object.assign(out,vbJuger(g,part,besoin));}
   }else out.notes.push("pas de code LCSC");
   const vus=new Set([g.lcsc]), cand=[];
+  // les résultats écartés et pourquoi : sans cela « aucun équivalent » ne dit pas si la recherche a tourné
+  out.ecartes={n:0,raisons:{}};
   const prendre=r=>{
     for(const p of vbListe(r)){
       if(!p||!p.lcsc||vus.has(p.lcsc))continue;
@@ -148,6 +150,7 @@ async function vbVerifierLigne(g,nbCartes){
       // un équivalent se pose sans y regarder : même valeur lue dans la fiche, même boîtier,
       // tension au moins égale, même diélectrique, tolérance au moins aussi serrée — rien d'« à peu près »
       if(c.statut==="ok")cand.push(c);
+      else{out.ecartes.n++;const k=c.notes.find(n=>!/^Extended/.test(n))||"?";out.ecartes.raisons[k]=(out.ecartes.raisons[k]||0)+1;}
     }
   };
   // les équivalences de JLCPCB d'abord ; d'une pièce fausse (6 pF pour 6,8 µF) elles
@@ -155,7 +158,7 @@ async function vbVerifierLigne(g,nbCartes){
   if(!g.val)return out;   // sans valeur, rien ne dit ce qui serait équivalent
   if(out.part)try{prendre(await vbAppel("jlc_find_alternatives",{lcsc:g.lcsc,same_package:true,limit:10}));}catch(_){}
   if(cand.length<3)
-    try{prendre(await vbAppel("jlc_search",{query:vbRequete(g),limit:20}));}
+    try{out.requete=vbRequete(g);prendre(await vbAppel("jlc_search",{query:out.requete,limit:20}));}
     catch(e){if(!cand.length)out.notes.push("recherche impossible : "+e.message);}
   const lib=c=>VB_LIB[String(c.p.library_type||"").toLowerCase()]??3;
   out.candidats=cand.sort((a,b)=>lib(a)-lib(b)||(+a.p.price||0)-(+b.p.price||0))
@@ -191,20 +194,49 @@ function vbAppliquer(choix,fini){
   else if(fini)fini("indisponible",n);
   return n;
 }
+/* « 12 écartés : valeur 6 pF au lieu de 6,8 µF (8), boîtier 0805 au lieu de 0603 (3) » */
+function vbEcartes(r){
+  const e=r.ecartes;
+  if(!e||!e.n)return "";
+  const top=Object.entries(e.raisons).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([k,n])=>k+" ("+n+")");
+  return e.n+" résultat(s) JLCPCB écarté(s) : "+top.join(", ");
+}
+/* Le rapport en texte brut, à coller dans un message ou un ticket. */
+function vbRapport(res,nbCartes,choix){
+  const nb={ok:0,revoir:0,bloque:0};res.forEach(r=>nb[r.statut]++);
+  const lib={ok:"OK",revoir:"À REVOIR",bloque:"BLOQUANT"};
+  const coche=new Map(choix.map(([refs,l])=>[refs.join(","),l]));
+  const L=["Vérif BOM JLCPCB — "+nbCartes+" carte(s) — "+nb.ok+" OK, "+nb.revoir+" à revoir, "+nb.bloque+" bloquante(s)",""];
+  for(const r of res){
+    const p=r.part, c=coche.get(r.g.refs.join(","));
+    L.push("["+lib[r.statut]+"] "+r.g.refs.join(", ")+" | "+(r.g.val||"—")+" | "+(r.g.pkg||"—")+
+      " | LCSC "+(r.g.lcsc||"—")+(p?" ("+(p.model||"")+", stock "+p.stock+")":"")+" | besoin "+r.besoin);
+    if(p&&p.description)L.push("  fiche : "+p.description);
+    if(r.notes.length)L.push("  notes : "+r.notes.join(" ; "));
+    if(r.requete)L.push("  recherche : « "+r.requete+" »");
+    const e=vbEcartes(r);if(e)L.push("  "+e);
+    for(const k of r.candidats)L.push("  équivalent "+(k.p.lcsc===c?"[COCHÉ] ":"")+k.p.lcsc+" — "+(k.p.model||"")+
+      " · "+(k.p.package||"")+" · stock "+k.p.stock+" · "+(k.p.library_type||"")+(+k.p.price>0?" · prix "+(+k.p.price):""));
+    if(!r.candidats.length&&r.statut!=="ok")L.push("  aucun équivalent sûr trouvé");
+  }
+  return L.join("\n");
+}
 function vbFenetre(){
   if(typeof document==="undefined")return;
   if(!S.fps.length){alert("Pas de composant sur la carte.");return;}
   const m=document.createElement("div");
   m.className="modal";
-  m.innerHTML='<div class="box" style="max-width:920px;width:96vw">'+
+  m.innerHTML='<div class="box" style="width:min(1100px,96vw);max-width:98vw;height:85vh;max-height:96vh;min-width:480px;min-height:320px;resize:both;overflow:hidden;display:flex;flex-direction:column">'+
     '<h3>🔎 Vérif BOM JLCPCB</h3>'+
     '<p style="color:var(--txt-dim);font-size:12.5px;margin:6px 0 10px">Chaque ligne de la BOM JLCPCB est comparée à la base JLCPCB : '+
     'stock, valeur, tension, boîtier, et des équivalents sont proposés ; celui qui est coché part dans la BOM JLCPCB. Points de test, mires et trous de fixation ne sont pas posés et sortent de la BOM et du CPL.</p>'+
     '<div style="display:flex;align-items:center;gap:8px;font-size:12.5px">Nombre de cartes '+
     '<input type="number" id="vbN" min="1" value="5" style="width:70px"> '+
     '<button class="tb on" id="vbGo">Vérifier</button><span id="vbEtat" style="color:var(--txt-dim)"></span></div>'+
-    '<div id="vbRes" style="max-height:60vh;overflow:auto;margin-top:10px"></div>'+
+    '<div id="vbRes" style="flex:1;min-height:0;overflow:auto;margin-top:10px"></div>'+
     '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">'+
+    '<span style="flex:1;color:var(--txt-dim);font-size:11.5px;align-self:center">↘ coin bas-droit : redimensionner</span>'+
+    '<button class="tb" id="vbCopier" disabled>📋 Copier le rapport</button>'+
     '<button class="tb" id="vbFermer">Fermer</button>'+
     '<button class="tb" id="vbAppl" disabled>Appliquer les codes choisis</button>'+
     '<button class="tb" id="vbExp">PCBA JLCPCB .zip</button></div></div>';
@@ -212,7 +244,7 @@ function vbFenetre(){
   const $m=id=>m.querySelector("#"+id), close=()=>m.remove();
   m.onclick=e=>{if(e.target===m)close();};
   $m("vbFermer").onclick=close;
-  let res=[];
+  let res=[], nbCartes=5;
   const choisis=()=>{
     const choix=[];
     res.forEach((r,i)=>{
@@ -235,7 +267,8 @@ function vbFenetre(){
     const nb={ok:0,revoir:0,bloque:0};res.forEach(r=>nb[r.statut]++);
     $m("vbEtat").textContent=nb.ok+" OK, "+nb.revoir+" à revoir, "+nb.bloque+" bloquante(s).";
     $m("vbRes").innerHTML='<table style="width:100%;border-collapse:collapse;font-size:12px">'+
-      '<tr style="text-align:left"><th>Repères</th><th>Valeur</th><th>Boîtier</th><th>Pièce JLCPCB</th><th>Stock</th><th>État</th></tr>'+
+      '<colgroup><col style="width:12%"><col style="width:12%"><col style="width:11%"><col><col style="width:8%"><col style="width:20%"></colgroup>'+
+      '<tr style="text-align:left;position:sticky;top:0;background:var(--panel)"><th>Repères</th><th>Valeur</th><th>Boîtier</th><th>Pièce JLCPCB</th><th>Stock / besoin</th><th>État</th></tr>'+
       res.map((r,i)=>{
         const p=r.part;
         // pré-coché : le meilleur équivalent quand la ligne n'a pas de pièce utilisable
@@ -248,14 +281,19 @@ function vbFenetre(){
         return '<tr style="border-top:1px solid var(--line,#444);vertical-align:top">'+
           '<td>'+esc(r.g.refs.join(", "))+'</td><td>'+esc(r.g.val)+'</td><td>'+esc(r.g.pkg)+'</td>'+
           '<td>'+(p?esc(r.g.lcsc)+' — '+esc(p.model||"")+'<br><span style="color:var(--txt-dim)">'+esc(p.description||"")+'</span>':esc(r.g.lcsc||"—"))+
-          (cand?'<div style="margin-top:4px"><span style="color:var(--txt-dim)">Équivalents :</span>'+(r.g.lcsc?'<label style="display:block"><input type="radio" name="vb'+i+'" value=""'+(pre?"":" checked")+'> garder '+esc(r.g.lcsc)+'</label>':"")+cand+'</div>':"")+'</td>'+
-          '<td>'+(p?esc(p.stock)+" / "+r.besoin:"")+'</td>'+
-          '<td style="color:'+couleur[r.statut]+'"><b>'+libelle[r.statut]+'</b>'+(r.notes.length?'<br>'+esc(r.notes.join(" ; ")):"")+'</td></tr>';
+          (cand?'<div style="margin-top:4px"><span style="color:var(--txt-dim)">Équivalents (le coché part dans la BOM) :</span>'+
+            '<label style="display:block"><input type="radio" name="vb'+i+'" value=""'+(pre?"":" checked")+'> '+(r.g.lcsc?'garder '+esc(r.g.lcsc):'aucun')+'</label>'+cand+'</div>':
+            (r.statut!=="ok"?'<div style="margin-top:4px;color:var(--txt-dim)">Aucun équivalent sûr trouvé'+(vbEcartes(r)?' — '+esc(vbEcartes(r)):"")+'</div>':""))+'</td>'+
+          '<td>'+(p?esc(p.stock):"—")+" / "+r.besoin+'</td>'+
+          '<td style="color:'+couleur[r.statut]+'"><b style="white-space:nowrap">'+libelle[r.statut]+'</b>'+(r.notes.length?'<br>'+esc(r.notes.join(" ; ")):"")+
+          (pre?'<br><span style="color:var(--green,#3a3)">→ équivalent coché, appliqué à l\'export</span>':"")+'</td></tr>';
       }).join("")+'</table>';
     $m("vbAppl").disabled=!res.some(r=>r.candidats.length);
+    $m("vbCopier").disabled=!res.length;
   };
+  $m("vbCopier").onclick=()=>pcbCopierTexte(vbRapport(res,nbCartes,choisis()),"Rapport de vérif BOM copié.");
   $m("vbGo").onclick=async()=>{
-    const n=Math.max(1,Math.floor(+$m("vbN").value||1));
+    const n=nbCartes=Math.max(1,Math.floor(+$m("vbN").value||1));
     $m("vbGo").disabled=true;
     try{res=await vbVerifier(n,(i,t)=>{$m("vbEtat").textContent="Ligne "+(i+1)+" / "+t+"…";});rendre();}
     catch(e){$m("vbEtat").textContent="Échec : "+e.message;}
