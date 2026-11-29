@@ -435,13 +435,14 @@ fn la_chaine_de_parametres_ami_s_ecrit_et_se_relit() {
 /// volee : AMI_Init applique la FFE a l'impulsion, AMI_GetWave a la forme d'onde, bloc apres
 /// bloc ; le chemin n'est accepte que sous une racine ; une bibliotheque sans AMI_Init n'est pas
 /// un modele. Sans compilateur, le cas ne verifie que les refus.
+/// -ffp-contract=off : clang (Mac) fusionnerait 0.7*x - 0.3*y en FMA, au dernier chiffre pres de la reference.
 #[test]
 fn le_modele_ami_s_execute() {
     let d = std::env::temp_dir().join(format!("ami_essai_{}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
     let so = d.join("ami_ffe.so");
     let source = format!("{}/essais/ami_ffe.c", env!("CARGO_MANIFEST_DIR"));
-    let compile = std::process::Command::new("cc").args(["-shared", "-fPIC", "-O1", "-o"]).arg(&so).arg(&source).status();
+    let compile = std::process::Command::new("cc").args(["-shared", "-fPIC", "-O1", "-ffp-contract=off", "-o"]).arg(&so).arg(&source).status();
     if compile.is_ok_and(|s| s.success()) {
         let racine = d.to_string_lossy().into_owned();
         let chemin = chemin_bibliotheque_ami("ami_ffe.so", &[&racine]).unwrap();
