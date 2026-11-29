@@ -666,6 +666,7 @@ function refreshPanels(){
                 opt.dataset.sim = m["Modèle Simulation"] || m["Modele Simulation"] || "";
                 opt.dataset.mpn = m["Part Number"] || m["Part Number "] || "";
                 opt.dataset.mfr = m["Manufacturer"] || "";
+                opt.dataset.lcsc = /^C\d+$/i.test(String(m["vendor reference"] || "").trim()) ? String(m["vendor reference"]).trim().toUpperCase() : "";
                 listSel.appendChild(opt);
             }
         };
@@ -679,6 +680,7 @@ function refreshPanels(){
             el.csvPartName = opt.value;
             el.csvMpn = opt.dataset.mpn;
             if (opt.dataset.mfr) el.manufacturer = opt.dataset.mfr;
+            if (opt.dataset.lcsc) el.lcsc = opt.dataset.lcsc; else delete el.lcsc;   // pas le code de la pièce d'avant
             if (opt.dataset.val) icRetouche(el, () => { el.value = opt.dataset.val; });
             if (opt.dataset.sch) el.symSch = opt.dataset.sch;
             if (opt.dataset.fp) {

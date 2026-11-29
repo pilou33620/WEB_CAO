@@ -2915,6 +2915,12 @@ T("catalogue sans symbole connu : un connecteur et un régulateur reçoivent un 
   const j=addComp(schTypeDuCatalogue(it),200,200);
   schPoserDepuisCatalogue(j,it);
   if(pinsOf(j).length!==4||!/^J\d/.test(j.ref)) throw new Error("connecteur 4 points du catalogue : "+pinsOf(j).length+" broche(s), repère "+j.ref);
+  // le code LCSC de la ligne part avec le composant ; « xx » n'en est pas un
+  const r=addComp("resistor",300,200);
+  schPoserDepuisCatalogue(r,{"Part Name":"R0402_22K","Reference designator Prefix":"R","vendor reference":"c25768"});
+  if(r.lcsc!=="C25768") throw new Error("code LCSC du catalogue : "+r.lcsc);
+  schPoserDepuisCatalogue(r,{"Part Name":"R0402_X","Reference designator Prefix":"R","vendor reference":"xx"});
+  if("lcsc" in r) throw new Error("« xx » pris pour un code, ou code de la pièce d'avant gardé : "+r.lcsc);
 });
 T("édition du composant : l'ouvrir ne fige pas les broches (largeur d'un DIP, changement de type)",()=>{
   const u = C("ic", 10, 10, {ref:"U1", npins:8}), r = C("resistor", 30, 10, {ref:"R1"});

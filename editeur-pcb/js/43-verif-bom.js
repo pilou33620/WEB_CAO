@@ -158,8 +158,9 @@ function vbRequete(g){
   const unite=vbUnite(g.refs[0]), v=vbValeur(g.val);
   if(unite&&v!=null){
     const t=vbTension(g.val.split("/").slice(1).join("/")||""), d=vbDiel(g.val);
-    return [vbFmt(v,unite).replace(/\s/g,"").replace("µ","u").replace("Ω",""),
-      t!=null?t+"V":"",d,vbTol(g.val)!=null?vbTol(g.val)+"%":"",g.pkg,{F:"capacitor",Ω:"resistor",H:"inductor"}[unite]].filter(Boolean).join(" ");
+    // l'unité reste et le boîtier se réduit à sa taille : « 10 0402 resistor » et « 0402R » se lisent 402 Ω ; pas de tolérance, filtre exact chez JLCPCB (0,5 % écarterait 0,1 %)
+    return [vbFmt(v,unite).replace(/\s/g,"").replace("µ","u"),
+      t!=null?t+"V":"",d,/^\d{4,5}$/.test(vbBoitier(g.pkg))?vbBoitier(g.pkg):g.pkg,{F:"capacitor",Ω:"resistor",H:"inductor"}[unite]].filter(Boolean).join(" ");
   }
   const led=vbLed(g.val);
   if(led)return [led.coul,"LED",g.pkg].filter(Boolean).join(" ");

@@ -1112,6 +1112,9 @@ function schPoserDepuisCatalogue(el, it){
   el.csvMpn = it["Part Number"] || it["Part Number "] || "";
   if(it["Manufacturer"]) el.manufacturer = it["Manufacturer"];
   if(it["Value"]) el.value = it["Value"];
+  // le code LCSC de la ligne (« xx » quand il n'y en a pas) : il part dans la BOM JLCPCB
+  const lcsc = String(it["vendor reference"] || "").trim();
+  if(/^C\d+$/i.test(lcsc)) el.lcsc = lcsc.toUpperCase(); else delete el.lcsc;
   const sym = it["Empreinte Schématique"] || it["Empreinte Schematique"] || "";
   if(sym) el.symSch = sym;
   const pref = String(it["Reference designator Prefix"] || "").trim().toUpperCase();

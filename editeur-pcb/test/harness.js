@@ -5011,6 +5011,8 @@ TA("Vérif BOM JLCPCB : valeur, tension, stock et boîtier jugés, candidats pro
       if(led("Red 0805 LED","1.9V~2.4V").statut!=="bloque")throw new Error("Vf 2,4 V accepté");
       if(led("Red 0805 LED","").statut!=="revoir"||led("0805 LED","1.8V").statut!=="revoir")throw new Error("fiche LED illisible");
     }
+    if(vbRequete({refs:["R1"],val:"10R",pkg:"0402"})!=="10Ω 0402 resistor"||vbRequete({refs:["R1"],val:"64,9k 0,5%",pkg:"0402R"})!=="64.9kΩ 0402 resistor")
+      throw new Error("requête résistance : "+vbRequete({refs:["R1"],val:"10R",pkg:"0402"}));
     if(!/^MCP16251 SOT-23-6$/.test(vbRequete({refs:["U1"],val:"MCP16251 (boost, 3,3 V réglé)",pkg:"SOT-23-6"})))throw new Error("requête MCP");
     if(!jlcNonPose({ref:"P100",pkg:"Trou metalise diam. trou 1.2mm"})||jlcNonPose({ref:"P1",value:"X",pkg:"Trou x"}))throw new Error("trou métallisé");
     if(vbJuger({refs:["R1"],val:"10k 1%",pkg:"0603"},{package:"0603",stock:9,description:"10kΩ ±5% 0603"},1).statut!=="revoir")
@@ -5022,6 +5024,16 @@ TA("Vérif BOM JLCPCB : valeur, tension, stock et boîtier jugés, candidats pro
     const rap=vbRapport(res,5,[[rb.g.refs,"C8"]]);
     if(!/^\[BLOQUANT\] /m.test(rap)||!rap.includes("[COCHÉ] C8")||!rap.includes("recherche : « ")||!/écarté\(s\) : valeur 10 µF/.test(rap))
       throw new Error("rapport :\n"+rap);
+    // sans code au schéma ni sur la carte : celui de la LIB, retrouvé par la Part Name (jamais « xx »)
+    {
+      const lib0=window.CSV_LIB, r1=S.fps.find(f=>f.csvPartName&&!f.lcsc);
+      try{
+        window.CSV_LIB=[{"Part Name":r1.csvPartName,"vendor reference":"C2119"}];
+        if(!jlcBomLignes().some(g=>g.refs.includes(r1.ref)&&g.lcsc==="C2119"))throw new Error("code de la LIB absent de la BOM");
+        window.CSV_LIB=[{"Part Name":r1.csvPartName,"vendor reference":"xx"}];
+        if(jlcBomLignes().some(g=>g.refs.includes(r1.ref)&&g.lcsc))throw new Error("« xx » pris pour un code LCSC");
+      }finally{window.CSV_LIB=lib0;}
+    }
     const n=vbAppliquer([[rb.g.refs,"C8"]]);
     if(n!==1||b.lcsc!=="C8"||!jlcBomCsvText().includes(",C8"))throw new Error("code non posé");
     // CPL : dessus, anti-horaire (360 − rot) ; dessous, JLCPCB veut l'angle tel quel (180 − l'angle KiCad, lui-même 180 − rot)

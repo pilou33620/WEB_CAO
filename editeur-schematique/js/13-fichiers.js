@@ -420,7 +420,8 @@ function bomRows(variante){
       const fpPcb = c.fpPcb || (entry ? entry["Empreinte PCB"] : "") || "";
       const pkg = c.pkg || (fpPcb ? String(fpPcb).replace(/^.*[\\\/]/, "").replace(/\.json$/i, "") : "") || (entry ? entry["Package type"] : "") || "";
       const desc = c.desc || (entry ? entry["Description"] : "") || "";
-      const lcsc = c.lcsc || (entry ? (entry["Code LCSC"] || entry["vendor reference"]) : "") || "";
+      const lcscLib = entry ? String(entry["Code LCSC"] || entry["vendor reference"] || "").trim() : "";
+      const lcsc = c.lcsc || (/^C\d+$/i.test(lcscLib) ? lcscLib : "");   // « xx » n'est pas un code
       const mouser = c.mouser_part || c.mouser || (entry ? (entry["Réf Mouser"] || entry["Vendor Part Number"]) : "") || "";
       const digikey = c.digikey_part || c.digikey || (entry ? entry["Réf DigiKey"] : "") || "";
       const datasheet = c.datasheet_local || c.datasheet_url || c.datasheet_web || "";

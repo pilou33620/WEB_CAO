@@ -1494,13 +1494,24 @@ function jlcNonPose(fp){
   return fpSansCuivre(fp)||/^(TP|FID|MH)\d/i.test(fp.ref||"")||/test.?point|fiducial|mounting.?hole/i.test(fp.pkg||"")||(!fp.value&&/^trou\b/i.test(fp.pkg||""));
 }
 function jlcFpsAPoser(){return fabFpsMontes().filter(fp=>!jlcNonPose(fp));}
+/* Le code LCSC du catalogue (colonne « vendor reference »), retrouvé par la Part Name
+   ou la référence fabricant exactes : jamais par la valeur, qui donnerait la pièce d'un autre. */
+function jlcCodeLib(fp,c){
+  const lib=(typeof window!=="undefined"&&Array.isArray(window.CSV_LIB))?window.CSV_LIB:[];
+  const k=v=>String(v||"").trim().replace(/^'/,"").toLowerCase();
+  const nom=k(fp.csvPartName), mpn=k(fp.csvMpn||fp.mpn||c.mpn);
+  const l=(nom&&lib.find(l=>k(l["Part Name"])===nom))||
+          (mpn&&lib.find(l=>k(l["manufacturer part Number"])===mpn||k(l["Part Number"])===mpn));
+  const code=l?String(l["vendor reference"]||"").trim():"";
+  return /^C\d+$/i.test(code)?code.toUpperCase():"";
+}
 function jlcBomLignes(){
   let sch=new Map();
   try{if(typeof pcbComposantsSchema==="function")sch=pcbComposantsSchema();}catch(_){}
   const groupes=new Map();
   for(const fp of jlcFpsAPoser()){
     const c=sch.get(fp.ref)||{};
-    const val=fp.value||c.value||c.mpn||"", pkg=fp.pkg||"", lcsc=String(fp.lcsc||c.lcsc||"").trim();   // fp.lcsc : choisi par la Vérif BOM
+    const val=fp.value||c.value||c.mpn||"", pkg=fp.pkg||"", lcsc=String(fp.lcsc||c.lcsc||jlcCodeLib(fp,c)).trim();   // fp.lcsc : choisi par la Vérif BOM
     const k=val+"|"+pkg+"|"+lcsc;
     if(!groupes.has(k))groupes.set(k,{val,pkg,lcsc,refs:[]});
     groupes.get(k).refs.push(fp.ref);
