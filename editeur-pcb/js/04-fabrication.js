@@ -1489,8 +1489,9 @@ function jlcGerberFiles(){
    listerait en « Unmatched components ». H1 est aussi un connecteur
    (header) : un trou de fixation se reconnaît à son empreinte (sans cuivre,
    ou « MountingHole »), pas au seul H */
+/* un trou métallisé sans valeur (passage de fil) n'a rien à poser */
 function jlcNonPose(fp){
-  return fpSansCuivre(fp)||/^(TP|FID|MH)\d/i.test(fp.ref||"")||/test.?point|fiducial|mounting.?hole/i.test(fp.pkg||"");
+  return fpSansCuivre(fp)||/^(TP|FID|MH)\d/i.test(fp.ref||"")||/test.?point|fiducial|mounting.?hole/i.test(fp.pkg||"")||(!fp.value&&/^trou\b/i.test(fp.pkg||""));
 }
 function jlcFpsAPoser(){return fabFpsMontes().filter(fp=>!jlcNonPose(fp));}
 function jlcBomLignes(){

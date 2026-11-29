@@ -4981,6 +4981,28 @@ TA("Vérif BOM JLCPCB : valeur, tension, stock et boîtier jugés, candidats pro
     const gardes=await strict("100n/16VX7R","0603",[["100nF 16V X7R 0603","0603"],["100nF 50V X7R 0603","0603"],
       ["100nF 16V X5R 0603","0603"],["100nF 16V X7R 0805","0805"],["120nF 16V X7R 0603","0603"],["MLCC 0603","0603"]]);
     if(gardes.join("|")!=="100nF 16V X7R 0603|100nF 50V X7R 0603")throw new Error("équivalents approchants : "+gardes.join("|"));
+    // la recherche rend une fiche sans valeur : la fiche complète des meilleurs est relue (cas réel, 20/20 « valeur illisible »)
+    {
+      const f1=global.fetch, lus=[];
+      global.fetch=async(u,o)=>{const q=JSON.parse(o.body);
+        if(q.name==="jlc_get_part"){lus.push(q.arguments.lcsc);
+          return {ok:true,json:async()=>({data:{lcsc:q.arguments.lcsc,model:"CL10A106",package:"0603",stock:1e6,library_type:"basic",
+            description:q.arguments.lcsc==="C40"?"10uF 6.3V X5R 0603":"1uF 6.3V X5R 0603"}})};}
+        return {ok:true,json:async()=>({data:{results:[{lcsc:"C41",model:"A",package:"0603",stock:9e5,library_type:"basic"},
+          {lcsc:"C40",model:"B",package:"0603",stock:1e6,library_type:"basic"}]}})};};
+      try{
+        const l=await vbVerifierLigne({refs:["C1"],val:"10µ / 6,3 V X5R",pkg:"0603",lcsc:""},5);
+        if(l.candidats.map(c=>c.p.lcsc).join()!=="C40"||lus.join()!=="C40,C41"||l.ecartes.n!==1)
+          throw new Error("relecture : "+JSON.stringify({c:l.candidats.map(c=>c.p.lcsc),lus,e:l.ecartes}));
+      }finally{global.fetch=f1;}
+    }
+    // « MCP16251 (boost, 3,3 V réglé) » : la référence est le premier mot ; une valeur en clair (LED rouge) reste à revoir
+    if(vbJuger({refs:["U1"],val:"MCP16251 (boost, 3,3 V réglé)",pkg:"SOT-23-6"},{model:"MCP16251T-I/CH",package:"SOT-23-6",stock:9},1).statut!=="ok")
+      throw new Error("MCP16251T-I/CH refusé");
+    if(vbJuger({refs:["D1"],val:"LED rouge Vf < 2 V",pkg:"0805"},{model:"LED-0805-G",package:"0805",stock:9},1).statut!=="revoir")
+      throw new Error("LED quelconque acceptée");
+    if(!/^MCP16251 SOT-23-6$/.test(vbRequete({refs:["U1"],val:"MCP16251 (boost, 3,3 V réglé)",pkg:"SOT-23-6"})))throw new Error("requête MCP");
+    if(!jlcNonPose({ref:"P100",pkg:"Trou metalise diam. trou 1.2mm"})||jlcNonPose({ref:"P1",value:"X",pkg:"Trou x"}))throw new Error("trou métallisé");
     if(vbJuger({refs:["R1"],val:"10k 1%",pkg:"0603"},{package:"0603",stock:9,description:"10kΩ ±5% 0603"},1).statut!=="revoir")
       throw new Error("5 % accepté pour 1 %");
     if(vbListe({alternatives:[1]}).length!==1||vbListe([1,2]).length!==2||vbListe(null).length)throw new Error("vbListe");

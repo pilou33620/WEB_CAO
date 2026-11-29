@@ -67,11 +67,26 @@ function vbMemeBoitier(a,b){
   if(!x||!y)return true;
   return x===y||(x.length>3&&y.length>3&&(x.includes(y)||y.includes(x)));
 }
+/* Les caractéristiques de la pièce, sous la forme que rend l'outil : objet
+   {Capacitance:"10uF"}, liste [{name,value}] ou texte ; la recherche n'a souvent qu'elles. */
+function vbSpecs(part){
+  const s=part.specs||part.key_specs||part.attributes;
+  if(Array.isArray(s))return s.map(a=>a&&typeof a==="object"?a.value:a).filter(Boolean).join(" ");
+  return s&&typeof s==="object"?Object.values(s).filter(v=>typeof v!=="object").join(" "):String(s||"");
+}
+/* « MCP16251 (boost, 3,3 V réglé) » → « MCP16251 » : le premier mot quand il a l'air
+   d'une référence (chiffre et lettre, 4 caractères au moins), sinon rien */
+function vbRefPiece(val){
+  const m=String(val||"").trim().match(/^[^\s(,;]+/);
+  const t=m?m[0]:"";
+  return t.length>=4&&/\d/.test(t)&&/[A-Za-z]/.test(t)?t:"";
+}
 /* Pièce JLCPCB face à une ligne de BOM : {statut:"ok"|"revoir"|"bloque", notes}. */
 function vbJuger(g,part,besoin){
   const notes=[];let statut="ok";
   const pire=s=>{if(s==="bloque"||statut==="ok")statut=s;};
-  const fiche=[part.description,part.model,part.package].filter(Boolean).join(" ");
+  const carac=[part.description,vbSpecs(part)].filter(Boolean).join(" ");
+  const fiche=[carac,part.model,part.package].filter(Boolean).join(" ");
   const stock=+part.stock||0;
   if(stock<besoin){pire("bloque");notes.push("stock "+stock+" < "+besoin+" demandés");}
   const unite=vbUnite(g.refs[0]), v=vbValeur(g.val);
@@ -79,15 +94,19 @@ function vbJuger(g,part,besoin){
     const vp=vbValeurFiche(fiche,unite);
     if(vp==null){pire("revoir");notes.push("valeur illisible dans la fiche JLCPCB");}
     else if(Math.abs(vp-v)>v*0.01){pire("bloque");notes.push("valeur "+vbFmt(vp,unite)+" au lieu de "+vbFmt(v,unite));}
-    const tb=vbTension(g.val.split("/").slice(1).join("/")||""), tp=vbTension(part.description);
+    // ce que la BOM exige et que la fiche ne dit pas est à revoir : un équivalent ne se pose pas à l'aveugle
+    const tb=vbTension(g.val.split("/").slice(1).join("/")||""), tp=vbTension(carac);
+    if(tb!=null&&tp==null){pire("revoir");notes.push("tension illisible dans la fiche JLCPCB");}
     if(tb!=null&&tp!=null&&tp<tb){pire("bloque");notes.push("tension "+tp+" V < "+tb+" V");}
-    const db=vbDiel(g.val), dp=vbDiel(part.description);
+    const db=vbDiel(g.val), dp=vbDiel(carac);
+    if(db&&!dp){pire("revoir");notes.push("diélectrique illisible dans la fiche JLCPCB");}
     if(db&&dp&&db!==dp){pire("revoir");notes.push("diélectrique "+dp+" au lieu de "+db);}
-    const ob=vbTol(g.val), op=vbTol(part.description);
+    const ob=vbTol(g.val), op=vbTol(carac);
+    if(ob!=null&&op==null){pire("revoir");notes.push("tolérance illisible dans la fiche JLCPCB");}
     if(ob!=null&&op!=null&&op>ob){pire("revoir");notes.push("tolérance "+op+" % au lieu de "+ob+" %");}
   }else if(g.val){
     const n=s=>String(s||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
-    const a=n(g.val), b=n(part.model);
+    const a=n(vbRefPiece(g.val)||g.val), b=n(part.model);
     if(a&&b&&!a.includes(b)&&!b.includes(a)){pire("revoir");notes.push("référence "+part.model+" ≠ « "+g.val+" »");}
   }
   if(g.pkg&&part.package&&!vbMemeBoitier(g.pkg,part.package)){
@@ -107,9 +126,9 @@ function vbRequete(g){
   if(unite&&v!=null){
     const t=vbTension(g.val.split("/").slice(1).join("/")||""), d=vbDiel(g.val);
     return [vbFmt(v,unite).replace(/\s/g,"").replace("µ","u").replace("Ω",""),
-      t!=null?t+"V":"",d,g.pkg,{F:"capacitor",Ω:"resistor",H:"inductor"}[unite]].filter(Boolean).join(" ");
+      t!=null?t+"V":"",d,vbTol(g.val)!=null?vbTol(g.val)+"%":"",g.pkg,{F:"capacitor",Ω:"resistor",H:"inductor"}[unite]].filter(Boolean).join(" ");
   }
-  return [g.val,g.pkg].filter(Boolean).join(" ");
+  return [vbRefPiece(g.val)||g.val,g.pkg].filter(Boolean).join(" ");
 }
 async function vbAppel(nom,args){
   const r=await fetch("/api/tool",{method:"POST",
@@ -128,7 +147,7 @@ function vbListe(r){
   for(const k of ["alternatives","results","parts"])if(r&&Array.isArray(r[k]))return r[k];
   return [];
 }
-const VB_NB_EQUIV=5;
+const VB_NB_EQUIV=5, VB_NB_RELIRE=4;
 /* Une ligne : la pièce du code LCSC, et ses équivalents — proposés même quand
    elle va (second choix, Basic sans frais de pose), indispensables sinon. */
 async function vbVerifierLigne(g,nbCartes){
@@ -142,6 +161,7 @@ async function vbVerifierLigne(g,nbCartes){
   const vus=new Set([g.lcsc]), cand=[];
   // les résultats écartés et pourquoi : sans cela « aucun équivalent » ne dit pas si la recherche a tourné
   out.ecartes={n:0,raisons:{}};
+  const relire=[];   // écartés seulement faute de lire la fiche abrégée de la recherche
   const prendre=r=>{
     for(const p of vbListe(r)){
       if(!p||!p.lcsc||vus.has(p.lcsc))continue;
@@ -150,7 +170,11 @@ async function vbVerifierLigne(g,nbCartes){
       // un équivalent se pose sans y regarder : même valeur lue dans la fiche, même boîtier,
       // tension au moins égale, même diélectrique, tolérance au moins aussi serrée — rien d'« à peu près »
       if(c.statut==="ok")cand.push(c);
-      else{out.ecartes.n++;const k=c.notes.find(n=>!/^Extended/.test(n))||"?";out.ecartes.raisons[k]=(out.ecartes.raisons[k]||0)+1;}
+      else{
+        const k=c.notes.find(n=>!/^Extended/.test(n))||"?";
+        out.ecartes.n++;out.ecartes.raisons[k]=(out.ecartes.raisons[k]||0)+1;
+        if(c.notes.every(n=>/illisible|^Extended/.test(n)))relire.push(Object.assign(c,{raison:k}));
+      }
     }
   };
   // les équivalences de JLCPCB d'abord ; d'une pièce fausse (6 pF pour 6,8 µF) elles
@@ -161,6 +185,20 @@ async function vbVerifierLigne(g,nbCartes){
     try{out.requete=vbRequete(g);prendre(await vbAppel("jlc_search",{query:out.requete,limit:20}));}
     catch(e){if(!cand.length)out.notes.push("recherche impossible : "+e.message);}
   const lib=c=>VB_LIB[String(c.p.library_type||"").toLowerCase()]??3;
+  // la recherche rend une fiche abrégée (souvent sans la valeur) : la fiche complète
+  // des meilleurs, Basic et gros stock d'abord, tranche
+  if(cand.length<3){
+    relire.sort((a,b)=>lib(a)-lib(b)||(+b.p.stock||0)-(+a.p.stock||0));
+    for(const c of relire.slice(0,VB_NB_RELIRE)){
+      let p=null;
+      try{p=await vbAppel("jlc_get_part",{lcsc:c.p.lcsc});}catch(_){continue;}
+      if(!p||!(p.model||p.lcsc))continue;
+      const j=Object.assign({p:Object.assign({},c.p,p)},vbJuger(g,Object.assign({},c.p,p),besoin));
+      if(j.statut!=="ok")continue;
+      cand.push(j);out.ecartes.n--;
+      if(!--out.ecartes.raisons[c.raison])delete out.ecartes.raisons[c.raison];
+    }
+  }
   out.candidats=cand.sort((a,b)=>lib(a)-lib(b)||(+a.p.price||0)-(+b.p.price||0))
     .slice(0,VB_NB_EQUIV);
   return out;
