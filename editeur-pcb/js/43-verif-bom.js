@@ -18,11 +18,12 @@ const VB_LIB={basic:0,preferred:1,extended:2};
 /* « 6,8µ/6,3VX5R », « 4k7 », « 39nC0G », « 100R » → nombre en unité de base */
 function vbValeur(s){
   const m=String(s||"").replace(/µ|μ/g,"u").replace(",",".")
-    .match(/^\s*(\d+(?:\.\d+)?)\s*([pnumkKMGR])?(\d+)?/);
+    .match(/^\s*(\d+(?:\.\d+)?)\s*([pnumkKMGRPNU])?(\d+)?/);
   if(!m)return null;
   let n=m[1];
   if(m[3]){if(n.includes("."))return null;n+="."+m[3];}   // 4k7, 6u8, 4R7
-  return parseFloat(n)*(m[2]?VB_PREFIXE[m[2]]:1);
+  const p=m[2]&&"PNU".includes(m[2])?m[2].toLowerCase():m[2];   // « 100NF », « 10UF » ; M et K gardent leur sens
+  return parseFloat(n)*(p?VB_PREFIXE[p]:1);
 }
 /* le genre de pièce dit l'unité à chercher dans la fiche JLCPCB */
 function vbUnite(ref){
@@ -44,8 +45,13 @@ function vbValeurFiche(txt,unite){
   return null;
 }
 function vbTension(txt){
-  const m=String(txt||"").replace(",",".").match(/(\d+(?:\.\d+)?)\s*V/i);
+  const m=String(txt||"").replace(/,/g,".").match(/(\d+(?:\.\d+)?)\s*V/i);
   return m?parseFloat(m[1]):null;
+}
+/* la tension exigée par la BOM : après le « / » (« 6,8µ/6,3VX5R »), sinon n'importe où (« 100nF 50V ») */
+function vbTensionBom(val){
+  const v=String(val||"");
+  return vbTension(v.split("/").slice(1).join("/")||v);
 }
 /* « 10k 1% », « ±5% » → 1, 5 ; null si la tolérance n'est pas écrite */
 function vbTol(txt){
@@ -65,7 +71,12 @@ function vbBoitier(s){
 function vbMemeBoitier(a,b){
   const x=vbBoitier(a), y=vbBoitier(b);
   if(!x||!y)return true;
-  return x===y||(x.length>3&&y.length>3&&(x.includes(y)||y.includes(x)));
+  if(x===y)return true;
+  // un nom qui en prolonge un autre est le même boîtier (SOIC-8 / SOIC-8_150mil), sauf lettres
+  // devant (SOP-8 / TSSOP-8) ou nombre de pattes en plus (SOT-23 / SOT-23-5)
+  const n=s=>String(s).toUpperCase().replace(/[^A-Z0-9]+/g,"-").replace(/^-|-$/g,"");
+  const [c,l]=[n(a),n(b)].sort((p,q)=>p.length-q.length);
+  return c.length>3&&l.startsWith(c)&&!/^-?\d+(-|$)/.test(l.slice(c.length));
 }
 /* Les caractéristiques de la pièce, sous la forme que rend l'outil : objet
    {Capacitance:"10uF"}, liste [{name,value}] ou texte ; la recherche n'a souvent qu'elles. */
@@ -115,7 +126,7 @@ function vbJuger(g,part,besoin){
     if(vp==null){pire("revoir");notes.push("valeur illisible dans la fiche JLCPCB");}
     else if(Math.abs(vp-v)>v*0.01){pire("bloque");notes.push("valeur "+vbFmt(vp,unite)+" au lieu de "+vbFmt(v,unite));}
     // ce que la BOM exige et que la fiche ne dit pas est à revoir : un équivalent ne se pose pas à l'aveugle
-    const tb=vbTension(g.val.split("/").slice(1).join("/")||""), tp=vbTension(carac);
+    const tb=vbTensionBom(g.val), tp=vbTension(carac);
     if(tb!=null&&tp==null){pire("revoir");notes.push("tension illisible dans la fiche JLCPCB");}
     if(tb!=null&&tp!=null&&tp<tb){pire("bloque");notes.push("tension "+tp+" V < "+tb+" V");}
     const db=vbDiel(g.val), dp=vbDiel(carac);
@@ -157,7 +168,7 @@ function vbFmt(v,unite){
 function vbRequete(g){
   const unite=vbUnite(g.refs[0]), v=vbValeur(g.val);
   if(unite&&v!=null){
-    const t=vbTension(g.val.split("/").slice(1).join("/")||""), d=vbDiel(g.val);
+    const t=vbTensionBom(g.val), d=vbDiel(g.val);
     // l'unité reste et le boîtier se réduit à sa taille : « 10 0402 resistor » et « 0402R » se lisent 402 Ω ; pas de tolérance, filtre exact chez JLCPCB (0,5 % écarterait 0,1 %)
     return [vbFmt(v,unite).replace(/\s/g,"").replace("µ","u"),
       t!=null?t+"V":"",d,/^\d{4,5}$/.test(vbBoitier(g.pkg))?vbBoitier(g.pkg):g.pkg,{F:"capacitor",Ω:"resistor",H:"inductor"}[unite]].filter(Boolean).join(" ");
@@ -235,7 +246,7 @@ async function vbVerifierLigne(g,nbCartes){
       if(!--out.ecartes.raisons[c.raison])delete out.ecartes.raisons[c.raison];
     }
   }
-  out.candidats=cand.sort((a,b)=>lib(a)-lib(b)||(+a.p.price||0)-(+b.p.price||0))
+  out.candidats=cand.sort((a,b)=>lib(a)-lib(b)||(+a.p.price||Infinity)-(+b.p.price||Infinity))
     .slice(0,VB_NB_EQUIV);
   return out;
 }

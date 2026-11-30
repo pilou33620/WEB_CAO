@@ -35,7 +35,9 @@ function maskOpenings(side){
       /* une pastille peut porter sa propre ouverture (carte importée), ou
          n'en avoir aucune : recouverte de vernis */
       if(q.noMask)continue;
-      out.push({q:padSurCouche(q,l)||q,grow:q.mask!=null?q.mask:S.rule.mask});
+      const qc=padSurCouche(q,l)||q, grow=q.mask!=null?q.mask:S.rule.mask;
+      if(Math.min(qc.w,qc.h)+2*grow<=0)continue;   // rétreinte à rien : pas d'ouverture (le plancher en laissait une de 10 µm)
+      out.push({q:qc,grow});
     }
   if(!viaTented())
     for(const v of S.vias)
@@ -54,7 +56,9 @@ function pasteOpenings(side){
       if(q.drill>0)continue;
       if(!padLayers(fp,q).includes(l))continue;
       if(q.noPaste)continue;
-      out.push({q,grow:-(q.paste!=null?q.paste:S.rule.paste)});
+      const grow=-(q.paste!=null?q.paste:S.rule.paste);
+      if(Math.min(q.w,q.h)+2*grow<=0)continue;      // retrait plus grand que la demi-pastille : pas de pâte
+      out.push({q,grow});
     }
   }
   return out;
@@ -350,10 +354,8 @@ function gPad(body,A,q,grow){
    le long du bord retire la marge. */
 function gOutside(body,A,x1,y1,x2,y2){
   const P=boardPoly(), m=S.rule.edge;
-  const out=orient([{x:x1,y:y1},{x:x2,y:y1},{x:x2,y:y2},{x:x1,y:y2}],true);
-  const inn=orient(P,false);
-  const pts=out.concat([out[0]],inn,[inn[0]]);
-  gRegion(body,pts);
+  // l'entaille relie les sommets les plus proches : partie du coin out[0], elle traversait la carte
+  gRegion(body,contourTroue([{x:x1,y:y1},{x:x2,y:y1},{x:x2,y:y2},{x:x1,y:y2}],[P]));
   if(m>0)
     for(let i=0,j=P.length-1;i<P.length;j=i++)
       gSeg(body,A,P[j].x,P[j].y,P[i].x,P[i].y,2*m);
@@ -403,6 +405,22 @@ function zoneEtrangereProcheZ(zs,net,ecart,marge){
       if(ecart(P[j],P[k])<lim)return z;
   }
   return null;
+}
+/* La zone qui demande le plus grand isolement : `zo` (sous l'objet, d'un autre
+   net) et toutes les zones d'un autre net dont un bord passe à moins de
+   demi + clr(z). Prendre la première trouvée laissait 0,2 mm de cuivre HT
+   contre une piste dont le milieu tombait dans le GND voisin. */
+function zoneEtrangerePire(zs,net,zo,ecart,demi,clr){
+  let pire=zo, c=zo?clr(zo):-1;
+  for(const z of zs){
+    if(z===zo||(z.net||"")===(net||""))continue;
+    const v=clr(z);
+    if(v<=c)continue;
+    const P=z.pts, lim=demi+v;
+    for(let k=0,j=P.length-1;k<P.length;j=k++)
+      if(ecart(P[j],P[k])<lim){pire=z;c=v;break;}
+  }
+  return pire;
 }
 /* Le cuivre d'une couche reprend l'ordre exact du rendu : la zone, puis les
    dégagements en polarité négative, puis le cuivre par-dessus. */
@@ -454,8 +472,8 @@ function gerberCopper(i){
       /* la zone sous le milieu, et si elle est du même net (ou absente) celle d'un autre net
          où la piste déborde (plan divisé) : la marge compte l'isolement propre de la zone */
       let zo=zoneAt(i,m.x,m.y);
-      if(!zo||(zo.net===t.net&&t.net))zo=zoneEtrangereProcheZ(zs,t.net,(a,b)=>segSegDist(t,seg(a,b)),
-        q=>t.w/2+clrZone(q,t.net,"cu","trk"))||zo;
+      const zt=zo&&zo.net===t.net&&t.net?null:zo;
+      zo=zoneEtrangerePire(zs,t.net,zt,(a,b)=>segSegDist(t,seg(a,b)),t.w/2,q=>clrZone(q,t.net,"cu","trk"))||zo;
       // même net : rien à dégager ; sans net des deux côtés, si (l'écran et les lanières l'isolent)
       if(!zo||(zo.net===t.net&&t.net))continue;
       gTrk(body,A,t,t.w+2*clrZone(zo,t.net,"cu","trk"));
@@ -463,8 +481,8 @@ function gerberCopper(i){
     for(const v of S.vias){
       if(i<v.a||i>v.b)continue;
       let zo=zoneAt(i,v.x,v.y);
-      if(!zo||(zo.net===v.net&&v.net))zo=zoneEtrangereProcheZ(zs,v.net,(a,b)=>segDist(v.x,v.y,a.x,a.y,b.x,b.y),
-        q=>v.d/2+clrZone(q,v.net,"cu","via"))||zo;
+      const zv=zo&&zo.net===v.net&&v.net?null:zo;
+      zo=zoneEtrangerePire(zs,v.net,zv,(a,b)=>segDist(v.x,v.y,a.x,a.y,b.x,b.y),v.d/2,q=>clrZone(q,v.net,"cu","via"))||zo;
       if(!zo)continue;
       if(zo.net===v.net&&v.net)gFlash(body,A,A.get("C,"+fmt(v.drill,4)),v.x,v.y);
       else gFlash(body,A,A.get("C,"+fmt(v.d+2*clrZone(zo,v.net,"cu","via"),4)),v.x,v.y);
@@ -481,7 +499,7 @@ function gerberCopper(i){
       for(const q of padsWorld(fp)){
         if(!padLayers(fp,q).includes(i))continue;
         let zo=zoneAt(i,q.x,q.y);
-        if(!zo)zo=zoneEtrangereProcheZ(zs,q.net,(a,b)=>segPadDist(Object.assign(seg(a,b),{w:0}),q),
+        if(!zo||zo.net!==q.net||!q.net)zo=zoneEtrangerePire(zs,q.net,zo,(a,b)=>segPadDist(Object.assign(seg(a,b),{w:0}),q),0,
           o=>clrZone(o,q.net,"cu",q.drill>0?"th":"smd",q));
         if(!zo)continue;
         const z=zo.net;
@@ -508,11 +526,13 @@ function gerberCopper(i){
     for(const z of zs)if(z.plein||z.larme){const il=z.plein?zoneDecoupee(z):null;
       if(!il)gRegionArcs(body,z.pts);
       else for(const o of il){if(o.t.length)gRegion(body,contourTroue(o.o,o.t));else gRegionArcs(body,o.o);}}
-    /* un trou NPTH sous une région pleine : la région repeinte le recouvrait (la vis
-       de fixation touchait le cuivre) ; il se redégage par-dessus */
+    /* une région pleine repeinte déborde du contour et des découpes : on la rogne
+       comme à l'écran ; un trou NPTH dessous (la vis touchait le cuivre) se redégage */
     if(zs.some(z=>z.plein)){
-      const sous=trousMonde().filter(h=>zoneDuTrou(i,h,zs)!==null);
-      if(sous.length){body.push("%LPC*%");for(const h of sous)gPercage(body,A,h,classOf(zoneDuTrou(i,h,zs)).clr);body.push("%LPD*%");}
+      body.push("%LPC*%");
+      gOutside(body,A,zx1,zy1,zx2,zy2);
+      for(const h of trousMonde()){const z=zoneDuTrou(i,h,zs);if(z!==null)gPercage(body,A,h,classOf(z).clr);}
+      body.push("%LPD*%");
     }
     for(const q of thermals){          // liaisons thermiques : les bras qui ne touchent aucun autre net (padBras)
       for(const b of padBras(q,i).ok)gSeg(body,A,b.ax.x1,b.ax.y1,b.ax.x2,b.ax.y2,b.tw);
@@ -1296,7 +1316,8 @@ function fabReadme(files,dr){
 function pcbCsvCell(v){
   let t=String(v==null?"":v);
   // un tableur lit « =… », « +… », « @… » comme une formule : la valeur vient du projet, pas d'un calcul
-  if(/^[=+@\t\r]|^-(?![\d.])/.test(t))t="'"+t;
+  // « -… » aussi, sauf un nombre entier (« -1+cmd|… » passait : un chiffre ne suffit pas)
+  if(/^[=+@\t\r]|^-(?!\d*\.?\d+$)/.test(t))t="'"+t;
   return /[",\r\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;
 }
 

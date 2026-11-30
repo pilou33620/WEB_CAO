@@ -585,14 +585,15 @@ function pcbAppliquerEco(items, options) {
           // Mise à jour géométrique sans déplacer le composant, par l'empreinte
           // de la LIB comme l'import de netlist (fpReposerBoitier) ; les pistes
           // accrochées suivent le numéro de leur pastille (`fpReshape`)
+          let refait = "";
           const refaire = () => {
             fp.pkg = item.newPkg;
-            fpReposerBoitier(fp, item.newPkg, item.newPins || fp.pins);
+            refait = fpReposerBoitier(fp, item.newPkg, item.newPins || fp.pins);
           };
           if (typeof fpReshape === "function") fpReshape(fp, refaire); else refaire();
           // CONSERVATION DU ROUTAGE : aucune piste n'est effacée ; celle dont la
           // pastille a disparu reste en place, marquée « à re-router ».
-          nbBoitiers++;
+          if (refait) nbBoitiers++;   // dessinée à la main : le nom change, pas la forme ; on ne l'annonce pas refaite
         }
         break;
       }

@@ -330,7 +330,10 @@ function masterDrawingPdf(fabFiles){
   section("Fabrication notes");
   mdText(L,"IPC Performance Class 2: PCB used for industry product",MD_ML+2,y,8);
   y+=MD_LH;
-  mdText(L,"All materials must be RoHS compliant (RoHS 3, EU Directive 2015/863)",MD_ML+2,y,8);
+  // la finition étain-plomb n'est pas RoHS : le plan ne doit pas dire le contraire
+  const finition=S.stack.finish||"ENIG", plomb=/étain-plomb/i.test(finition);
+  if(!plomb)mdText(L,"All materials must be RoHS compliant (RoHS 3, EU Directive 2015/863)",MD_ML+2,y,8);
+  else mdText(L,"Tin-lead finish (HASL SnPb): not RoHS compliant",MD_ML+2,y,8);
   y+=MD_LH*1.4;
 
   section("PCB details");
@@ -351,8 +354,8 @@ function masterDrawingPdf(fabFiles){
   ],[
     ["Solder mask color",maskC],
     ["IPC class","Class 2"],
-    ["RoHS","Compliant"],
-    ["Lead free","Yes"],
+    ["RoHS",plomb?"No (tin-lead finish)":"Compliant"],
+    ["Lead free",plomb?"No":"Yes"],
     ["Ul94 rating","V-0"],
     ["CTI","≥ 100 V"],
   ]);
@@ -404,12 +407,11 @@ function masterDrawingPdf(fabFiles){
   y+=MD_LH*0.6;
 
   section("Surface details");
-  const fin=(S.stack.finish||"ENIG");
-  twoCol([
-    ["Surface finish",fin],
+  const fin=finition;
+  // nickel et or : seulement pour une finition à l'or (ENIG, or dur)
+  twoCol([["Surface finish",fin]].concat(/ENIG|\bor\b/i.test(fin)?[
     ["Nickel","118–236 µin (3–6 µm)"],
-    ["Gold","≥ 2 µin (≥ 0.05 µm)"],
-  ],[
+    ["Gold","≥ 2 µin (≥ 0.05 µm)"]]:[]),[
     ["Finish class",/ENIG/i.test(fin)?"Electroless Nickel Immersion Gold":fin],
   ]);
   y+=MD_LH*0.4;
@@ -451,7 +453,7 @@ function masterDrawingPdf(fabFiles){
     "1. Board outline Gerber file ("+fbase+".GM1) defines the machining/contour profile.",
     "2. All dimensions in mm unless otherwise specified.",
     "3. IPC Performance Class 2 — commercial/industrial electronic assemblies.",
-    "4. UL and RoHS compliance required for all materials.",
+    plomb?"4. UL compliance required for all materials.":"4. UL and RoHS compliance required for all materials.",
     "5. Copper weights shown are finished weights after plating process.",
     "6. Manufacturer shall validate sequential lamination requirements for blind/buried vias."]){
     need(MD_LH);

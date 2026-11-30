@@ -1299,14 +1299,12 @@ function runDrc(){
         /* Le défaut se pose sur la piste, au plus près de la pastille : posé au centre
            de la pastille, deux pistes y partageaient la même clé d'exclusion, et
            tolérer l'une masquait le court-circuit de l'autre. */
-        if(s&&p){
-          const g=s.seg, dx=g.x2-g.x1, dy=g.y2-g.y1,
-                u=clamp(((p.q.x-g.x1)*dx+(p.q.y-g.y1)*dy)/((dx*dx+dy*dy)||1),0,1);
-          bk=bTP,e={x:r3(g.x1+u*dx),y:r3(g.y1+u*dy),l:s.l0,
+        /* Même raison pour le via : sur la piste au plus près, ou à mi-chemin du via et de la pastille. */
+        if(s&&p)bk=bTP,e={...drcSurPiste(s.seg,p.q.x,p.q.y),l:s.l0,
           msg:"Isolation piste/pastille "+tagOf(p)+" : "+d+" mm"+req};
-        }else if(v&&s)bk=bV,e={x:v.v.x,y:v.v.y,l:s.l0,
+        else if(v&&s)bk=bV,e={...drcSurPiste(s.seg,v.v.x,v.v.y),l:s.l0,
           msg:"Isolation via/piste "+d+" mm"+req};
-        else if(v&&p)bk=bV,e={x:v.v.x,y:v.v.y,l:v.l0,
+        else if(v&&p)bk=bV,e={x:r3((v.v.x+p.q.x)/2),y:r3((v.v.y+p.q.y)/2),l:v.l0,
           msg:"Isolation via/pastille "+tagOf(p)+" : "+d+" mm"+req};
       }
       if(!e)continue;
@@ -1411,7 +1409,8 @@ function runDrc(){
         const clr=(classOf(v.net)&&classOf(v.net).clr)||0.25;
         const ec=e+v.drill/2-v.d/2;
         if(ec<clr-1e-6){
-          out.push({x:h.x,y:h.y,l:v.a,
+          // à mi-chemin, pas au centre du trou : une exclusion ne couvre pas un autre via au même trou
+          out.push({x:r3((h.x+v.x)/2),y:r3((h.y+v.y)/2),l:v.a,
             msg:"Cuivre trop proche du trou NPTH Ø"+fmt(h.d,2)+" (via "+(v.net||"sans net")+" à "+fmt(Math.max(0,ec),3)+" mm, min "+fmt(clr,3)+" mm)"});
         }
       }
@@ -1433,7 +1432,7 @@ function runDrc(){
         const clr=(classOf(t.net)&&classOf(t.net).clr)||0.25;
         const e=distAxePiste(axes.get(h),t)-t.w/2-h.d/2;
         if(e<clr-1e-6){
-          out.push({x:h.x,y:h.y,l:t.l,
+          out.push({...drcSurPiste(t,h.x,h.y),l:t.l,
             msg:"Cuivre trop proche du trou NPTH Ø"+fmt(h.d,2)+" (piste "+(t.net||"sans net")+" à "+fmt(Math.max(0,e),3)+" mm, min "+fmt(clr,3)+" mm)"});
         }
       }
@@ -1442,7 +1441,7 @@ function runDrc(){
         const a=axes.get(h);
         const e=rond(a)?padDist(h.x,h.y,p.q)-h.d/2:segPadDist({...a,w:a.d},p.q);
         if(e<clr-1e-6&&!sienne(h,p,e)){
-          out.push({x:h.x,y:h.y,l:p.layers[0],
+          out.push({x:r3((h.x+p.q.x)/2),y:r3((h.y+p.q.y)/2),l:p.layers[0],
             msg:"Pastille "+p.tag+" trop proche du trou NPTH Ø"+fmt(h.d,2)+" ("+fmt(Math.max(0,e),3)+" mm, min "+fmt(clr,3)+" mm)"});
         }
       }
@@ -1859,6 +1858,11 @@ function bgaRangee(l){
   }
   return -1;
 }
+/* Le point d'une piste {x1,y1,x2,y2} le plus proche de (x,y) : là se pose un écart DRC, propre à cette piste. */
+function drcSurPiste(g,x,y){
+  const dx=g.x2-g.x1, dy=g.y2-g.y1, u=clamp(((x-g.x1)*dx+(y-g.y1)*dy)/((dx*dx+dy*dy)||1),0,1);
+  return {x:r3(g.x1+u*dx),y:r3(g.y1+u*dy)};
+}
 function brocheNum(fp,pin){
   if(typeof pin==="number")return pin;
   const nom=String(pin).toUpperCase();
@@ -1899,7 +1903,8 @@ function brochesResoudre(fp,pins){
     }
     const max=Math.max(fp.pins,...res.values());
     if(max>fp.pins)fpSetPins(fp,max);
-    if(!fpFree(fp)){fp.pads=padsOf(fp).map(padClone);fpSyncPins(fp);}
+    // figée pour porter les noms, elle reste une empreinte calculée (fp.lib) : un autre boîtier la refera
+    if(!fpFree(fp)){fp.pads=padsOf(fp).map(padClone);fpSyncPins(fp);fp.lib=fp.lib||fp.pkg;}
     for(const p of libres){
       const q=fp.pads.find(o=>o.n===res.get(p));
       if(q)q.nom=padNom(p);
@@ -1916,6 +1921,16 @@ function brochesResoudre(fp,pins){
    (rien de refait). À appeler dans fpReshape, pour que les pistes suivent les pastilles.
    L'import de la netlist s'en sert. */
 function fpReposerBoitier(fp,pkg,pins){
+  // les noms de broche (A, K…) suivent leur numéro sur la nouvelle forme
+  const noms=new Map(padsOf(fp).filter(q=>q.nom).map(q=>[q.n,q.nom]));
+  const r=fpReposerBoitierBrut(fp,pkg,pins);
+  if(r&&noms.size){
+    if(!fpFree(fp)){fp.pads=padsOf(fp).map(padClone);fpSyncPins(fp);fp.lib=fp.lib||fp.pkg;}
+    for(const q of fp.pads)if(q.nom==null&&noms.has(q.n))q.nom=noms.get(q.n);
+  }
+  return r;
+}
+function fpReposerBoitierBrut(fp,pkg,pins){
   const dessin=fpFree(fp)&&!fp.lib;
   const lib=dessin?null:((typeof fpLibPourBoitier==="function")?fpLibPourBoitier(pkg):null);
   if(lib&&fpApplyDef(fp,lib)){fp.lib=lib.name;return "lib";}
@@ -2063,7 +2078,8 @@ function applyNetlist(txt,dropMissing){
   let removed=0;
   if(dropMissing){
     const before=S.fps.length;
-    S.fps=S.fps.filter(f=>refs.has(f.ref)||f.libre);   // une pastille libre (49-dessin.js) n'est pas au schéma
+    // une pastille libre (49-dessin.js) ou une empreinte sans cuivre (trou de fixation) n'est pas au schéma, comme dans l'ECO
+    S.fps=S.fps.filter(f=>refs.has(f.ref)||f.libre||fpSansCuivre(f));
     removed=before-S.fps.length;
   }
   arrange(added);

@@ -440,11 +440,11 @@ function ipcRemplir(z){
   for(const P of zoneHachures(z,i))prendre(moins,P);   // mailles d'une zone hachurée (47-zones.js)
   /* le cuivre d'un autre net — une région pleine n'en dégage rien */
   for(const t of (z.plein?[]:S.tracks)){
-    if(t.l!==i||(t.net||"")===zn)continue;
+    if(t.l!==i||(zn&&t.net===zn))continue;     // sans net des deux côtés : isolée, comme au Gerber
     for(const P of ipcPisteDegagee(t,t.w/2+clrZone(z,t.net,"cu","trk")))prendre(moins,P);
   }
   for(const v of (z.plein?[]:S.vias)){
-    if(i<v.a||i>v.b||(v.net||"")===zn)continue;
+    if(i<v.a||i>v.b||(zn&&v.net===zn))continue;
     prendre(moins,ipcCercle(v.x,v.y,v.d/2+clrZone(z,v.net,"cu","via"),true));
   }
   for(const h of trousMonde())prendre(moins,ipcPercage(h,classOf(zn).clr));
@@ -452,6 +452,8 @@ function ipcRemplir(z){
     for(const q of padsWorld(fp)){
       if(!padLayers(fp,q).includes(i))continue;
       const meme=!!q.net&&q.net===zn;
+      const za=meme?zoneAt(i,q.x,q.y):null;
+      if(za&&za.net!==zn)continue;                  // dans une zone prioritaire d'un autre net : ni bras ni anneau ici (le Gerber de même)
       if(meme&&fichier)continue;                    // raccordée par le fichier
       if(meme&&padLiaison(q,i,z)==="directe")continue;   // la zone la recouvre, sans bras
       const qc=padSurCouche(q,i);
@@ -1252,7 +1254,7 @@ function ipc2581Document(opts){
   const total=ipcN(stackTotal());
 
   /* ---------- le profil ---------- */
-  const bords=[boardPoly()].concat(boardCutouts()).map(contourArcs);
+  const bords=[boardPoly()].concat(boardCutouts()).map(P=>contourArcs(P,true));    // comme le .GM1 et le calque CONTOUR (map passait l'indice en `fins`)
   for(const b of bords)stats.arcsContour+=b.arcs;
   const profil=["Profile",[],[["Polygon",[],bords[0].k]].concat(bords.slice(1).map(b=>["Cutout",[],b.k]))];
 

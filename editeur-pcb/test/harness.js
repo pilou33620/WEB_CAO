@@ -78,12 +78,12 @@ const EXPOSE=["capaDecouplage","capaCibleMasse","capaViasExistants","capaViaPlac
   "closeZone","fullBoardZone","zoneMask","labelMask","maskAt","classOf","setNetClass","defaultWidth",
   "applyClasses","jointAt","splitTrack","netTracks","selectNetRouting",
   "deleteNetRouting","autoClass","classOptionsHtml","poserClasseNet","schemaPublie","listNets","mkFp","w2s","runDrc","padsOf",
-  "buildFabFiles","jlcGerberFiles","jlcBomLignes","jlcBomCsvText","jlcCplLignes","ipcAccess","propsEnMil","jlcCplXlsx","normFp","jlcNonPose","jlcFpsAPoser","vbValeur","vbListe","routeJauge","pousseAuDepot","pousseGlisse","accrocheAxes","accrocheGuides","snapNorm","bouclesRetirer","jlcRotation","vbVerifierLigne","vbValeurFiche","vbJuger","vbRequete","vbVerifier","vbAppliquer","vbRapport","vbEcartes","exportJlcpcb","gerberCopper","gerberMask","gerberPaste","gerberSilk",
+  "buildFabFiles","jlcGerberFiles","jlcBomLignes","jlcBomCsvText","jlcCplLignes","ipcAccess","propsEnMil","jlcCplXlsx","normFp","jlcNonPose","jlcFpsAPoser","vbValeur","vbListe","routeJauge","pousseAuDepot","pousseGlisse","accrocheAxes","accrocheGuides","snapNorm","bouclesRetirer","jlcRotation","vbVerifierLigne","vbValeurFiche","vbJuger","vbRequete","vbMemeBoitier","pcbAppliquerDefEmpreinteBrut","fpReposerBoitier","selTourner","vbVerifier","vbAppliquer","vbRapport","vbEcartes","exportJlcpcb","gerberCopper","gerberMask","gerberPaste","gerberSilk",
   /* animation 3D de fabrication.zip (41-animation-3d.js) */
   "anim3dDonnees","anim3dPage","anim3dModeles","anim3dPose","anim3dAuto","anim3dExporter","silkTraits","silkRogne","silkContour","SILK_GARDE","fabLivrer","THREE_SOURCE",
   "gerberEdge","gerberOutline","ipcNetlist","ipc317","masterDrawingPdf","noAcc",
   "drillFile","buildFabFiles","FAB_GROUPES","fabChoisir","pcbCartouche","pcbCartouchePage","cartoucheSocieteEcrire","CARTOUCHE_PROFIL","dfCfg","cartoucheSuivant","CARTOUCHE_FORMATS","maskOpenings","pasteOpenings","textStrokes","crc32","zipBlob","exportFab",
-  "positionsCsvText","bomPcbCsvText","pcbCsvCell","fabReadme",
+  "positionsCsvText","bomPcbCsvText","pcbCsvCell","fabReadme","gOutside",
   /* variantes de montage (commun/variantes.js + 26-variantes.js) */
   "varNorm","varVide","varEstMonte","pcbVarDepuisSchema","pcbVarChoisir","pcbVarDessiner",
   "pcbVarOuvrir","pcbVarFermer","fabFpsMontes","listComps",
@@ -22913,7 +22913,8 @@ TA("Gestion LIB PCB : alerte de modification d'empreinte et mise à jour assist�
     throw new Error("La géométrie des pastilles n'a pas été mise à jour");
   }
   // Les nets doivent être préservés
-  if(c1.pads[0].net !== "GND" || c1.pads[1].net !== "+5V") {
+  // le net effectif (fp.nets, lu par padsOf) : un q.net recopié sur la pastille n'était plus tenu à jour
+  if(padsOf(c1)[0].net !== "GND" || padsOf(c1)[1].net !== "+5V") {
     throw new Error("Les liaisons net des pastilles doivent être conservées après mise à jour LIB");
   }
   if(pcbEmpreinteAlerteLib(c1)) {
@@ -23281,8 +23282,8 @@ T("Explorateur visuel pop-up PCB : réaffectation dynamique d'une empreinte exis
   if (fp.pkg !== "TSSOP-8") throw new Error("Boîtier attendu TSSOP-8, obtenu: " + fp.pkg);
   if (fp.pitch !== 0.65) throw new Error("Pitch attendu 0.65 mm, obtenu: " + fp.pitch);
   // Vérifier la préservation des nets connectés
-  const p1 = fp.pads.find(q => q.n === 1);
-  const p4 = fp.pads.find(q => q.n === 4);
+  const p1 = padsOf(fp).find(q => q.n === 1);
+  const p4 = padsOf(fp).find(q => q.n === 4);
   if (!p1 || p1.net !== "VCC") throw new Error("Le net VCC de la broche 1 doit être conservé après réaffectation");
   if (!p4 || p4.net !== "GND") throw new Error("Le net GND de la broche 4 doit être conservé après réaffectation");
 });
@@ -30683,7 +30684,8 @@ T("région pleine : rien ne la dégage, le DRC voit l'autre cuivre",()=>{
   const out=[];zonesDrc(out);
   if(!out.some(e=>/Région pleine GND.*la piste SIG la touche/.test(e.msg)))throw new Error("piste SIG non signalée : "+out.map(e=>e.msg).join(" | "));
   if(!out.some(e=>/pastille J1\.2/.test(e.msg)))throw new Error("pastille SIG non signalée");
-  if(nG(gerberCopper(0))!==g0+1)throw new Error("la région pleine devait être repeinte après les dégagements");
+  // la région repeinte, puis l'extérieur de la carte effacé par-dessus (une région, plus une par découpe)
+  if(nG(gerberCopper(0))!==g0+2+boardCutouts().length)throw new Error("la région pleine devait être repeinte après les dégagements, puis rognée");
   const r=ipcRemplir(z);
   if(!r||!r.ilots.length||r.ilots.some(o=>o.t.length))throw new Error("IPC-2581 : la région ne doit porter aucun trou");
   delete z.plein;touch();
@@ -31008,9 +31010,10 @@ T("région pleine trouée par une zone prioritaire : un seul contour à coupures
   if(!il||!il.some(x=>x.t.length))throw new Error("la zone prioritaire devait trouer la région");
   // la région part en un contour qui passe par les sommets du trou
   const t=il.find(x=>x.t.length).t[0][0];
-  // le dernier bloc de la couche : la région repeinte, qui passe par un sommet du trou
-  const k=g.lastIndexOf("G36*"), bloc=g.slice(k,g.indexOf("G37*",k));
-  if(!bloc.includes(gXY(t.x,t.y)))throw new Error("le contour de la région doit contourner le trou");
+  // la région repeinte : le bloc qui passe à la fois par le contour de la région et par un sommet du trou
+  const blocs=g.split("G36*").slice(1).map(b=>b.slice(0,b.indexOf("G37*")));
+  if(!blocs.some(b=>b.includes(gXY(t.x,t.y))&&z.pts.some(p=>b.includes(gXY(p.x,p.y)))))
+    throw new Error("le contour de la région doit contourner le trou");
 });
 T("keep-out et région pleine : un arc jugé sur son renflement, pas sa corde",()=>{
   zonesDecor();S.tracks=[];
@@ -32355,6 +32358,231 @@ T("pousser : la place d'un voisin poussé est propre au DRC, son cuivre compris"
     undo();
     if(serialize()!==depart)throw new Error("un Ctrl+Z ne défait pas le geste entier");
   }finally{S.pousse=false;loadDoc(JSON.parse(avant),true);S.grid=reg.grid;S.avoid=reg.avoid;}
+});
+
+/* ---------- revue du 30/11/2026 : cœur de l'éditeur et Vérif BOM ---------- */
+T("Vérif BOM : SOP-8 ≠ TSSOP-8, SOT-23 ≠ SOT-23-5, SOIC-8 = SOIC-8_150mil",()=>{
+  for(const [a,b] of [["SOP-8","TSSOP-8"],["SOP-16","SSOP-16"],["SOT-23","SOT-23-5"],["SOT-23","SOT-23-6"],["0805","1206"]])
+    if(vbMemeBoitier(a,b))throw new Error(a+" et "+b+" jugés même boîtier");
+  for(const [a,b] of [["SOIC-8","SOIC-8_150mil"],["SOT23","SOT-23"],["C0805","0805"],["LQFP-48","LQFP-48_7x7mm"]])
+    if(!vbMemeBoitier(a,b))throw new Error(a+" et "+b+" jugés différents");
+  const j=vbJuger({refs:["U1"],val:"LM358",pkg:"SOP-8"},{model:"LM358PWR",package:"TSSOP-8",stock:5000},5);
+  if(j.statut==="ok")throw new Error("TSSOP-8 accepté pour SOP-8");
+});
+T("Vérif BOM : tension après une espace, préfixe en capitales",()=>{
+  const eq=(a,b)=>Math.abs(a-b)<=Math.abs(b)*1e-9;
+  if(!eq(vbValeur("100NF"),1e-7)||!eq(vbValeur("10UF"),1e-5)||!eq(vbValeur("10M"),1e7)||!eq(vbValeur("4K7"),4700))
+    throw new Error("vbValeur en capitales");
+  const g={refs:["C1"],val:"100nF 50V",pkg:"0603"};
+  const p={model:"x",package:"0603",stock:1e4,description:"16V 100nF X7R ±10% 0603"};
+  if(vbJuger(g,p,5).statut!=="bloque")throw new Error("16 V accepté pour « 100nF 50V »");
+  if(vbJuger({...g,val:"100nF-50V"},p,5).statut!=="bloque")throw new Error("16 V accepté pour « 100nF-50V »");
+  if(vbJuger({...g,val:"6,8µ/6,3VX5R"},{...p,description:"6.8uF 6.3V X5R 0603"},5).statut!=="ok")throw new Error("6,3 V après « / » mal lu");
+  if(!/ 50V /.test(vbRequete(g)))throw new Error("requête sans la tension : "+vbRequete(g));
+});
+T("DRC : une exclusion au via ou au trou NPTH ne masque pas un autre défaut au même endroit",()=>{
+  const avant=serialize();
+  try{
+    loadDoc({cu:2,board:{x:0,y:0,w:80,h:60},holes:[],tracks:[],vias:[],fps:[]},true);
+    S.vias=[{x:20,y:20,d:0.6,drill:0.3,a:0,b:1,net:"A"}];
+    S.holes=[normHole({x:50,y:20,d:1},0)];
+    S.tracks=[{l:0,x1:10,y1:20.5,x2:30,y2:20.5,w:0.25,net:"B"},{l:0,x1:10,y1:20,x2:30,y2:20,w:0.25,net:"C"},
+              {l:0,x1:40,y1:20.8,x2:60,y2:20.8,w:0.25,net:"B"},{l:0,x1:40,y1:20,x2:60,y2:20,w:0.25,net:"C"}];
+    touch();runDrc();
+    for(const mot of ["Isolation via/piste","Cuivre trop proche du trou NPTH"]){
+      const cles=S.drc.filter(e=>e.msg&&e.msg.indexOf(mot)>=0).map(drcCle);
+      if(cles.length<2||new Set(cles).size!==cles.length)throw new Error(mot+" : clés d'exclusion partagées "+JSON.stringify(cles));
+    }
+  }finally{loadDoc(JSON.parse(avant),true);}
+});
+T("Échap pendant un glissement revenu au départ : l'action d'avant reste, ni plus ni moins",()=>{
+  const avant=serialize();
+  try{
+    loadDoc({cu:2,board:{x:0,y:0,w:60,h:60},tracks:[],vias:[],fps:[]},true);
+    const f=mkFp("R1","","0603",2);f.x=20;f.y=20;S.fps.push(f);touch();
+    S.undo.length=0;S.redo.length=0;
+    push();S.tracks.push({l:0,net:"A",w:0.3,x1:5,y1:5,x2:15,y2:5});touch();
+    setMode("select");clearSel();S.avoid=false;
+    fire("pointerdown",sc(20,20));fire("pointermove",sc(25,20));fire("pointermove",sc(20,20));
+    key("Escape");
+    fire("pointerup",sc(20,20));
+    if(S.tracks.length!==1)throw new Error("Échap a défait la piste posée avant le glissement");
+    if(S.undo.length!==1)throw new Error("la piste doit rester annulable : "+S.undo.length+" étape(s)");
+    if(f.x!==20||f.y!==20)throw new Error("R1 déplacé : "+f.x+";"+f.y);
+  }finally{loadDoc(JSON.parse(avant),true);}
+});
+T("Mise à jour LIB d'une empreinte : fp.nets fait foi, les noms de broche suivent leur numéro",()=>{
+  const f=mkFp("D1","","SOD-123",2);
+  f.pads=[{n:1,x:-1.6,y:0,w:1,h:1,shape:"rect",nom:"A",net:"ANCIEN"},{n:2,x:1.6,y:0,w:1,h:1,shape:"rect",nom:"K"}];
+  f.nets={1:"VCC",2:"OUT"};
+  pcbAppliquerDefEmpreinteBrut(f,"SOD-123",{name:"SOD-123",pads:[{n:1,x:-1.7,y:0,w:0.9,h:1.2,shape:"rect"},{n:2,x:1.7,y:0,w:0.9,h:1.2,shape:"rect"}]});
+  if(f.nets[1]!=="VCC"||f.nets[2]!=="OUT")throw new Error("nets rétablis à tort : "+JSON.stringify(f.nets));
+  if(brocheNum(f,"A")!==1||brocheNum(f,"K")!==2)throw new Error("noms de broche perdus");
+});
+T("Composant à broches nommées : un changement de boîtier refait l'empreinte et garde les noms",()=>{
+  const f=mkFp("D1","","SOD-123",2);
+  brochesResoudre(f,["A","K"]);
+  const avant=JSON.stringify(f.pads);
+  f.pkg="SMA";
+  if(!fpReposerBoitier(f,"SMA",2))throw new Error("le nouveau boîtier n'est pas posé");
+  if(JSON.stringify(f.pads)===avant)throw new Error("pastilles du SOD-123 gardées pour un SMA");
+  if(brocheNum(f,"A")==null||brocheNum(f,"K")==null)throw new Error("noms A/K perdus");
+  const dessin=mkFp("U9","","SOIC-8",8);fpFreeze(dessin);
+  if(fpReposerBoitier(dessin,"SOIC-14",14)!=="")throw new Error("une empreinte dessinée à la main ne se refait pas");
+});
+T("Collage en cercle : un cadre tourné de biais garde sa taille (quatre traits)",()=>{
+  const avant=serialize();
+  try{
+    loadDoc({cu:2,board:{x:0,y:0,w:60,h:60},drawings:[],tracks:[],vias:[],fps:[]},true);
+    const d={id:S.nextId++,shape:"rect",type:"rect",layer:"silkT",x1:10,y1:10,x2:20,y2:12,width:0.15};
+    S.drawings.push(d);clearSel();S.sel.drawings=new Set([d.id]);
+    selTourner(15,11,45);
+    const L=S.drawings.filter(o=>o.shape==="line");
+    if(L.length!==4)throw new Error(L.length+" trait(s) au lieu de 4");
+    const lg=L.map(o=>Math.hypot(o.x2-o.x1,o.y2-o.y1)).sort((a,b)=>a-b);
+    if(Math.abs(lg[0]-2)>0.01||Math.abs(lg[3]-10)>0.01)throw new Error("côtés : "+lg.join(", "));
+  }finally{loadDoc(JSON.parse(avant),true);}
+});
+T("Import de netlist « supprimer les absentes » : un trou de fixation sans cuivre reste",()=>{
+  const avant=serialize();
+  try{
+    loadDoc({cu:2,board:{x:0,y:0,w:80,h:60},tracks:[],vias:[],fps:[]},true);
+    applyNetlist(NET,false);
+    const h=mkFp("H9","","MH",1);h.pads=[];S.fps.push(h);
+    const x=mkFp("X9","","0603",2);S.fps.push(x);touch();
+    applyNetlist(NET,true);
+    if(!S.fps.some(f=>f.ref==="H9"))throw new Error("trou de fixation supprimé");
+    if(S.fps.some(f=>f.ref==="X9"))throw new Error("X9 absent du schéma aurait dû partir");
+  }finally{loadDoc(JSON.parse(avant),true);}
+});
+
+/* ===== Sorties de fabrication : corrections de l'audit (Gerber, IPC-2581, PDF) ===== */
+/* Le Gerber évalué point par point (mm, repère du fichier) : rend f(x,y) → 1 si cuivre.
+   Juste assez pour les ouvertures et régions que l'éditeur écrit. */
+function gerberPoint(txt){
+  const macros={},aps={},objs=[];let pol=1,cur={x:0,y:0},mode="G01",ap=null,reg=null;
+  const src=txt.replace(/\r/g,"");
+  for(const m of src.matchAll(/%AM(\w+)\*\n([\s\S]*?)%/g))macros[m[1]]=m[2].split("*").map(t=>t.trim()).filter(Boolean);
+  const ev=(e,P)=>Function("return "+e.replace(/\$(\d+)/g,(_,k)=>"("+(P[+k-1]||0)+")"))();
+  const rot=(x,y,a)=>{const c=Math.cos(a),n=Math.sin(a);return [x*c+y*n,-x*n+y*c];};
+  for(const m of src.matchAll(/%ADD(\d+)(\w+),?([^*]*)\*%/g)){
+    const P=m[3]?m[3].split("X").map(Number):[],t=m[2];
+    if(t==="C")aps[m[1]]={r:P[0]/2,in:(x,y)=>x*x+y*y<=P[0]*P[0]/4};
+    else if(t==="R")aps[m[1]]={in:(x,y)=>Math.abs(x)<=P[0]/2&&Math.abs(y)<=P[1]/2};
+    else if(t==="O")aps[m[1]]={in:(x,y)=>{const r=Math.min(P[0],P[1])/2,dx=Math.max(0,Math.abs(x)-(P[0]/2-r)),dy=Math.max(0,Math.abs(y)-(P[1]/2-r));return dx*dx+dy*dy<=r*r;}};
+    else{const pr=macros[t].map(l=>l.split(",").map(e=>ev(e,P)));
+      aps[m[1]]={in:(x,y)=>pr.some(q=>{
+        if(q[0]===21){const [u,v]=rot(x-q[4],y-q[5],q[6]*Math.PI/180);return Math.abs(u)<=q[2]/2&&Math.abs(v)<=q[3]/2;}
+        if(q[0]===1)return (x-q[3])**2+(y-q[4])**2<=q[2]*q[2]/4;
+        throw new Error("primitive "+q[0]);})};}
+  }
+  const dSeg=(x,y,a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,L=dx*dx+dy*dy;let t=L?((x-a.x)*dx+(y-a.y)*dy)/L:0;t=Math.max(0,Math.min(1,t));return Math.hypot(x-a.x-t*dx,y-a.y-t*dy);};
+  const arc=(a,b,c,cw)=>{const r=Math.hypot(a.x-c.x,a.y-c.y);let a1=Math.atan2(a.y-c.y,a.x-c.x),a2=Math.atan2(b.y-c.y,b.x-c.x);
+    if(!cw){while(a2<=a1+1e-12)a2+=2*Math.PI;}else{while(a2>=a1-1e-12)a2-=2*Math.PI;}
+    const n=Math.max(8,Math.ceil(Math.abs(a2-a1)/0.02)),o=[];for(let k=1;k<n;k++){const t=a1+(a2-a1)*k/n;o.push({x:c.x+r*Math.cos(t),y:c.y+r*Math.sin(t)});}o.push(b);return o;};
+  for(let l of src.split("\n")){
+    l=l.trim();let m;
+    if(l==="%LPD*%"){pol=1;continue;}if(l==="%LPC*%"){pol=0;continue;}
+    if(l[0]==="%"||!l||/^G04/.test(l)||/^[0-9]/.test(l))continue;
+    if((m=/^(G0[123])(.*)$/.exec(l))){mode=m[1];l=m[2];if(l==="*")continue;}
+    if(l==="G36*"){reg=[];continue;}
+    if(l==="G37*"){const P=reg,q=pol;objs.push((x,y)=>inPoly(x,y,P)?q:-1);reg=null;continue;}
+    if((m=/^D(\d+)\*$/.exec(l))){if(+m[1]>=10)ap=aps[m[1]];continue;}
+    m=/^(?:X(-?\d+))?(?:Y(-?\d+))?(?:I(-?\d+))?(?:J(-?\d+))?D0([123])\*$/.exec(l);if(!m)continue;
+    const p={x:m[1]!=null?m[1]/1e6:cur.x,y:m[2]!=null?m[2]/1e6:cur.y};
+    if(m[5]==="1"){
+      const pts=mode==="G01"?[p]:arc(cur,p,{x:cur.x+(+m[3]||0)/1e6,y:cur.y+(+m[4]||0)/1e6},mode==="G02");
+      if(reg)reg.push(...pts);
+      else{const ch=[cur].concat(pts),r=ap.r,q=pol;objs.push((x,y)=>{for(let k=0;k+1<ch.length;k++)if(dSeg(x,y,ch[k],ch[k+1])<=r)return q;return -1;});}
+    }else if(m[5]==="2"){if(reg)reg.push(p);}
+    else{const a=ap,q=pol,c=p;objs.push((x,y)=>a.in(x-c.x,y-c.y)?q:-1);}
+    cur=p;
+  }
+  const o=gOrigin();
+  return (x,y)=>{let v=0;for(const f of objs){const r=f(x-o.x,o.y-y);if(r>=0)v=r;}return v;};
+}
+function fabAudit(doc,fn){
+  const avant=serialize();
+  try{loadDoc(Object.assign({fps:[],tracks:[],vias:[],holes:[],zones:[]},doc),true);fn();}
+  finally{loadDoc(JSON.parse(avant),true);}
+}
+T("Gerber : une région pleine est rognée au bord de carte et aux découpes",()=>{
+  fabAudit({cu:2,board:{x:0,y:0,w:40,h:30,cutouts:[[{x:18,y:12},{x:22,y:12},{x:22,y:16},{x:18,y:16}]]},
+    zones:[{l:0,net:"V",plein:true,pts:[{x:10,y:8},{x:45,y:8},{x:45,y:20},{x:10,y:20}]}]},()=>{
+    const G=gerberPoint(gerberCopper(0));
+    for(const [x,y,quoi] of [[42,14,"hors carte"],[20,14,"dans la découpe"],[39.95,14,"dans la marge de bord"]])
+      if(G(x,y))throw new Error("cuivre "+quoi);
+    if(!G(30,14))throw new Error("la région pleine a disparu");
+  });
+});
+T("Gerber : une piste prend l'isolement de la zone la plus exigeante qu'elle approche",()=>{
+  fabAudit({cu:2,board:{x:0,y:0,w:60,h:40},
+    classes:[{name:"Default",w:0.25,clr:0.2,via:0.8,drill:0.4},{name:"HV",w:0.5,clr:2,via:0.8,drill:0.4}],netClass:{HV:"HV"},
+    tracks:[{l:0,net:"SIG",w:0.3,x1:5,y1:20,x2:45,y2:20}],          // milieu dans GND, bout dans HV
+    zones:[{l:0,net:"GND",pts:[{x:1,y:1},{x:30,y:1},{x:30,y:39},{x:1,y:39}]},
+           {l:0,net:"HV",pts:[{x:33,y:1},{x:59,y:1},{x:59,y:39},{x:33,y:39}]}]},()=>{
+    const G=gerberPoint(gerberCopper(0));
+    if(G(40,21))throw new Error("cuivre HV à 1 mm de la piste : l'isolement de 2 mm n'est pas tenu");
+    if(!G(40,22.5))throw new Error("la zone HV doit rester au-delà de 2,15 mm");
+  });
+});
+T("IPC-2581 : pas de bras thermiques dans l'îlot d'une zone prioritaire d'un autre net",()=>{
+  fabAudit({cu:2,board:{x:0,y:0,w:40,h:30},
+    fps:[{id:3,ref:"J1",value:"x",pkg:"PIN",x:26,y:8,rot:0,side:0,pads:[{n:1,x:0,y:0,w:1.8,h:1.8,shape:"circ",drill:1}],nets:{1:"GND"}}],
+    zones:[{l:0,net:"GND",pts:[{x:0,y:0},{x:40,y:0},{x:40,y:30},{x:0,y:30}]},
+           {l:0,net:"VCC",priorite:3,pts:[{x:18,y:2},{x:34,y:2},{x:34,y:13},{x:18,y:13}]}]},()=>{
+    const dans=(z,x,y)=>ipcRemplir(z).ilots.some(il=>inPoly(x,y,il.o)&&!il.t.some(t=>inPoly(x,y,t)));
+    const q=padsWorld(S.fps[0])[0];
+    for(const d of [1.25,1.35])if(dans(S.zones[0],q.x+d,q.y))throw new Error("bras GND dans l'îlot VCC à "+d+" mm");
+  });
+});
+T("DRC : un trou métallisé sans pastille sur la couche, dans une région pleine d'un autre net",()=>{
+  fabAudit({cu:4,board:{x:0,y:0,w:60,h:60},
+    fps:[{id:1,ref:"J1",x:20,y:20,rot:0,side:0,pins:1,style:"chip",nets:{1:"SIG"},
+      pads:[{n:1,x:0,y:0,w:1.6,h:1.6,shape:"circ",drill:0.9,parCouche:{int:{shape:"aucune"}}}]}],
+    zones:[{id:5,l:1,net:"GND",plein:true,pts:[{x:10,y:10},{x:30,y:10},{x:30,y:30},{x:10,y:30}]}]},()=>{
+    const out=[];zonesDrc(out);
+    if(!out.some(e=>e.kind==="region-isolation"&&/le trou de J1\.1 \(SIG\)/.test(e.msg)))
+      throw new Error("le fût SIG dans la région GND passe : "+out.map(e=>e.msg).join(" ; "));
+  });
+});
+T("Gerber : l'extérieur de la carte relie les sommets les plus proches, sans traverser la carte",()=>{
+  const rond=Array.from({length:24},(_,k)=>({x:20+10*Math.cos(k*Math.PI/12),y:20+10*Math.sin(k*Math.PI/12)}));
+  fabAudit({cu:2,board:{x:0,y:0,w:40,h:40,pts:rond}},()=>{
+    const body=[];gOutside(body,apSet(),-5,-5,45,45);
+    const o=gOrigin(), P=[];
+    for(const l of body.slice(body.indexOf("G36*")+1,body.indexOf("G37*"))){
+      const m=/^X(-?\d+)Y(-?\d+)D0[12]\*$/.exec(l);if(m)P.push({x:o.x+m[1]/1e6,y:o.y-m[2]/1e6});}
+    const coin=p=>(Math.abs(p.x+5)<1e-6||Math.abs(p.x-45)<1e-6)&&(Math.abs(p.y+5)<1e-6||Math.abs(p.y-45)<1e-6);
+    let n=0;
+    for(let k=0;k+1<P.length;k++){const a=P[k],b=P[k+1];
+      if(coin(a)===coin(b))continue;
+      n++;if(inPoly((a.x+b.x)/2,(a.y+b.y)/2,rond))throw new Error("l'entaille traverse la carte");}
+    if(!n)throw new Error("entaille introuvable");
+  });
+});
+T("fabrication : pochoir et masque réduits à rien, formule « -… », profil IPC-2581, mentions RoHS",()=>{
+  fabAudit({cu:2,board:{x:0,y:0,w:50,h:50},rule:{paste:0.4},
+    fps:[{id:4,ref:"U1",value:"x",pkg:"OV",x:30,y:30,rot:0,side:0,pads:[{n:1,x:0,y:0,w:0.5,h:0.5,shape:"rect",drill:0}]}]},()=>{
+    if(pasteOpenings(0).length)throw new Error("pastille de 0,5 mm, retrait 0,4 : aucune ouverture de pâte attendue");
+    S.rule.mask=-0.3;if(maskOpenings(0).length)throw new Error("masque rétreint à rien : aucune ouverture attendue");
+  });
+  for(const [v,att] of [["-1+cmd|' /C calc'!A0","'-1+cmd|' /C calc'!A0"],["-12.5","-12.5"],["-.5","-.5"]])
+    if(pcbCsvCell(v)!==att)throw new Error("formule : "+v+" → "+pcbCsvCell(v));
+  const dod=Array.from({length:12},(_,k)=>({x:20+10*Math.cos(k*Math.PI/6),y:20+10*Math.sin(k*Math.PI/6)}));
+  fabAudit({cu:2,board:{x:0,y:0,w:40,h:40,pts:dod},tracks:[{l:0,net:"a",w:.2,x1:20,y1:28,x2:22,y2:28}]},()=>{
+    const x=ipc2581Document({date:"2026-01-01T00:00:00Z"}).xml;
+    if(/PolyStepCurve/.test(x.slice(x.indexOf("<Profile>"),x.indexOf("</Profile>"))))
+      throw new Error("un dodécagone ne doit pas sortir en cercle dans <Profile>");
+  });
+  const pdf=fin=>{S.stack.finish=fin;return Buffer.from(buildFabFiles().files.find(f=>/MASTER-DRAWING\.pdf$/.test(f.name)).data).toString("latin1");};
+  const avant=serialize();
+  try{
+    let t=pdf("HASL étain-plomb");
+    if(t.indexOf("tin-lead")<0||t.indexOf("RoHS compliant (RoHS 3")>=0||t.indexOf("Nickel")>=0)throw new Error("HASL étain-plomb : mentions RoHS ou nickel fausses");
+    t=pdf("OSP");if(t.indexOf("Nickel")>=0)throw new Error("OSP : pas de nickel");
+    t=pdf("ENIG (or chimique)");if(t.indexOf("Nickel")<0||t.indexOf("tin-lead")>=0)throw new Error("ENIG : nickel attendu");
+  }finally{loadDoc(JSON.parse(avant),true);}
 });
 
 (async()=>{

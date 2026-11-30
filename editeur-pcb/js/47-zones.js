@@ -154,8 +154,8 @@ function zonesDrc(out){
     const dSeg=t=>Math.min(...trkSegs(t).map(dSeg1));   // un arc : ses cordes (trkSegs, 01-core.js)
     /* la pastille contre la région : 0 si elle y entre, sinon la plus courte
        distance de son contour au bord de la région (arêtes parcourues au 1/20 mm) */
-    const dPad=q=>{
-      const qc=padSurCouche(q,l)||q, R=Math.max(qc.w,qc.h)/2+5;
+    const dPad=(q,qc)=>{
+      const R=Math.max(qc.w,qc.h)/2+5;
       if(zoneContient(z,q.x,q.y)||P.some(p=>padDist(p.x,p.y,qc)<=0))return 0;
       let d=1e9;
       for(let k=0;k<P.length;k++){
@@ -181,9 +181,18 @@ function zonesDrc(out){
     }
     if(z.plein)for(const fp of S.fps)
       for(const q of padsWorld(fp)){
-        if(!padLayers(fp,q).includes(l)||!padSurCouche(q,l)||!autre(q.net))continue;
-        juger(dPad(q),clrZone(z,q.net,"cu",q.drill>0?"th":"smd",q),q.x,q.y,
-              "la pastille "+padDesig(fp,q)+" ("+(q.net||"sans net")+")");
+        if(!padLayers(fp,q).includes(l)||!autre(q.net))continue;
+        /* pastille retirée de la couche : le trou métallisé traverse quand même
+           la région, il se juge à son diamètre (comme `trouSeul`, 11-pns-node.js) */
+        let qc=padSurCouche(q,l);
+        const seul=!qc;
+        if(seul){
+          if(!(q.drill>0))continue;
+          const L=q.slot>q.drill?q.slot:q.drill, long=q.h>q.w;
+          qc=Object.assign({},q,{shape:L>q.drill?"oval":"circ",w:long?q.drill:L,h:long?L:q.drill});delete qc.pts;delete qc.chamfer;
+        }
+        juger(dPad(q,qc),clrZone(z,q.net,"cu",q.drill>0?"th":"smd",q),q.x,q.y,
+              (seul?"le trou de ":"la pastille ")+padDesig(fp,q)+" ("+(q.net||"sans net")+")"+(seul?", sans pastille sur cette couche,":""));
       }
     /* une zone d'un autre net qui ne la découpe pas : même priorité, ou une
        autre région pleine moins prioritaire — au Gerber les deux restent

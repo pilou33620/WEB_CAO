@@ -1589,9 +1589,13 @@ function pcbAppliquerDefEmpreinteBrut(fp, pkgName, def){
       if(net) netMap[n] = net;
     }
   }
+  /* fp.nets seul fait foi : un q.net laissé sur une pastille n'est plus tenu à jour par
+     l'ECO et rétablissait d'anciens nets. Les noms de broche (A, K…) que la LIB ne
+     donne pas suivent leur numéro, sans quoi l'ECO décâblait la broche nommée. */
+  const nomMap = {};
   if(Array.isArray(fp.pads)){
     for(const q of fp.pads){
-      if(q.net && q.n) netMap[q.n] = q.net;
+      if(q.nom && q.n) nomMap[q.n] = q.nom;
     }
   }
 
@@ -1608,9 +1612,7 @@ function pcbAppliquerDefEmpreinteBrut(fp, pkgName, def){
     fp.span = d.span;
     fp.pads = d.pads.map(padClone);
     for(const q of fp.pads){
-      if(!q.net && q.n && netMap[q.n]){
-        q.net = netMap[q.n];
-      }
+      if(q.nom == null && nomMap[q.n]) q.nom = nomMap[q.n];
     }
     if(!fp.nets) fp.nets = {};
     for(const [n, net] of Object.entries(netMap)){

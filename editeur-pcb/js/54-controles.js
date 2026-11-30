@@ -285,7 +285,7 @@ function fpEcartsLib(A,B){
   for(const q of B){if(!mB.has(k(q)))mB.set(k(q),[]);mB.get(k(q)).push(q);}
   let place=0, forme=0, perce=0;
   for(const q of A){
-    const l=mB.get(k(q));
+    const l=mB.get(k(q))||mB.get(q.n+"|");   // un nom que la netlist a écrit sur une pastille sans nom en bibliothèque n'est pas un écart
     if(!l||!l.length)return "pastille "+q.n+" absente de la bibliothèque";
     const r=l.shift();
     if(diff(q.x,r.x)||diff(q.y,r.y))place++;

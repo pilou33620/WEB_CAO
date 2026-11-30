@@ -2466,7 +2466,9 @@ function fpGardeVerifier(){
     return "";
   }
   // on défait jusqu'à l'instantané de départ compris : l'action entière
-  for(let top=null;S.undo.length&&top!==g.snap;){top=S.undo[S.undo.length-1];undo();S.redo.pop();}
+  // dépilé à la main : undo() saute les instantanés égaux au présent et irait au-delà
+  {let rendu=null;while(S.undo.length){rendu=S.undo.pop();if(rendu===g.snap)break;}
+   if(rendu!=null){loadDoc(JSON.parse(rendu),true);S.dirty=true;}}
   if(typeof refreshPanels==="function")refreshPanels();
   if(typeof draw==="function")draw();
   // un voisin que la poussée a laissé en place : sa raison, sinon couverte par celle-ci (57-pousse.js)
@@ -6406,7 +6408,10 @@ document.addEventListener("keydown",e=>{
       // Échap termine ce qui est en cours puis rend la main à la sélection
       if(drag&&drag.moved&&(drag.move||drag.tend)){
         // en plein glissement : on rend la carte d'avant le geste, sans laisser de « rétablir »
-        drag=null;S.dragShove=null;S.hover=null;undo();S.redo.pop();
+        // l'instantané du geste lui-même : undo() le jetterait s'il égale l'état présent (glissement
+        // revenu au départ) et défairait l'action d'avant
+        drag=null;S.dragShove=null;S.hover=null;
+        {const avant=S.undo.pop();if(avant!=null){loadDoc(JSON.parse(avant),true);S.dirty=true;}}
         hint("Glissement annulé.");break;
       }
       if(S.dp)dpCommit();

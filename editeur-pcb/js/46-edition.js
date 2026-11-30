@@ -194,6 +194,16 @@ function selTourner(cx,cy,deg){
   for(const v of S.sel.vias){const p=T(v.x,v.y);v.x=r3(p.x);v.y=r3(p.y);}
   for(const z of [...S.sel.zones,...S.sel.cuts,...selInterdits()])z.pts=z.pts.map(q=>T(q.x,q.y));
   for(const h of selHolesPcb()){const p=T(h.x,h.y);h.x=r3(p.x);h.y=r3(p.y);if(h.w>h.d)h.rot=padRot((h.rot||0)-deg);}
+  // un cadre se garde par deux coins, donc toujours droit : tourné de biais, il devient ses quatre traits
+  if(Math.abs(deg/90-Math.round(deg/90))>1e-9)
+    for(const d of selDrawingsPcb())if(d.shape==="rect"){
+      const C=[[d.x1,d.y1],[d.x2,d.y1],[d.x2,d.y2],[d.x1,d.y2],[d.x1,d.y1]];
+      for(let i=1;i<4;i++){
+        const e={...d,id:S.nextId++,shape:"line",type:"line",x1:C[i][0],y1:C[i][1],x2:C[i+1][0],y2:C[i+1][1]};
+        S.drawings.push(e);S.sel.drawings.add(e.id);
+      }
+      Object.assign(d,{shape:"line",type:"line",x2:C[1][0],y2:C[1][1]});
+    }
   for(const d of selDrawingsPcb()){
     if(d.pts){d.pts=d.pts.map(q=>T(q.x,q.y));if(d.trous)d.trous=d.trous.map(t=>t.map(q=>T(q.x,q.y)));
       const b=polyBBox(d.pts);d.x1=b.x1;d.y1=b.y1;d.x2=b.x2;d.y2=b.y2;}
