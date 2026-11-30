@@ -32526,6 +32526,20 @@ T("Gerber : une piste prend l'isolement de la zone la plus exigeante qu'elle app
     if(!G(40,22.5))throw new Error("la zone HV doit rester au-delà de 2,15 mm");
   });
 });
+T("écran : la piste prend aussi l'isolement de la zone la plus exigeante, comme le Gerber",()=>{
+  if(!realCanvas){console.log("     (canvas absent : essai ignoré)");return;}
+  fabAudit({cu:2,board:{x:0,y:0,w:60,h:40},
+    classes:[{name:"Default",w:0.25,clr:0.2,via:0.8,drill:0.4},{name:"HV",w:0.5,clr:2,via:0.8,drill:0.4}],netClass:{HV:"HV"},
+    tracks:[{l:0,net:"SIG",w:0.3,x1:5,y1:20,x2:45,y2:20}],
+    zones:[{l:0,net:"GND",pts:[{x:1,y:1},{x:30,y:1},{x:30,y:39},{x:1,y:39}]},
+           {l:0,net:"HV",pts:[{x:33,y:1},{x:59,y:1},{x:59,y:39},{x:33,y:39}]}]},()=>{
+    const r=zoneCanvas(0,{res:10});
+    const cuivre=(x,y)=>r.cvs.getContext("2d").getImageData(Math.round((x-r.x)*r.res),Math.round((y-r.y)*r.res),1,1).data[3]>128;
+    if(cuivre(40,21))throw new Error("écran : cuivre HV à 1 mm de la piste, le Gerber le dégage à 2 mm");
+    if(!cuivre(40,22.5))throw new Error("écran : la zone HV doit rester au-delà de 2,15 mm");
+    if(cuivre(10,20.4)===cuivre(10,22.5))throw new Error("écran : le GND doit être dégagé près de la piste, plein plus loin");
+  });
+});
 T("IPC-2581 : pas de bras thermiques dans l'îlot d'une zone prioritaire d'un autre net",()=>{
   fabAudit({cu:2,board:{x:0,y:0,w:40,h:30},
     fps:[{id:3,ref:"J1",value:"x",pkg:"PIN",x:26,y:8,rot:0,side:0,pads:[{n:1,x:0,y:0,w:1.8,h:1.8,shape:"circ",drill:1}],nets:{1:"GND"}}],

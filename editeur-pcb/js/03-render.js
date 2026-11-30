@@ -138,21 +138,6 @@ function focusNet(){return (S.route&&S.route.net)||S.hlNet||null;}
    `fixe` ({res} en px/mm) : toute la couche à cette finesse, hors du cache et
    de la vue — l'animation 3D (41-animation-3d.js) en fait sa texture. */
 const zoneCache=new Map();
-/* La zone dont un objet prend l'isolement : celle sous son centre, sinon (centre
-   dehors, cuivre dedans) la plus prioritaire d'un autre net dont la boîte touche
-   la sienne — comme le Gerber (zoneEtrangereProcheZ), qui garde son z.isol. */
-function zoneDegagement(l,x,y,b,net){
-  const z=zoneAt(l,x,y);
-  if(z)return z;
-  let best=null;
-  for(const o of S.zones){
-    if(o.l!==l||o.larme||(o.net||"")===(net||"")||!o.pts||o.pts.length<3)continue;
-    const zb=polyBBox(o.pts);
-    if(zb.x2<b.x1||zb.x1>b.x2||zb.y2<b.y1||zb.y1>b.y2)continue;
-    if(!best||zonePrio(o)>zonePrio(best))best=o;
-  }
-  return best;
-}
 function zoneCanvas(i,fixe){
   const zs=S.zones.filter(z=>z.l===i&&z.pts.length>=3);
   if(!zs.length)return null;
@@ -212,10 +197,6 @@ function zoneCanvas(i,fixe){
   /* l'écartement est celui de la zone qui recouvre l'objet, comme au Gerber :
      une couche peut porter des zones de classes différentes */
   const thermals=[];
-  const sameNet=(x,y,net)=>{
-    const z=zoneAt(i,x,y);
-    return !!(z&&net&&z.net===net);
-  };
   const zoneNetAt=(l,x,y)=>{const z=zoneAt(l,x,y);return z?z.net:"";};
   // ce qui tombe hors de la région rastérisée n'y laisse rien (marge : l'isolation)
   const hors=(a,b,c2,d,r)=>c2+r+2<x1||a-r-2>x2||d+r+2<y1||b-r-2>y2;
@@ -240,16 +221,25 @@ function zoneCanvas(i,fixe){
     if(t.l!==i)continue;
     const tb=trkBBox(t);
     if(hors(tb.x1,tb.y1,tb.x2,tb.y2,t.w))continue;
+    /* la zone qui fixe l'isolement : le même choix que le Gerber (gerberCopper,
+       zoneEtrangerePire), la plus exigeante des zones d'un autre net approchées */
     const m=trkMid(t);
-    if(sameNet(m.x,m.y,t.net))continue;
-    c.lineWidth=t.w+2*clrZone(zoneDegagement(i,m.x,m.y,tb,t.net),t.net,"cu","trk");
+    let zo=zoneAt(i,m.x,m.y);
+    const zt=zo&&zo.net===t.net&&t.net?null:zo;
+    zo=zoneEtrangerePire(zs,t.net,zt,(a,b)=>segSegDist(t,{x1:a.x,y1:a.y,x2:b.x,y2:b.y}),t.w/2,q=>clrZone(q,t.net,"cu","trk"))||zo;
+    if(!zo||(zo.net===t.net&&t.net))continue;
+    c.lineWidth=t.w+2*clrZone(zo,t.net,"cu","trk");
     c.beginPath();trkPath(c,t);c.stroke();
   }
   for(const v of S.vias){
     if(i<v.a||i>v.b||hors(v.x,v.y,v.x,v.y,v.d))continue;
-    const same=sameNet(v.x,v.y,v.net);
+    let zo=zoneAt(i,v.x,v.y);
+    const zv=zo&&zo.net===v.net&&v.net?null:zo;
+    zo=zoneEtrangerePire(zs,v.net,zv,(a,b)=>segDist(v.x,v.y,a.x,a.y,b.x,b.y),v.d/2,q=>clrZone(q,v.net,"cu","via"))||zo;
+    if(!zo)continue;
+    const same=zo.net===v.net&&v.net;
     c.beginPath();
-    c.arc(v.x,v.y,same?v.drill/2:v.d/2+clrZone(zoneDegagement(i,v.x,v.y,{x1:v.x-v.d/2,y1:v.y-v.d/2,x2:v.x+v.d/2,y2:v.y+v.d/2},v.net),v.net,"cu","via"),0,Math.PI*2);
+    c.arc(v.x,v.y,same?v.drill/2:v.d/2+clrZone(zo,v.net,"cu","via"),0,Math.PI*2);
     c.fill();
   }
   for(const h of trousMonde()){       // trou NPTH : la zone choisie comme au Gerber (zoneDuTrou)
@@ -262,7 +252,11 @@ function zoneCanvas(i,fixe){
   for(const fp of S.fps)
     for(const q of padsWorld(fp)){
       if(hors(q.x,q.y,q.x,q.y,Math.max(q.w,q.h))||!padLayers(fp,q).includes(i))continue;
-      const same=sameNet(q.x,q.y,q.net);
+      let zq=zoneAt(i,q.x,q.y);
+      if(!zq||zq.net!==q.net||!q.net)zq=zoneEtrangerePire(zs,q.net,zq,(a,b)=>segPadDist({x1:a.x,y1:a.y,x2:b.x,y2:b.y,w:0},q),0,
+        o=>clrZone(o,q.net,"cu",q.drill>0?"th":"smd",q));
+      if(!zq)continue;
+      const same=zq.net===q.net&&q.net;
       /* zone au cuivre du fichier : la pastille de son net y est déjà raccordée
          comme le fabricant l'a voulu — seul le trou se perce */
       /* liaison directe : le cuivre de la zone touche la pastille, seul le trou se perce */
@@ -270,7 +264,6 @@ function zoneCanvas(i,fixe){
         if(q.drill>0){c.beginPath();cheminPercage(c,q);c.fill();}
         continue;
       }
-      const zq=zoneDegagement(i,q.x,q.y,{x1:q.x-q.w,y1:q.y-q.h,x2:q.x+q.w,y2:q.y+q.h},q.net);
       const qc=padSurCouche(q,i);
       if(!qc){                         // pas de cuivre sur cette couche : le trou seul
         if(q.drill>0){c.beginPath();cheminPercage(c,q,clrZone(zq,q.net,"cu","th",q));c.fill();}
