@@ -180,12 +180,15 @@ assert(etatPouce.composants.length === 3 && etatPouce.composants[0].Description 
   vm.runInContext('LIB_STATE = { composants: [], filtres: {} }; JLC_IMPORT_ETAT.pinoutActif = { pins: [{number:"1",name:"B"},{number:"2",name:"E"},{number:"3",name:"C"}] };', sandbox);
   await vm.runInContext("validerEtEnregistrerJlc", sandbox)();
   assert(appels.length === 1 && appels[0].nom === "npn.json" && appels[0].siAbsent, "Symbole générique partagé : écriture refusée si existant (si_absent)");
-  // la même pièce une seconde fois : refusée (deux lignes de même Part Name bloquent le catalogue)
-  const alertes = [];
+  // la même pièce une seconde fois : pas de ligne en double (elle bloquerait le catalogue), sa fiche est ouverte
+  const alertes = [], toasts = [], choisis = [];
   sandbox.alert = m => alertes.push(m);
+  sandbox.afficherToast = m => toasts.push(m);
+  sandbox.selectionnerComposant = id => choisis.push(id);
   await vm.runInContext("validerEtEnregistrerJlc", sandbox)();
-  assert(vm.runInContext("LIB_STATE.composants.length", sandbox) === 1 && /déjà au catalogue/.test(alertes[0] || ""),
-    "Pièce déjà au catalogue : import refusé, pas de ligne en double");
+  assert(vm.runInContext("LIB_STATE.composants.length", sandbox) === 1 && !alertes.length && /déjà dans la bibliothèque/.test(toasts[0] || "")
+    && choisis[0] === 0, "Pièce déjà au catalogue : rien d'écrit, sa fiche est ouverte");
+  sandbox.afficherToast = () => {};
   // enregistrement refusé par le serveur : la ligne ajoutée est retirée
   vm.runInContext("LIB_STATE.composants = [];", sandbox);
   sandbox.enregistrerCatalogue = async () => { throw new Error("409"); };
@@ -204,6 +207,57 @@ assert(etatPouce.composants.length === 3 && etatPouce.composants[0].Description 
     "En-tête sans accent : la ligne importée prend l'en-tête du catalogue");
   assert(Object.keys(ligneJ).every(k => k === "_id" || etatJ.colonnes.includes(k)) && etatJ.colonnes.includes("tolerance")
     && !etatJ.colonnes.includes("Empreinte Schématique"), "Les colonnes manquantes s'ajoutent au catalogue, sans doublon d'accent");
+  // empreinte absente de la LIB : l'empreinte KiCad de pcbparts est convertie en pcbfp-1, jamais écrite telle quelle
+  {
+    const sbCl = { console };
+    vm.createContext(sbCl);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "..", "commun", "composants-lib.js"), "utf8"), sbCl);
+    sandbox.COMPOSANTS_LIB = vm.runInContext("COMPOSANTS_LIB", sbCl);
+    sandbox.ENTETE_WEB = {};
+    const mod = '(footprint "Package_TO_SOT_SMD:SOT-23-5" (layer "F.Cu") (descr "SOT, 5 \\"broches\\"")' +
+      ' (pad "1" smd roundrect (at -1.1375 -0.95) (size 1.325 0.6) (layers "F.Cu" "F.Paste" "F.Mask"))' +
+      ' (pad "2" smd roundrect (at -1.1375 0) (size 1.325 0.6) (layers "F.Cu"))' +
+      ' (pad "3" smd roundrect (at -1.1375 0.95) (size 1.325 0.6) (layers "F.Cu"))' +
+      ' (pad "4" smd roundrect (at 1.1375 0.95) (size 1.325 0.6) (layers "F.Cu"))' +
+      ' (pad "5" smd roundrect (at 1.1375 -0.95) (size 1.325 0.6) (layers "F.Cu")))';
+    const ext = vm.runInContext("jlcExtraireKicadMod", sandbox);
+    assert(ext({ data: { symbol: '(kicad_symbol_lib (symbol "X" (property "Footprint" "SOT-23-5")))', fp: "```\n" + mod + "\n```" } }) === mod,
+      "Bloc (footprint …) extrait d'une réponse imbriquée, parenthèse dans une chaîne comprise");
+    const fam = vm.runInContext("jlcFamilleIpc", sandbox);
+    assert(JSON.stringify(fam("SOT-23-3L")) === '["sot",{"variante":"SOT-23-3"}]' && fam("SOP-8_150mil")[0] === "soic"
+      && fam("SOP-8_208mil") === null && fam("QFN-24-EP(4x4)") === null && fam("0603")[1].code === "0603",
+      "Boîtier JLC → famille IPC-7351B, boîtiers larges ou sans cotes écartés");
+
+    const ecrits = [];
+    sandbox.sauvegarderFichierLib = async (t, nom, d, o) => ecrits.push({ t, nom, d });
+    sandbox.fetch = async (u, o) => ({ ok: true, json: async () => JSON.parse(o.body).name === "cse_get_kicad" ? { data: { footprint: mod } } : {} });
+    vals["Part Name"] = vals["Part Number"] = "TLV70033"; vals["Empreinte Schématique"] = ""; vals["Empreinte PCB"] = "SOT-23-5.json";
+    vm.runInContext('LIB_STATE = { composants: [], filtres: {}, fichiers: { pcb: [] } }; JLC_IMPORT_ETAT.candidatActif = { model: "TLV70033", package: "SOT-23-5" };', sandbox);
+    await vm.runInContext("validerEtEnregistrerJlc", sandbox)();
+    const fp = ecrits.find(e => e.t === "pcb");
+    assert(fp && fp.nom === "SOT-23-5.json" && fp.d.format === "pcbfp-1" && fp.d.pads.length === 5 && !ecrits.some(e => /kicad/i.test(e.nom)),
+      "Empreinte KiCad convertie en pcbfp-1 et enregistrée, aucun fichier KiCad");
+    assert(vm.runInContext('LIB_STATE.composants[0]["Empreinte PCB"]', sandbox) === "SOT-23-5.json", "Le catalogue pointe vers l'empreinte créée");
+
+    // pas d'empreinte KiCad : générateur IPC-7351B depuis le boîtier
+    ecrits.length = 0;
+    sandbox.fetch = async () => ({ ok: true, json: async () => ({ data: { _message: "not found" } }) });
+    vals["Part Name"] = vals["Part Number"] = "LM358"; vals["Empreinte PCB"] = "SOIC-8.json";
+    vm.runInContext('LIB_STATE = { composants: [], filtres: {}, fichiers: { pcb: [] } }; JLC_IMPORT_ETAT.candidatActif = { model: "LM358", package: "SOIC-8_150mil" };', sandbox);
+    await vm.runInContext("validerEtEnregistrerJlc", sandbox)();
+    assert(ecrits.length === 1 && ecrits[0].nom === "SOIC-8.json" && ecrits[0].d.pads.length === 8, "Sans KiCad : empreinte IPC-7351B générée");
+
+    // empreinte déjà dans la LIB : rien n'est demandé ni écrit
+    ecrits.length = 0;
+    let appelsReseau = 0;
+    sandbox.fetch = async () => { appelsReseau++; return { ok: false }; };
+    vals["Part Name"] = vals["Part Number"] = "NE555";
+    vm.runInContext('LIB_STATE = { composants: [], filtres: {}, fichiers: { pcb: ["SOIC-8.json"] } };', sandbox);
+    await vm.runInContext("validerEtEnregistrerJlc", sandbox)();
+    assert(!ecrits.length && !appelsReseau, "Empreinte déjà dans la LIB : reprise telle quelle");
+    delete sandbox.COMPOSANTS_LIB;
+    delete vals["Empreinte PCB"];
+  }
   // un prix reçu en texte (pcbparts) : la liste s'affiche quand même, prix compris
   {
     const corps = { innerHTML: "", querySelectorAll: () => [] };

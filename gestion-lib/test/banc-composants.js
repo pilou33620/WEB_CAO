@@ -840,7 +840,7 @@ const banc = (async () => {
     verifier(ecrits.join(" ") === "IMP T 3 1", "aperçu symbole : texte « txt » lu, broches à leur numéro (" + ecrits.join(" ") + ")");
   }
 
-  /* 25. import JLCPCB : même nom à la casse près refusé (le serveur ne les distingue pas) ; un symbole
+  /* 25. import JLCPCB : même nom à la casse près, pas de doublon (le serveur ne les distingue pas) ; un symbole
      généré que le schéma refuserait (numéro en double) est annoncé ; un refus ne laisse rien « à enregistrer » */
   {
     const cols = ici("COLONNES_CATALOGUE_39");
@@ -851,7 +851,7 @@ const banc = (async () => {
     etat.colonnes = cols.slice(); etat.composants = [{ _id: 0, "Part Name": " LM358 " }]; etat.sale = false; etat.lectureSeule = false;
     ici("JLC_IMPORT_ETAT.pinoutActif = null");
     await ici("validerEtEnregistrerJlc()");
-    verifier(etat.composants.length === 1 && /déjà au catalogue/.test(alertes[0] || ""), "import JLC : « lm358 » refusé quand « LM358 » existe");
+    verifier(etat.composants.length === 1 && !alertes.length && !etat.sale, "import JLC : « lm358 » quand « LM358 » existe : pas de doublon, rien à enregistrer");
     etat.composants = [];
     ici('JLC_IMPORT_ETAT.pinoutActif = { pins: [{ number: "1", name: "A" }, { number: "2", name: "B" }, { number: "2", name: "C" }, { number: "EP", name: "PAD" }, { number: "5", name: "E" }] }');
     confirmes.length = 0; appels.length = 0; alertes.length = 0;

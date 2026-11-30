@@ -41,7 +41,8 @@ Elle passe par le serveur local (`demarrer_WEB_CAO`) : la page ne s'ouvre pas en
 2. Saisir un code LCSC direct (par exemple `C6186`) ou une désignation (`STM32F103`, `100nF 0805`), puis « Rechercher » ou Entrée. Un code `C` suivi de chiffres ouvre directement la fiche ; une désignation affiche jusqu'à 25 résultats.
 3. Cliquer un résultat (« Vérifier & Importer ➔ ») : la fiche de contrôle montre les champs principaux et le nombre de broches du brochage trouvé.
 4. Corriger si besoin les champs principaux ou, dans « 📋 Voir et ajuster l'intégralité des 39 colonnes du CSV », n'importe quelle colonne.
-5. Cliquer « 📥 Confirmer et Enregistrer dans la Bibliothèque (39 colonnes) ». Le catalogue est enregistré aussitôt, la ligne est affichée et sélectionnée.
+5. Cliquer « 📥 Confirmer et Enregistrer dans la Bibliothèque (39 colonnes) ». Le catalogue est enregistré aussitôt, la ligne est affichée et sélectionnée. Si la pièce est déjà au catalogue (même `Part Name` à la casse près, ou même code LCSC), rien n'est écrit : sa fiche est ouverte.
+6. Si l'`Empreinte PCB liée` n'existe pas dans la LIB, l'import la crée au format de la LIB (`pcbfp-1`) : d'abord à partir de l'empreinte KiCad de pcbparts (`cse_get_kicad`), convertie (aucun fichier KiCad n'est écrit) ; à défaut, par le générateur IPC-7351B d'après le boîtier (0201 à 2512, SOT-23-3/5/6, SOT-223, SOIC/SOP 150 mil, TSSOP, MSOP, DIP). Le message de fin indique l'empreinte créée et sa source, ou prévient qu'elle reste à dessiner.
 
 > [!NOTE]
 > L'enregistrement de l'import écrit tout le catalogue, y compris les modifications en attente faites avant l'import. Un symbole existant qui n'est pas celui de la pièce (`npn.json`, `ic.json`…) est réutilisé sans être écrasé ; seul le symbole nommé d'après la pièce est écrit (ou réécrit).
@@ -285,14 +286,14 @@ Colonnes par défaut : `Part Name`, `Reference designator Prefix`, `Package type
 
 | Élément | Raccourci | Effet | Limites |
 |---|---|---|---|
-| Champ de recherche | Entrée | Code LCSC (`C` + chiffres) : fiche directe ; sinon recherche texte | 25 résultats au plus ; passe par le serveur (outils `jlc_search`, `jlc_get_part`, `jlc_get_pinout` de pcbparts) |
+| Champ de recherche | Entrée | Code LCSC (`C` + chiffres) : fiche directe ; sinon recherche texte | 25 résultats au plus ; passe par le serveur (outils `jlc_search`, `jlc_get_part`, `jlc_get_pinout` de pcbparts ; `cse_get_kicad` à l'enregistrement si l'empreinte manque) |
 | Rechercher | — | Lance la recherche | — |
 | Carte de résultat | Clic | Modèle, fabricant, description, code LCSC, boîtier, prix (en $), pastille `Basic` ou `Extended`, stock ou `Rupture` ; ouvre la fiche | — |
 | ← Retour aux résultats | — | Revient à la liste | — |
 | Fiche : Part Name, Préfixe Schématique, Valeur Électrique, Classe du composant, Boîtier (Package), Empreinte PCB liée, Symbole Schéma lié, Type de composant (Active / Passive) | — | Champs principaux, recopiés dans la table des colonnes | Valeurs déduites de la fiche JLCPCB : à contrôler |
 | 📋 Voir et ajuster l'intégralité des 39 colonnes du CSV | — | Table numérotée de toutes les colonnes, chacune modifiable | — |
 | Annuler, ✕ | — | Ferme la fenêtre | Pas de raccourci Échap pour cette fenêtre |
-| 📥 Confirmer et Enregistrer dans la Bibliothèque (39 colonnes) | — | Écrit un symbole généré nommé d'après la pièce (si le brochage est connu ; un symbole existant n'est jamais écrasé), ajoute la ligne, enregistre le catalogue entier, diffuse aux autres outils ouverts | Pas de contrôle de doublon ; l'empreinte nommée n'est pas créée |
+| 📥 Confirmer et Enregistrer dans la Bibliothèque (39 colonnes) | — | Écrit un symbole généré nommé d'après la pièce (si le brochage est connu ; un symbole existant n'est jamais écrasé), ajoute la ligne, enregistre le catalogue entier, diffuse aux autres outils ouverts | Pièce déjà au catalogue : rien n'est écrit, sa fiche est ouverte. Empreinte absente de la LIB : créée (KiCad converti, sinon IPC-7351B), une empreinte de même nom existante n'est jamais écrasée |
 
 Remplissage des colonnes par l'import : `Part Type` = `General` ; `Vendor` = `JLCPCB` ; `vendor reference` = code LCSC ; `Part Number` et `manufacturer part Number` = modèle ; `Number Of pins` (du brochage trouvé, vide sans brochage), `Value`, `Par class`, `Reference designator Prefix`, `Device type`, `Package type`, `Empreinte PCB`, `Empreinte Schématique` déduits de la catégorie, de la description et du boîtier ; tolérance, puissance, fréquence, tensions, courant, températures, dimensions, pas et type de montage d'après les caractéristiques du fabricant quand elles existent ; `Modèle Simulation` vide.
 
@@ -508,7 +509,7 @@ Les modifications de la LIB sont diffusées aux autres outils ouverts : un catal
 - Le catalogue est réécrit en entier à chaque « 💾 Enregistrer » (pas à « Enregistrer ces colonnes », qui n'écrit que ses cases) : deux onglets modifiés en même temps risquent de s'écraser. La page prévient seulement quand le catalogue a changé ailleurs.
 - Sans trait en cours ni sélection, Échap ferme l'éditeur sans confirmation, modifications non enregistrées perdues, même depuis un champ ou la vue JSON.
 - Modifier le numéro dans la colonne « # » de la table des pastilles ou des broches enregistre un texte (champ texte), alors que le contrôle d'empreinte exige un entier de 1 à 4096 : la question « Enregistrer quand même ? » apparaît. Les traits de sérigraphie (clé `lines`, écrite par l'onglet « Traits / Lignes » et le tracé au pointeur) sont acceptés par le contrôle, avec une remarque : l'éditeur PCB (`normFpDef`) ne lit pas `lines`, ces traits ne sont visibles que dans Gestion LIB.
-- L'import JLCPCB ne contrôle pas qu'une `Part Name` existe déjà. L'empreinte nommée par l'import (`Empreinte PCB liée`) n'est jamais créée : aucun code ne l'écrit, elle reste un nom (`SOT-23.json`) qui peut ne pas exister dans la LIB.
+- L'import JLCPCB ne crée l'empreinte manquante que si pcbparts fournit une empreinte KiCad ou si le boîtier est un boîtier standard du générateur ; un QFN, un BGA ou un SOIC large sans KiCad reste un nom à dessiner (« 📐 Empreinte IPC-7351B, depuis les cotes de la datasheet »). L'empreinte KiCad est cherchée sur la référence fabricant : rien ne contrôle que son nombre de pastilles correspond au brochage.
 - La zone d'encombrement est un rectangle ; l'éditeur PCB ne la lit pas encore (son anti-collision s'appuie sur le corps). L'import d'un `.kicad_mod` en reprend l'enveloppe du calque `F.CrtYd`.
 - Aucun bouton ne range un fichier STEP : dépôt dans `Models` et script `maillages_3d.mjs`.
 - `Part Name` ne se renomme pas dans la fiche (elle désigne la ligne).

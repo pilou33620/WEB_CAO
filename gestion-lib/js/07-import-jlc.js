@@ -397,6 +397,79 @@ function jlcGenererSymbole(nomSym, pinout, prefix, partName) {
   };
 }
 
+/* ---------- Empreinte absente de la LIB : KiCad converti, sinon IPC-7351B ---------- */
+
+/* Le premier bloc « (footprint … » / « (module … » de la réponse, où qu'il soit :
+   la forme de la réponse de cse_get_kicad (objet, texte, Markdown) n'est pas garantie. */
+function jlcExtraireKicadMod(v, prof = 0) {
+  if (v == null || prof > 6) return null;
+  if (typeof v === "string") {
+    const i = v.search(/\((footprint|module)[\s"]/);
+    if (i < 0) return null;
+    let n = 0, guillemet = false;
+    for (let j = i; j < v.length; j++) {
+      const c = v[j];
+      if (guillemet) { if (c === "\\") j++; else if (c === '"') guillemet = false; }
+      else if (c === '"') guillemet = true;
+      else if (c === "(") n++;
+      else if (c === ")" && --n === 0) return v.slice(i, j + 1);
+    }
+    return null;
+  }
+  if (typeof v === "object") for (const x of Object.values(v)) {
+    const r = jlcExtraireKicadMod(x, prof + 1);
+    if (r) return r;
+  }
+  return null;
+}
+
+/* Boîtier JLC → famille et paramètres du générateur IPC-7351B (commun/composants-lib.js).
+   shortcut: boîtiers standard seulement (chip, SOT-23/223, SOIC/TSSOP/MSOP étroits, DIP) ;
+   un QFN ou un SOIC large demande les cotes de la datasheet (éditeur, « Empreinte IPC-7351B »). */
+function jlcFamilleIpc(pkg) {
+  const brut = String(pkg || "").toUpperCase();
+  const p = brut.replace(/[_(].*$/, "").trim();
+  let m;
+  if ((m = /^(0201|0402|0603|0805|1206|1210|2010|2512)$/.exec(p))) return ["chip", { code: m[1] }];
+  if ((m = /^SOT-?23(?:-(3|5|6)L?)?$/.exec(p))) return ["sot", { variante: "SOT-23-" + (m[1] || "3") }];
+  if (/^SOT-?223(-3L?)?$/.test(p)) return ["sot", { variante: "SOT-223" }];
+  if (/MIL/.test(brut) && !/150MIL/.test(brut)) return null;   // 208 / 300 mil : corps large
+  if ((m = /^(SOIC|SOP|TSSOP|MSOP)-?(\d+)$/.exec(p))) return [m[1] === "SOP" ? "soic" : m[1].toLowerCase(), { broches: +m[2] }];
+  if ((m = /^P?DIP-?(\d+)$/.exec(p))) return ["dip", { broches: +m[1] }];
+  return null;
+}
+
+/* Crée l'empreinte de la pièce dans la LIB, au format pcbfp-1 : le texte KiCad n'est
+   jamais écrit, seul son équivalent converti l'est. Rend { nom, origine, remarques } ou null. */
+async function jlcCreerEmpreinte(part) {
+  const CL = COMPOSANTS_LIB;
+  let res = null, origine = "";
+  if (part && part.model) {
+    try {
+      const r = await fetch("/api/tool", {
+        method: "POST",
+        headers: Object.assign({ "Content-Type": "application/json", "Accept": "application/json" }, ENTETE_WEB),
+        body: JSON.stringify({ name: "cse_get_kicad", arguments: { query: part.model } })
+      });
+      const mod = r.ok ? jlcExtraireKicadMod(await r.json()) : null;
+      if (mod) { res = CL.convertirKicad(mod); origine = "KiCad converti"; }
+    } catch (e) {
+      console.warn("cse_get_kicad indisponible :", e.message);
+    }
+  }
+  if (!res || !res.empreinte || res.erreurs.length) {
+    const fam = jlcFamilleIpc(part && part.package);
+    if (fam) { res = CL.genererEmpreinte(fam[0], fam[1]); origine = "IPC-7351B"; }
+  }
+  if (!res || !res.empreinte || res.erreurs.length) return null;
+  if (!res.empreinte.courtyard) res.empreinte.courtyard = CL.courtyardAuto(res.empreinte, CL.COURTYARD_MARGE);
+  const nom = res.empreinte.name + ".json";
+  // une empreinte de même nom déjà dans la LIB est reprise, jamais écrasée
+  if (!((LIB_STATE.fichiers && LIB_STATE.fichiers.pcb) || []).includes(nom))
+    await sauvegarderFichierLib("pcb", nom, res.empreinte, { si_absent: true });
+  return { nom, origine, remarques: res.remarques || [] };
+}
+
 /* ---------- Communication API ---------- */
 
 async function jlcRechercher(query) {
@@ -783,6 +856,20 @@ function jlcAccorderColonnes(ligne) {
   return ligne;
 }
 
+/* Filtre la table sur le composant et le sélectionne (nouvelle ligne ou déjà présente). */
+function jlcMontrerComposant(comp) {
+  const nom = comp["Part Name"] || "";
+  LIB_STATE.filtres.recherche = nom;
+  const inpSearch = document.getElementById("searchComp");
+  if (inpSearch) inpSearch.value = nom;
+  // Le préfixe peut manquer au filtre, et la table doit montrer la ligne :
+  // rafraichirTable() recalcule aussi les statistiques.
+  if (typeof remplirFiltresPrefixes === "function") remplirFiltresPrefixes();
+  if (typeof basculerOnglet === "function") basculerOnglet("composants");
+  else if (typeof rafraichirTable === "function") rafraichirTable();
+  if (typeof selectionnerComposant === "function") selectionnerComposant(comp._id);
+}
+
 async function validerEtEnregistrerJlc() {
   const btn = document.getElementById("btnConfirmerImport");
   if (btn) {
@@ -801,10 +888,17 @@ async function validerEtEnregistrerJlc() {
     });
 
     const partName = composantFinal["Part Name"] || "COMPOSANT";
+    const lcsc = String(composantFinal["vendor reference"] || "").toUpperCase();
     /* deux lignes de même Part Name : le serveur refuse ensuite toute modification de la référence */
     // sans la casse ni les espaces, comme le serveur : « lm358 » à côté de « LM358 » bloquait les deux
-    if (LIB_STATE.composants.some(c => String(c["Part Name"] || "").trim().toLowerCase() === partName.toLowerCase()))
-      throw new Error("« " + partName + " » est déjà au catalogue.");
+    const existant = LIB_STATE.composants.find(c => String(c["Part Name"] || "").trim().toLowerCase() === partName.toLowerCase()
+      || (lcsc && String(c["vendor reference"] || "").trim().toUpperCase() === lcsc));
+    if (existant) {   // déjà dans la LIB : on montre sa fiche, rien n'est écrit
+      fermerModalImportJlc();
+      jlcMontrerComposant(existant);
+      afficherToast(`« ${existant["Part Name"]} » est déjà dans la bibliothèque : fiche ouverte`, "info");
+      return;
+    }
     const symName = composantFinal["Empreinte Schématique"] || "";
 
     // 2. Si le composant a un pinout et qu'un nouveau symbole est requis, l'enregistrer
@@ -831,6 +925,22 @@ async function validerEtEnregistrerJlc() {
         } catch (e) {
           console.warn("Avertissement : impossible d'enregistrer le symbole schématique généré :", e.message);
         }
+      }
+    }
+
+    // 2b. Empreinte absente de la LIB : la créer, sinon le composant pointerait vers un fichier inexistant
+    let avisEmpreinte = "";
+    const fpNom = composantFinal["Empreinte PCB"];
+    if (fpNom && typeof COMPOSANTS_LIB !== "undefined" && !((LIB_STATE.fichiers && LIB_STATE.fichiers.pcb) || []).includes(fpNom)) {
+      let cree = null;
+      try { cree = await jlcCreerEmpreinte(JLC_IMPORT_ETAT.candidatActif); }
+      catch (e) { console.warn("Empreinte non créée :", e.message); }
+      if (cree) {
+        composantFinal["Empreinte PCB"] = cree.nom;
+        avisEmpreinte = ` · empreinte ${cree.nom} (${cree.origine})`;
+        if (cree.remarques.length) console.info("Empreinte " + cree.nom + " :\n• " + cree.remarques.join("\n• "));
+      } else {
+        avisEmpreinte = ` · ⚠ empreinte ${fpNom} absente de la LIB, à dessiner`;
       }
     }
 
@@ -863,19 +973,10 @@ async function validerEtEnregistrerJlc() {
     // 6. Fermer la modale et actualiser la vue
     fermerModalImportJlc();
 
-    // Mettre à jour la recherche du catalogue sur le nouveau composant
-    LIB_STATE.filtres.recherche = partName;
-    const inpSearch = document.getElementById("searchComp");
-    if (inpSearch) inpSearch.value = partName;
+    jlcMontrerComposant(composantFinal);
 
-    // Le nouveau préfixe peut manquer au filtre, et la table doit montrer
-    // la ligne ajoutée : rafraichirTable() recalcule aussi les statistiques.
-    if (typeof remplirFiltresPrefixes === "function") remplirFiltresPrefixes();
-    if (typeof basculerOnglet === "function") basculerOnglet("composants");
-    else if (typeof rafraichirTable === "function") rafraichirTable();
-    if (typeof selectionnerComposant === "function") selectionnerComposant(composantFinal._id);
-
-    afficherToast(`✅ Composant "${partName}" (${composantFinal["vendor reference"] || "JLCPCB"}) importé avec succès (39 colonnes validées)`, "success");
+    afficherToast(`✅ Composant "${partName}" (${composantFinal["vendor reference"] || "JLCPCB"}) importé avec succès (39 colonnes validées)${avisEmpreinte}`,
+      avisEmpreinte.includes("⚠") ? "warning" : "success");
 
   } catch (err) {
     if (pousse) {
