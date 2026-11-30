@@ -858,19 +858,31 @@ const KICAD_SCH = (() => {
         corps.push(["junction", at([x, y]).slice(0, 3), ["diameter", 0], ["color", 0, 0, 0, 0], uuidDe("j:" + k)]);
       }
       morceaux.forEach((m, i) => corps.push([m.bus ? "bus" : "wire", ["pts", ["xy", X(m.x1), Y(m.y1)], ["xy", X(m.x2), Y(m.y2)]], trait(), uuidDe("f:" + i)]));
+      /* l'éditeur unit sur une feuille tous les porteurs d'un même nom ; KiCad sépare un label
+         local (« /feuille/GND ») d'un nom global : un nom local qui est aussi global sur cette
+         feuille part en global_label, sous la graphie du global */
+      const globauxPage = new Map();
+      for (const { c } of poses) if (c.type === "gport" || c.type === "vcc" || c.type === "gnd") {
+        const v = String(c.value == null ? "" : c.value).trim() || (c.type === "gnd" ? "GND" : c.type === "vcc" ? "VCC" : "NET");
+        globauxPage.set(v.toUpperCase(), v);
+      }
+      const globalDe = nom => globauxPage.get(String(nom).trim().toUpperCase());
+      const etiqGlobale = (nom, pt, A, j, id) => ["global_label", q(nom), ["shape", "bidirectional"], at(pt, A), ["fields_autoplaced", "yes"], police(false, j), id,
+        ["property", q("Intersheetrefs"), q("${INTERSHEET_REFS}"), at(pt, 0), police(true)]];
       fils.forEach((f, i) => {
         if (!f.net || NET_AUTO.test(f.net)) return;
-        corps.push(["label", q(f.net), at([f.x1, f.y1], f.y1 === f.y2 ? 0 : 90), ["fields_autoplaced", "yes"], police(false, ["left", "bottom"]), uuidDe("l:" + i)]);
+        const g = globalDe(f.net), pt = [f.x1, f.y1], A = f.y1 === f.y2 ? 0 : 90;
+        corps.push(g ? etiqGlobale(g, pt, A, ["left"], uuidDe("l:" + i))
+          : ["label", q(f.net), at(pt, A), ["fields_autoplaced", "yes"], police(false, ["left", "bottom"]), uuidDe("l:" + i)]);
       });
       /* composants */
       for (const { c, def, pins } of poses) {
         const kc = versKicad(c), v = String(c.value == null ? "" : c.value);
         if (c.type === "port" || c.type === "gport") {
           const A = (540 - c.rot) % 360, j = A === 0 || A === 90 ? ["left"] : ["right"];
-          corps.push(c.type === "port"
-            ? ["label", q(v || "NET"), at(pins[0], A), ["fields_autoplaced", "yes"], police(false, j.concat("bottom")), uuidDe("c:" + c.id)]
-            : ["global_label", q(v || "NET"), ["shape", "bidirectional"], at(pins[0], A), ["fields_autoplaced", "yes"], police(false, j), uuidDe("c:" + c.id),
-               ["property", q("Intersheetrefs"), q("${INTERSHEET_REFS}"), at(pins[0], 0), police(true)]]);
+          const gl = c.type === "gport" ? (v || "NET") : globalDe(v || "NET");
+          corps.push(gl ? etiqGlobale(gl, pins[0], A, j, uuidDe("c:" + c.id))
+            : ["label", q(v || "NET"), at(pins[0], A), ["fields_autoplaced", "yes"], police(false, j.concat("bottom")), uuidDe("c:" + c.id)]);
           continue;
         }
         if (c.type === "nc") { corps.push(["no_connect", at(pins[0]).slice(0, 3), uuidDe("c:" + c.id)]); continue; }

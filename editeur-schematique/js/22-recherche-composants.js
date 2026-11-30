@@ -399,7 +399,7 @@ function crOuvrir(el) {
 
   // Calcul du nombre de composants identiques sur le schéma
   const src = (typeof S !== "undefined" && S.comps) ? S.comps : [];
-  CR_ETAT.identicalCount = src.filter(c => c !== el && c.type === el.type && c.value === el.value).length;
+  CR_ETAT.identicalCount = src.filter(c => crIdentique(c, el, el.pkg)).length;
 
   const def = typeof defOf === "function" ? defOf(el.type) : {};
   const refNom = el.ref || def.n || "Composant";
@@ -1125,10 +1125,16 @@ async function crAppliquerAuComposant() {
   }
 }
 
+/* « Identique » pour la propagation : même type, même valeur (non vide : deux CI sans
+   valeur ne sont pas le même composant) et même boîtier (10k 0603 ≠ 10k 1206). */
+function crIdentique(c, el, pkg) {
+  return c !== el && c.type === el.type && !!el.value && c.value === el.value && (c.pkg || "") === (pkg || "");
+}
 async function crAppliquerDonnees() {
   const el = CR_ETAT.el;
   const d = CR_ETAT.partDetails;
   if (!el || !d) return;
+  const pkgAvant = el.pkg || "";   // el.pkg change plus bas ; les identiques se jugent sur l'ancien
 
   // 1. Récupération des cases cochées
   const checkMpn = document.getElementById("cp_mpn") && document.getElementById("cp_mpn").checked;
@@ -1253,7 +1259,7 @@ async function crAppliquerDonnees() {
   if (batchCb && batchCb.checked) {
     const src = (typeof S !== "undefined" && S.comps) ? S.comps : [];
     src.forEach(c => {
-      if (c !== el && c.type === el.type && c.value === el.value) {
+      if (crIdentique(c, el, pkgAvant)) {
         if (checkMpn && mpn) c.mpn = mpn;
         if (checkMfr && mfr) c.manufacturer = mfr;
         if (checkPkg && pkg) c.pkg = pkg;

@@ -236,7 +236,7 @@ function ercVerifier() {
   });
 
   ercNoms(D, dire);
-  ercDessin(dire);
+  ercDessin(D, dire);
 
   res.sort((a, b) => (a.niveau === b.niveau ? 0 : a.niveau === "erreur" ? -1 : 1) || a.page - b.page);
   return res;
@@ -259,6 +259,21 @@ function ercNoms(D, dire) {
     const m0 = g.members[0], a = m0.net.anchor || m0.net.min;
     dire("avert", "noms-rivaux", "Net à plusieurs noms : " + noms.join(" / ") + " ; la netlist garde « " + g.name + " »",
          { page: m0.page, x: a ? a.x : 0, y: a ? a.y : 0 });
+  }
+  /* un nom local sur plusieurs feuilles : des nets distincts (nomNetlist les suffixe _f2, _f3),
+     souvent une étiquette globale oubliée */
+  const locaux = new Map();
+  for (const g of D.groups) {
+    if (g.global || nlEstBus(g) || !g.name || NET_AUTO.test(g.name)) continue;
+    const k = g.name.toUpperCase();
+    if (!locaux.has(k)) locaux.set(k, []);
+    locaux.get(k).push(g);
+  }
+  for (const gs of locaux.values()) {
+    if (gs.length < 2) continue;
+    const m0 = gs[0].members[0], a = m0.net.anchor || m0.net.min;
+    dire("avert", "nom-local-feuilles", "Nom local « " + gs[0].name + " » sur plusieurs feuilles (" + sheetList(gs.map(g => g.pages[0])) +
+         ") : nets distincts dans la netlist ; une étiquette globale les relierait", { page: m0.page, x: a ? a.x : 0, y: a ? a.y : 0 });
   }
   /* toutes les revendications de nom : étiquettes, alimentations, fils nommés */
   const graphies = new Map(), parPage = new Map(), globaux = new Map(), etiquettes = [];
@@ -305,7 +320,7 @@ function ercNoms(D, dire) {
 }
 
 /* 5. dessin : fil en l'air, broche hors grille, piquage hors du bus */
-function ercDessin(dire) {
+function ercDessin(D, dire) {
   // la grille des broches (G) : un pas d'accrochage plus large n'en fait pas des broches « hors grille »
   const g = Math.min(S.grid || G, G), horsGrille = v => Math.abs(v / g - Math.round(v / g)) > 1e-3;
   S.pages.forEach((p, pi) => {
@@ -332,8 +347,15 @@ function ercDessin(dire) {
         dire("avert", "fil-en-l-air", "Fil en l'air : une extrémité ne touche rien", { page: pi, x, y });
       }
     }
+    const sh = D.sheets.find(x => x.page === pi);
     for (const q of schTousLesPiquages(f.wires)) {
       const nom = String(q.wire.net || "").trim(), membres = schDevelopperSignauxBus(q.busName);
+      // piqué sans nom de signal (ni fil nommé ni étiquette sur son net) : relié à rien du bus
+      const n = sh && sh.nets.byWire.get(q.wire);
+      if (!nom && n && !n.named) {
+        dire("avert", "piquage-sans-nom", "Piquage sur le bus « " + q.busName + " » sans nom de signal : il n'est relié à aucun signal du bus", { page: pi, x: q.x, y: q.y });
+        continue;
+      }
       if (!nom || membres.length < 2 || membres.some(m => m.toUpperCase() === nom.toUpperCase())) continue;
       dire("avert", "piquage-hors-bus", "Piquage « " + nom + " » absent du bus « " + q.busName + " » (" + membres.slice(0, 6).join(", ") + (membres.length > 6 ? "…" : "") + ")",
            { page: pi, x: q.x, y: q.y });

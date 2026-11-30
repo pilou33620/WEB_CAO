@@ -132,7 +132,7 @@ const EXPOSE=[
   "setGrid","setGridStep","setNetLabels","setListTab",
   /* recherche de composants & conflits */
   "crDetecterConflitsCablage","crRealignerFilsBroches",
-  "CR_ETAT","crBuildModal","crLancerRecherche","bindNetCells","crRechercherDistributeurs","crSelectionnerCandidat","crTrierEtAfficherCandidats","crAppliquerAuComposant",
+  "CR_ETAT","crIdentique","crBuildModal","crLancerRecherche","bindNetCells","crRechercherDistributeurs","crSelectionnerCandidat","crTrierEtAfficherCandidats","crAppliquerAuComposant",
   /* synchronisation et alertes Gestion LIB */
   "SCH_LIB_ALERTE","schTrouverComposantsAmettreAJour","schComposantAlerteLib","schCleLib",
   "schAppliquerMajLibComposant","schAppliquerMajLibTous","sessDiffuserLibModif","sessEcouterLibModif",
@@ -5045,6 +5045,83 @@ TAcr("recherche composants : une recherche en retard n'écrase pas la liste de l
   lacher();await a;
   for(let i=0;i<20;i++)await null;
   if(CR_ETAT.candidates.length!==1||CR_ETAT.candidates[0].model!=="M_VITE")throw new Error("liste écrasée : "+JSON.stringify(CR_ETAT.candidates.map(c=>c.model)));
+});
+
+/* ==========================================================================
+   Audit du 29/11/2026 : grille du profil, fil oblique, identiques, ERC, brochage KiCad
+   ========================================================================== */
+T("ouvrir avec un autre pas d'accrochage ne déplace pas les composants hors de leurs fils",()=>{
+  const g0=S.grid;
+  try{
+    S.grid=20;sheet([],[]);
+    const r=addComp("resistor",60,60), p=allPins(r);
+    S.wires.push({x1:p[1].x,y1:p[1].y,x2:p[1].x+60,y2:p[1].y});touchWires();
+    const doc=JSON.parse(JSON.stringify(schDocCourant(true)));
+    S.grid=40;loadDoc(doc,true);
+    const pg=S.pages.find(q=>q.comps.length);
+    if(pg.comps[0].x!==r.x)throw new Error("x="+pg.comps[0].x+" au lieu de "+r.x);
+    const n=computeNets(pg.comps,pg.wires).list.filter(x=>x.nodes.length);
+    if(!n.length)throw new Error("la broche a quitté son fil");
+  }finally{S.grid=g0;}
+});
+T("coller avec un pas plus grand garde la copie reliée",()=>{
+  const g0=S.grid;
+  try{
+    S.grid=10;sheet([],[]);
+    const q1=addComp("resistor",30,50), q2=addComp("gnd",200,100), pp=allPins(q1), gp=allPins(q2)[0];
+    S.wires.push({x1:pp[1].x,y1:pp[1].y,x2:gp.x,y2:pp[1].y},{x1:gp.x,y1:pp[1].y,x2:gp.x,y2:gp.y});touchWires();
+    S.sel.add(q1.id);S.sel.add(q2.id);for(const w of S.wires)S.selW.add(w);
+    copySel();S.grid=20;S.mouse={x:1000,y:1000};pasteClip();
+    const gnd=nets().list.filter(n=>n.name==="GND").flatMap(n=>n.nodes.map(d=>d.ref+"."+d.pad));
+    if(gnd.length!==2)throw new Error("masse décrochée à la copie : "+JSON.stringify(nets().list.map(n=>n.name+":"+n.nodes.map(d=>d.ref+"."+d.pad))));
+  }finally{S.grid=g0;}
+});
+T("broche posée au milieu d'un fil oblique : reliée",()=>{
+  sheet([],[]);
+  const r=addComp("resistor",100,100), g=addComp("gnd",300,240);
+  const a=allPins(r)[0], gp=allPins(g)[0];
+  S.wires.push({x1:a.x,y1:a.y,x2:2*gp.x-a.x,y2:2*gp.y-a.y});touchWires();   // gp au milieu exact
+  const n=netNamed("GND");
+  if(!n||!n.nodes.some(d=>d.ref===r.ref))throw new Error("R non reliée à GND : "+JSON.stringify(nets().list.map(n=>n.name+":"+n.nodes.map(d=>d.ref+"."+d.pad))));
+});
+T("« appliquer aux identiques » : même valeur non vide et même boîtier",()=>{
+  const el={type:"resistor",value:"10k",pkg:"0603"};
+  if(!crIdentique({type:"resistor",value:"10k",pkg:"0603"},el,el.pkg))throw new Error("identique refusé");
+  if(crIdentique({type:"resistor",value:"10k",pkg:"1206"},el,el.pkg))throw new Error("boîtier différent pris pour identique");
+  if(crIdentique({type:"ic",value:""},{type:"ic",value:""},undefined))throw new Error("deux CI sans valeur pris pour identiques");
+});
+T("ERC : piquage de bus sans nom de signal, nom local sur deux feuilles",()=>{
+  const avant=JSON.stringify(schDocCourant(true));
+  try{
+    sheet([],[]);
+    S.wires.push({x1:0,y1:0,x2:0,y2:200,bus:true,net:"D[0..7]"});
+    const r1=addComp("resistor",100,40), a=allPins(r1);
+    S.wires.push({x1:0,y1:a[0].y,x2:a[0].x,y2:a[0].y});touchWires();resolveSplits();
+    if(!ercVerifier().some(e=>e.code==="piquage-sans-nom"))throw new Error("piquage sans nom non signalé");
+    S.pages=[newHierPage(),newPage("A"),newPage("B")];
+    for(const pg of [1,2]){
+      loadPage(pg);
+      const x=addComp("resistor",0,0), y=addComp("resistor",200,0), p=allPins(x), q=allPins(y);
+      S.wires.push({x1:p[1].x,y1:p[1].y,x2:q[0].x,y2:q[0].y,net:"VBAT"});touchWires();storeCurrent();
+    }
+    loadPage(1);
+    if(!ercVerifier().some(e=>e.code==="nom-local-feuilles"))throw new Error("VBAT local sur deux feuilles non signalé");
+  }finally{loadDoc(JSON.parse(avant),true);}
+});
+T("brochage : parties A et B importées de KiCad sans brochage LIB, pas de « repère déjà pris »",()=>{
+  sheet([],[]);
+  const a=addComp("opamp",0,0), b=addComp("opamp",200,0);
+  a.ref=b.ref="U1";a.part="A";b.part="B";touchWires();
+  const e=brControles().filter(c=>/déjà pris/.test(c.texte));
+  if(e.length)throw new Error(e.map(c=>c.texte).join(" | "));
+  b.part="A";touchWires();
+  if(!brControles().some(c=>/posée deux fois/.test(c.texte)))throw new Error("partie en double non signalée");
+});
+T("découpe des fils : plus de plafond à 2000",()=>{
+  const ws=[];
+  for(let i=0;i<2100;i++){const y=i*40;ws.push({x1:0,y1:y,x2:200,y2:y},{x1:100,y1:y,x2:100,y2:y+20});}
+  splitWireArray(ws);
+  if(ws.length!==6300)throw new Error(ws.length+" fils au lieu de 6300");
 });
 
 (async()=>{

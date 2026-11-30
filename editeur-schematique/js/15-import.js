@@ -21,7 +21,9 @@ function normComp(c,i){
   const el={
     id:idLu(c.id,i+1),
     type:c.type,
-    x:snap(num(c.x,0)), y:snap(num(c.y,0)),
+    // pas d'accrochage ici : la grille est celle du profil, pas du document, et
+    // les fils ne sont pas recalés — un composant déplacé quitterait ses fils
+    x:Math.round(num(c.x,0)*1e4)/1e4, y:Math.round(num(c.y,0)*1e4)/1e4,
     rot:ROT_OK[num(c.rot,0)]?num(c.rot,0):0,
     mir:!!c.mir,
     ref:def.noRef?"":String(c.ref==null?"":c.ref).slice(0,32),

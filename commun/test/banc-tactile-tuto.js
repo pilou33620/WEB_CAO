@@ -121,7 +121,42 @@ const essaisAsync=[TA("projet-disque : après aller-retour, l'enregistrement env
   const u3=[], p3=pageDisque(u3);            // autre projet : rien de l'ancien
   p3.projdAdopter("serveur","/P/B",{nom:"B"},{});
   await p3.projdDocEcrire("schema",{});
-  if(/modifie=/.test(u3[0]||""))throw new Error("date d'un autre projet : "+u3[0]);
+  if(/modifie=[1-9]/.test(u3[0]||""))throw new Error("date d'un autre projet : "+u3[0]);
+  // jamais lu : modifie=0, pour que le serveur dise 409 si un autre onglet l'a créé entre-temps
+  if(!/modifie=0(&|$)/.test(u3[0]||""))throw new Error("document jamais lu envoyé sans contrôle : "+u3[0]);
+}),
+TA("projet-disque, mode dossier : un onglet n'écrase pas sans question ce qu'un autre a écrit",async()=>{
+  const fichiers=new Map(); let horloge=1000;
+  const absent=()=>{const e=new Error("absent");e.name="NotFoundError";return Promise.reject(e);};
+  const dossier={name:"A",queryPermission:()=>Promise.resolve("granted"),requestPermission:()=>Promise.resolve("granted"),
+    keys:async function*(){for(const k of fichiers.keys())yield k;},
+    getFileHandle(nom,o){
+      if(!fichiers.has(nom)&&!(o&&o.create))return absent();
+      return Promise.resolve({
+        getFile:()=>fichiers.has(nom)?Promise.resolve({lastModified:fichiers.get(nom).t,text:()=>Promise.resolve(fichiers.get(nom).txt)}):absent(),
+        createWritable:()=>Promise.resolve({write(txt){fichiers.set(nom,{txt,t:++horloge});return Promise.resolve();},close:()=>Promise.resolve()})});
+    }};
+  const onglet=()=>{                       // chaque onglet a son sessionStorage
+    const m=new Map(), q={n:0,rep:false};
+    const ctx={sessionStorage:{getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)},
+      localStorage:{getItem:()=>null,setItem(){},removeItem(){}},location:{pathname:"/editeur-schematique/editeur-schematique.html"},
+      ENTETE_WEB:{},projNom:()=>"A",projNomValide:n=>n,projOuvrir(){},projSignaler(){},console,confirm:()=>{q.n++;return q.rep;}};
+    vm.runInNewContext(lire("projet-disque.js"),ctx);
+    ctx.q=q; return ctx;
+  };
+  const A=onglet(), B=onglet();
+  await A.projdAdopterHandle(dossier,true); await B.projdAdopterHandle(dossier,false);
+  await A.projdDocLire("schema"); await B.projdDocLire("schema");      // absent pour les deux
+  await A.projdDocEcrire("schema",{de:"A"});
+  if(A.q.n)throw new Error("fichier absent : question inutile");
+  let refus=null; await B.projdDocEcrire("schema",{de:"B"}).catch(e=>{refus=e;});
+  if(!B.q.n||!refus||!refus.annule)throw new Error("B a écrasé le document de A sans question");
+  if(!/"A"/.test(fichiers.get("A-SCH.json").txt))throw new Error("document de A perdu");
+  await A.projdDocEcrire("schema",{de:"A2"});
+  if(A.q.n)throw new Error("A a sa propre date : pas de question attendue");
+  fichiers.get("A-SCH.json").t=++horloge;  // modifié ailleurs
+  refus=null; await A.projdDocEcrire("schema",{de:"A3"}).catch(e=>{refus=e;});
+  if(A.q.n!==1||!refus)throw new Error("modification extérieure écrasée sans question");
 })];
 
 Promise.all(essaisAsync).then(()=>{

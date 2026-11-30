@@ -43,7 +43,6 @@ function splitWireArray(wires,onSplit){
   }
   let splits=0;
   for(let i=0;i<wires.length;i++){
-    if(splits>2000)break;                                // garde-fou
     const w=wires[i];
     const cand=(w.x1===w.x2)?(byX.get(w.x1)||[])
               :(w.y1===w.y2)?(byY.get(w.y1)||[])
@@ -389,11 +388,12 @@ function computeNets(comps,wires){
   }
 
   // index par abscisse / ordonnée des fils ordinaires pour les broches
-  const vert=new Map(), horiz=new Map();
+  const vert=new Map(), horiz=new Map(), obliques=[];
   for(const w of wires){
     if(w.bus) continue; // les broches de composants ne court-circuitent pas le tronc de bus
     if(w.x1===w.x2){if(!vert.has(w.x1))vert.set(w.x1,[]);vert.get(w.x1).push(w);}
     else if(w.y1===w.y2){if(!horiz.has(w.y1))horiz.set(w.y1,[]);horiz.get(w.y1).push(w);}
+    else obliques.push(w);   // né d'une rotation (followWires) ou d'un import à 45°
   }
   const pinNodes=[];
   for(const el of comps){
@@ -401,7 +401,7 @@ function computeNets(comps,wires){
     allPins(el).forEach((p,i)=>{
       const k=add(key(p.x,p.y));
       pinNodes.push({el,def,i,x:p.x,y:p.y,k});
-      const cand=(vert.get(p.x)||[]).concat(horiz.get(p.y)||[]);
+      const cand=(vert.get(p.x)||[]).concat(horiz.get(p.y)||[],obliques);
       for(const w of cand) if(insideSeg(p,w)) uni(k,key(w.x1,w.y1));
     });
   }

@@ -291,7 +291,9 @@ function brControles() {
     const parties = brochageParties(lu);
     if (membres.length > 1) {
       const refsLib = new Set(membres.map(x => x.el.csvPartName || ""));
-      if (!parties.length || refsLib.size > 1) {
+      // sans brochage LIB, des parties nommées (A, B…, import KiCad) suffisent : les doublons
+      // de partie sont dits plus bas
+      if ((!parties.length && !membres.every(x => x.el.part)) || refsLib.size > 1) {
         for (const x of membres.slice(1))
           dire(x, "erreur", "repère " + ref + " déjà pris" +
             (parties.length ? " par une autre référence (" + [...refsLib].filter(Boolean).join(", ") + ")" : "") + ".");

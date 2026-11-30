@@ -241,23 +241,35 @@ function projdBd(){
     d.onerror = function(){ rej(d.error); };
   });
 }
-function projdHandleGarder(h){
+/* Rangé aussi sous son chemin : la base est commune aux onglets, et un onglet
+   qui recharge doit retrouver SON projet, pas le dernier ouvert ailleurs. */
+function projdHandleGarder(h, chemin){
   return projdBd().then(function(bd){
     return new Promise(function(res, rej){
       const t = bd.transaction("h","readwrite");
       t.objectStore("h").put(h, PROJD_BD_CLE);
+      if(chemin) t.objectStore("h").put(h, PROJD_BD_CLE + ":" + chemin);
       t.oncomplete = function(){ res(true); };
       t.onerror = function(){ rej(t.error); };
     });
   }).catch(function(){ return false; });
 }
-function projdHandleRelire(){
-  return projdBd().then(function(bd){
+function projdHandleRelire(chemin){
+  const lire = function(bd, cle){
     return new Promise(function(res){
-      const t = bd.transaction("h","readonly");
-      const q = t.objectStore("h").get(PROJD_BD_CLE);
+      const q = bd.transaction("h","readonly").objectStore("h").get(cle);
       q.onsuccess = function(){ res(q.result||null); };
       q.onerror = function(){ res(null); };
+    });
+  };
+  return projdBd().then(function(bd){
+    if(!chemin) return lire(bd, PROJD_BD_CLE);
+    return lire(bd, PROJD_BD_CLE + ":" + chemin).then(function(h){
+      if(h) return h;
+      /* rangé avant les clés par chemin : le dernier dossier, s'il porte ce nom */
+      return lire(bd, PROJD_BD_CLE).then(function(g){
+        return g && g.name === String(chemin).split("/").pop() ? g : null;
+      });
     });
   }).catch(function(){ return null; });
 }
@@ -275,10 +287,11 @@ function projdHandleAutorise(h, interroger){
     })
     .catch(function(){ return false; });
 }
-function projdLireFichierHandle(h, nom){
+function projdLireFichierHandle(h, nom, quand){
   return h.getFileHandle(nom).then(function(fh){
     return fh.getFile();
   }).then(function(f){
+    if(quand) quand(f.lastModified);
     return f.text();
   }).then(function(txt){
     try{ return JSON.parse(txt); }
@@ -429,9 +442,9 @@ function projdCreerDansParent(parentHandle, nom){
     return projdEcrireFichierHandle(childHandle, PROJD_FICHIER, f).then(function(){
       PROJD_HANDLE = childHandle;
       PROJD_ATTENTE = null;
-      projdHandleGarder(childHandle);
+      const nomChemin = (parentHandle.name ? parentHandle.name + "/" : "") + childHandle.name;
+      projdHandleGarder(childHandle, nomChemin);
       return projdSonderDossier(childHandle, f).then(function(docs){
-        const nomChemin = (parentHandle.name ? parentHandle.name + "/" : "") + childHandle.name;
         const etat = projdAdopter("dossier", nomChemin, f, docs);
         etat.neuf = true;
         return etat;
@@ -475,7 +488,7 @@ function projdAdopterHandle(h, creer, nomImpose){
   }).then(function(f){
     PROJD_HANDLE = h;
     PROJD_ATTENTE = null;
-    projdHandleGarder(h);
+    projdHandleGarder(h, h.name);
     return projdSonderDossier(h,f).then(function(docs){
       const etat = projdAdopter("dossier", h.name, f, docs);
       etat.neuf = neuf;
@@ -529,10 +542,26 @@ function projdDocLire(outil){
   if(!PROJD_HANDLE) return Promise.resolve(null);
   /* Seul un fichier absent vaut « rien » : un fichier tronque ou plein de
      marqueurs de conflit git ouvert vide serait ensuite ecrase. */
-  return projdLireFichierHandle(PROJD_HANDLE,nom).catch(function(e){
+  /* la date du fichier lu tient lieu du 409 du serveur (voir projdDocEcrire) */
+  return projdLireFichierHandle(PROJD_HANDLE,nom,function(t){ PROJD_VU[outil] = t; projdVuGarder(); }).catch(function(e){
     if(e && e.name === "NotFoundError") return null;
+    delete PROJD_VU[outil]; projdVuGarder();
     throw e;
   });
+}
+/* Écraser un document que cette page n'a pas lu, ou qui a changé depuis : on demande.
+   Refus : une erreur `annule` (choix de l'utilisateur, pas de repli en téléchargement). */
+function projdDemanderEcraser(jamaisLu){
+  const ok = typeof confirm === "function" && confirm(jamaisLu
+    ? "Ce document existe déjà dans le dossier du projet, mais cette page ne l'a pas lu "+
+      "(créé ailleurs, ou lecture en échec).\n\nLe remplacer par la version de cette page ?"
+    : "Ce document a été modifié ailleurs (autre onglet, autre appareil ou export) "+
+      "depuis que vous l'avez ouvert.\n\nÉcraser quand même avec la version de cette page ?");
+  if(ok) return;
+  const n = new Error(jamaisLu ? "Enregistrement annulé : le document du projet n'a pas été lu"
+                               : "Enregistrement annulé : le document a été modifié ailleurs");
+  n.annule = true;
+  throw n;
 }
 function projdDocEcrire(outil, obj){
   const nom = projdNomDoc(outil);
@@ -554,33 +583,34 @@ function projdDocEcrire(outil, obj){
     /* Document present sur le disque mais jamais lu par cette page (lecture en
        echec) : sans date, le serveur ecrirait sans controle. On demande d'abord. */
     const surDisque = PROJD.documents && PROJD.documents[outil];
-    if(!PROJD_VU[outil] && surDisque && surDisque.present &&
-       !(typeof confirm === "function" && confirm(
-         "Ce document existe déjà dans le dossier du projet, mais cette page ne l'a pas lu "+
-         "(lecture en échec ?).\n\nLe remplacer par la version de cette page ?"))){
-      const n = new Error("Enregistrement annulé : le document du projet n'a pas été lu");
-      n.annule = true;
-      return Promise.reject(n);
+    let force = false;
+    if(!PROJD_VU[outil] && surDisque && surDisque.present){
+      try{ projdDemanderEcraser(true); }catch(n){ return Promise.reject(n); }
+      force = true;
     }
     /* 409 : le fichier a change depuis que cette page l'a lu ou ecrit (autre
-       onglet, tablette, export vers le PCB). On demande avant d'ecraser. */
-    return ecrire(PROJD_VU[outil] || undefined).catch(function(e){
+       onglet, tablette, export vers le PCB). On demande avant d'ecraser.
+       Jamais lu : 0, et non rien -- sans date le serveur ecrirait sans controle,
+       et un fichier cree entre-temps par un autre onglet serait ecrase. */
+    return ecrire(force ? undefined : (PROJD_VU[outil] || 0)).catch(function(e){
       if(e.code !== 409) throw e;
-      const ok = typeof confirm === "function" && confirm(
-        "Ce document a été modifié ailleurs (autre onglet, autre appareil ou export) "+
-        "depuis que vous l'avez ouvert.\n\nÉcraser quand même avec la version de cette page ?");
-      if(!ok){
-        const n = new Error("Enregistrement annulé : le document a été modifié ailleurs");
-        n.annule = true;                 // choix de l'utilisateur : pas de repli en téléchargement
-        throw n;
-      }
+      projdDemanderEcraser(!PROJD_VU[outil]);
       return ecrire(undefined);
     });
   }
   if(!PROJD_HANDLE) return Promise.reject(new Error("Dossier plus accessible"));
+  const fichier = function(){ return PROJD_HANDLE.getFileHandle(nom).then(function(fh){ return fh.getFile(); }); };
   return projdHandleAutorise(PROJD_HANDLE,true).then(function(ok){
     if(!ok) throw new Error("Acces au dossier refuse");
-    return projdEcrireFichierHandle(PROJD_HANDLE,nom,obj).then(function(){ return note(nom); });
+    /* pas de serveur pour dire 409 : la date relevee a la lecture en tient lieu */
+    return fichier().then(function(f){ return f.lastModified; },
+      function(e){ if(e && e.name === "NotFoundError") return null; throw e; });
+  }).then(function(surDisque){
+    if(surDisque !== null && surDisque !== PROJD_VU[outil]) projdDemanderEcraser(!PROJD_VU[outil]);
+    return projdEcrireFichierHandle(PROJD_HANDLE,nom,obj);
+  }).then(fichier).then(function(f){
+    PROJD_VU[outil] = f.lastModified; projdVuGarder();
+    return note(nom, f.lastModified);
   });
 }
 /* ==========================================================================
@@ -989,7 +1019,7 @@ function projdReprendre(){
     return projdOuvrirServeur(garde.chemin).catch(function(e){
       return (e instanceof TypeError || !e || !e.code || e.code >= 500) ? undefined : null;
     });
-  return projdHandleRelire().then(function(h){
+  return projdHandleRelire(garde.chemin).then(function(h){
     if(!h) return null;
     return projdHandleAutorise(h,false).then(function(ok){
       if(!ok){
@@ -1003,7 +1033,7 @@ function projdReprendre(){
       PROJD_HANDLE = h;
       return projdLireFichierHandle(h,PROJD_FICHIER).then(function(f){
         return projdSonderDossier(h,f).then(function(docs){
-          return projdAdopter("dossier", h.name, f, docs);
+          return projdAdopter("dossier", garde.chemin || h.name, f, docs);
         });
       }).catch(function(){ return null; });
     });
