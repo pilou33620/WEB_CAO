@@ -490,7 +490,12 @@ impl Poste {
             return Err(refus(413, trop()));
         }
         let mut corps = Vec::with_capacity(taille as usize);
-        let _ = Read::take(r.flux_corps(), taille).read_to_end(&mut corps); // un envoi coupe rend ce qui est arrive
+        // un envoi coupe ne rend pas « ce qui est arrive » : vide, il devenait {} et
+        // remplacait le document du projet
+        let _ = Read::take(r.flux_corps(), taille).read_to_end(&mut corps);
+        if corps.len() as u64 != taille {
+            return Err(refus(400, "Corps incomplet : l'envoi a ete coupe"));
+        }
         Ok(corps)
     }
 

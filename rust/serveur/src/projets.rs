@@ -493,7 +493,10 @@ impl Poste {
         let outil = Self::projet_outil(r)?;
         let charge = Self::projet_charge(&dossier)?;
         let chemin = if Self::projet_brouillon(r) {
-            chemin_brouillon(&Self::projet_doc_chemin(&dossier, &outil, &charge, false)?)
+            // le brouillon aussi : un lien symbolique y menait hors du dossier
+            let brouillon = chemin_brouillon(&Self::projet_doc_chemin(&dossier, &outil, &charge, false)?);
+            dans_dossier(&brouillon, &dossier)?;
+            brouillon
         } else {
             Self::projet_doc_chemin(&dossier, &outil, &charge, true)?
         };

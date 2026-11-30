@@ -130,7 +130,9 @@ pub fn verifier_et_appliquer_maj(racine: &Path) -> bool {
     // silence dans le code qu'on va executer.
     // Un pull trop long (reseau lent, carte SD) levait une erreur : le
     // serveur ne demarrait pas et la reserve n'etait jamais reappliquee.
-    let pull = essayer(&["pull", "--ff-only"], Some(120))
+    // sans branche suivie, « pull » seul echouait (« no tracking information ») a chaque demarrage
+    let pull_args: &[&str] = if upstream == "origin/main" { &["pull", "--ff-only", "origin", "main"] } else { &["pull", "--ff-only"] };
+    let pull = essayer(pull_args, Some(120))
         .unwrap_or_else(|e| Sortie { code: 1, stdout: String::new(), stderr: format!("git pull interrompu ({})", e) });
 
     if reserve {

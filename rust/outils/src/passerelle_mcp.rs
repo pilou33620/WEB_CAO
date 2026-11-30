@@ -227,7 +227,8 @@ impl ClientMCP {
                 }
                 let type_contenu = rep.header("Content-Type").map(str::to_string);
                 let mut corps = Vec::new();
-                rep.into_reader().read_to_end(&mut corps).map_err(|e| injoignable(&e))?;
+                // plafond : une reponse geante (tiers, proxy) tenait tout en memoire, sous verrou
+                rep.into_reader().take(16 << 20).read_to_end(&mut corps).map_err(|e| injoignable(&e))?;
                 if !attendre_reponse {
                     return Ok(None);
                 }

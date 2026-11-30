@@ -466,6 +466,7 @@ fn bibliotheque() {
         ("{\"part\": \"U1\", \"champs\": {\"Value\": \"AMS1117\u{200b}-3.3\"}}", 400),
         (long.as_str(), 400),
         (r#"{"part": "U1", "champs": {"Value": ["a"]}}"#, 400),
+        (r#"{"part": "U1", "champs": {"Value": "a\ud800b"}}"#, 400), // substitut isole, comme l'enregistrement complet
         (r#"{"part": "U1", "champs": {}}"#, 400),
         (r#"{"part": "U1"}"#, 400),
     ] {
@@ -600,6 +601,20 @@ fn projets() {
     assert!(!std::path::Path::new(&format!("{dossier}/settings.json")).exists());
     assert_eq!(lire(&format!("{dossier}/carte-SCH.json")), b"{\n \"a\": 1\n}");
 
+    // Un envoi coupe avant son corps (Content-Length annonce, rien recu) : 400, et le
+    // document n'est pas remplace par {}.
+    {
+        use std::io::{Read, Write};
+        let mut c = connecter(p);
+        write!(c, "PUT {url} HTTP/1.1\r\nHost: 127.0.0.1:{p}\r\nX-WEB_CAO: 1\r\nContent-Type: application/json\r\nContent-Length: 50\r\n\r\n").unwrap();
+        c.shutdown(std::net::Shutdown::Write).unwrap();
+        let mut bloc = [0u8; 512];
+        let n = c.read(&mut bloc).unwrap();
+        let tete = String::from_utf8_lossy(&bloc[..n]);
+        assert!(tete.split(' ').nth(1) == Some("400"), "{tete}");
+        assert_eq!(lire(&format!("{dossier}/carte-SCH.json")), b"{\n \"a\": 1\n}");
+    }
+
     // Un lien symbolique qui sort du dossier du projet n'est ni lu ni ecrit.
     #[cfg(unix)]
     {
@@ -612,6 +627,10 @@ fn projets() {
         assert!(r.code == 403 && !r.texte().contains("secret\""), "{} {}", r.code, r.texte());
         assert_eq!(req("PUT", &url, r#"{"a": 1}"#, &[]).0, 403);
         assert_eq!(lire(&format!("{d}/secret.json")), br#"{"secret": 1}"#);
+        // le brouillon non plus
+        std::os::unix::fs::symlink(format!("{d}/secret.json"), format!("{lie}/liee-SCH.brouillon.json")).unwrap();
+        let r = get(p, &format!("{url}&brouillon=1"));
+        assert!(r.code == 403 && !r.texte().contains("secret\""), "{} {}", r.code, r.texte());
         std::fs::remove_file(format!("{lie}/projet.cao.json")).unwrap();
         std::os::unix::fs::symlink(format!("{d}/secret.json"), format!("{lie}/projet.cao.json")).unwrap();
         assert_eq!(get(p, &format!("/api/projet?chemin={}", quote(&lie))).code, 403);

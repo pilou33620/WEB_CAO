@@ -1,9 +1,11 @@
 //! Le module csv de Python, pour le catalogue : séparateur « ; », guillemets au besoin,
 //! un champ entre guillemets peut courir sur plusieurs lignes.
 
-/// Les lignes physiques du texte, chacune avec sa fin (« \n » seul les sépare).
+/// Les lignes physiques du texte, chacune avec sa fin (« \n » les sépare ; « \r » seul
+/// dans un texte sans aucun « \n », celui du « CSV (Macintosh) » d'Excel).
 pub fn physiques(texte: &str) -> Vec<&str> {
-    texte.split_inclusive('\n').collect()
+    let fin = if texte.contains('\n') { '\n' } else { '\r' };
+    texte.split_inclusive(fin).collect()
 }
 
 /// Une ligne CSV : ses cellules, sa première ligne physique, et celle d'après la dernière.
@@ -134,5 +136,8 @@ mod essais {
         assert_eq!(ecrire(&ligne, "\r\n"), "\"a;b\";\"c\"\"d\";\"e\nf\";g;\r\n");
         assert_eq!(ecrire(&[String::new()], "\n"), "\"\"\n");
         assert_eq!(cellules(&ecrire(&ligne, "\r\n")), [ligne]);
+        // « CSV (Macintosh) » : « \r » seul en fin de ligne, une ligne par fin
+        assert_eq!(cellules("a;b\rc;d\r"), [vec!["a", "b"], vec!["c", "d"]]);
+        assert_eq!(physiques("a;b\rc;d\r"), ["a;b\r", "c;d\r"]);
     }
 }

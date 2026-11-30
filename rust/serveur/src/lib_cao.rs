@@ -528,6 +528,10 @@ impl Poste {
         let corps = self.lire_json_lib(r)?;
         self.lib_garde(true)?;
         let Json::Objet(charge) = &corps.json else { return Err(refus(400, "Corps JSON invalide (objet attendu)")) };
+        // avant `modifier` aussi : un substitut isole y passait en « \u{fffd} » dans le catalogue
+        if corps.brise {
+            return Err(refus(400, "Texte invalide (caractere non encodable en UTF-8)"));
+        }
         if let Some(demande) = charge.get("modifier") {
             return self.lib_composants_modifier(demande);
         }
@@ -570,9 +574,6 @@ impl Poste {
         // date (ancienne page, script), ecriture comme avant.
         if matches!(charge.get("mtime_ms"), Some(vu @ (Json::Entier(_) | Json::GrandEntier(_))) if vu.as_i64() != Some(mtime_ms(&cible))) {
             return Err(refus(409, "Le catalogue a ete modifie ailleurs depuis son chargement : rien n'est enregistre, recharge la page pour le reprendre"));
-        }
-        if corps.brise {
-            return Err(refus(400, "Texte invalide (caractere non encodable en UTF-8)"));
         }
         let impossible = |e: std::io::Error| refus(500, format!("Impossible d'ecrire {} : {}", cible, errno(&e, &cible)));
         if existe(&cible) {
