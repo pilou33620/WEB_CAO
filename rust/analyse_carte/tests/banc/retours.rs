@@ -66,6 +66,17 @@ fn retour_gnd_vers_alim() {
     let k = de(&paire, "retour");
     let m = msg(k.iter().find(|k| txt(k, "n") == "CLK").unwrap());
     assert!(m.contains("via de CLK_N à 0.80 mm"), "{m}");
+    // le même dessin en pouces : 0,8 in = 20 mm, plus « à côté » ; le constat reste au via
+    let pouces = analyser(obj! {"unite_mm" => 25.4, "net_l3" => "3V3", "natures" => j(r#"{"CLK": "Rapide"}"#), "paires" => j(r#"[["CLK", "CLK_N"]]"#),
+                                "vias" => vec![via("CLK", plans()), via("CLK_N", obj! {"y" => 10.8})]});
+    let k = de(&pouces, "retour");
+    let kc = k.iter().find(|k| txt(k, "n") == "CLK").unwrap();
+    assert!(!msg(kc).contains("Paire différentielle"), "{}", msg(kc));
+    assert_eq!(kc["y"], paire_y(&paire));
+}
+
+fn paire_y(res: &Json) -> Json {
+    de(res, "retour").iter().find(|k| txt(k, "n") == "CLK").unwrap()["y"].clone()
 }
 
 fn retour_cavite_modale() {

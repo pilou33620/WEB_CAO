@@ -57,7 +57,8 @@ pub fn retours(doc: &Doc, couches: &[Json], reg: &Json, unite: f64) -> R<(Vec<Js
         n_change += 1;
         let classe = doc.classe(&net);
         let z0 = _z0(reg, &classe);
-        let (x, y) = (flr(v, "x")? / unite, flr(v, "y")? / unite);
+        // les vias du document sont en unités du fichier : le constat s'y place tel quel
+        let (x, y) = (flr(v, "x")?, flr(v, "y")?);
         let plans = format!("{} → {}", noms_de(ou(&r["nets_depart"], &r["plans_depart"]), "?").join("/"),
                             noms_de(ou(&r["nets_arrivee"], &r["plans_arrivee"]), "?").join("/"));
         let constat = |severite: &str, frequences: Vec<Json>, msg: String| {
@@ -274,13 +275,17 @@ fn _note_paire(doc: &Doc, net: &str, x: f64, y: f64, unite: f64) -> R<String> {
     let mut ds = Vec::new();
     for w in doc.liste("vias") {
         if str_ou_vide(&w["net"]) == jumeau {
-            ds.push(hyp(flr(w, "x")? / unite - x, flr(w, "y")? / unite - y));
+            ds.push(hyp(flr(w, "x")? - x, flr(w, "y")? - y) * unite); // en mm
         }
     }
     // shortcut: 3 mm fixe pour « à côté » ; à régler sur l'écart des paires si besoin
-    if ds.is_empty() || minf(&ds) > 3.0 {
+    if ds.is_empty() {
         return Ok(String::new());
     }
-    Ok(format!(" Paire différentielle : le retour différentiel passe par le via de {jumeau} à {:.2} mm, seul le mode commun \
-                traverse les plans — verdict pessimiste.", minf(&ds)))
+    let d = minf(&ds);
+    if d > 3.0 {
+        return Ok(String::new());
+    }
+    Ok(format!(" Paire différentielle : le retour différentiel passe par le via de {jumeau} à {d:.2} mm, seul le mode commun \
+                traverse les plans — verdict pessimiste."))
 }

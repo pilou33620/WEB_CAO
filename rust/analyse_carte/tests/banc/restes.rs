@@ -40,7 +40,19 @@ pub fn banc() {
     println!("\nCe que les autres bancs attendaient d'analyse_carte");
     T("test_type_composant_ipc", type_composant_ipc);
     T("deux niveaux : le fil fin rejoint la méthode des images", fil_fin);
+    T("le net le plus rapide suit la cadence de sa classe", plus_vite_cadence);
     for doc in [r#""x""#, "[]", r#"{"format": 1}"#, r#"{"pistes": "x"}"#, r#"{"empilage": "x"}"#] {
         refus(doc);
     }
+}
+
+/// Horloge à 200 MHz : son front effectif (0,5 ns, borné par 0,1/cadence) passe devant
+/// le 1 ns de Rapide, comme dans le jugement (`_par_frequence`).
+fn plus_vite_cadence() {
+    use analyse_carte::commun::{Doc, _plus_vite, _reglages};
+    let d = obj! {"natures" => j(r#"{"CLK": "Horloge", "D0": "Rapide"}"#), "reglages" => j(r#"{"cadences": {"Horloge": 2e8}}"#)};
+    let doc = Doc::new(&d).unwrap();
+    let reg = _reglages(&doc).unwrap();
+    let nets = ["D0".to_string(), "CLK".to_string()];
+    assert_eq!(_plus_vite(&reg, &doc, &nets), (Some("CLK".to_string()), "Horloge".to_string()));
 }

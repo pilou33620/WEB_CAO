@@ -92,7 +92,12 @@ enum Arbre {
     FermanteEnTrop,
     Incomplet,
     Vide,
+    TropProfond,
 }
+
+/// Au-dela, le .ami est refuse : noeud(), parcourir() et la liberation de l'arbre
+/// sont recursifs, et un debordement de pile n'est pas rattrape (le serveur tomberait).
+const PROFONDEUR_AMI: usize = 64;
 
 /// Les listes de premier niveau d'un texte AMI.
 fn arbres(texte: &str) -> Result<Vec<Vec<Brut>>, Result<Arbre, ErreurIbis>> {
@@ -101,6 +106,7 @@ fn arbres(texte: &str) -> Result<Vec<Vec<Brut>>, Result<Arbre, ErreurIbis>> {
     let mut racines = Vec::new();
     for j in jetons {
         match j {
+            Jeton::Ouvre if pile.len() >= PROFONDEUR_AMI => return Err(Ok(Arbre::TropProfond)),
             Jeton::Ouvre => pile.push(Vec::new()),
             Jeton::Ferme => {
                 let Some(fini) = pile.pop() else { return Err(Ok(Arbre::FermanteEnTrop)) };
@@ -307,6 +313,7 @@ pub fn lire_ami(texte: &str, nom_fichier: &str) -> Result<Ami, ErreurIbis> {
         Ok(Arbre::FermanteEnTrop) => ErreurIbis::new("Parenthèse fermante en trop dans le fichier AMI.", ""),
         Ok(Arbre::Incomplet) => ErreurIbis::new("Fichier AMI incomplet : parenthèses non équilibrées.", conseil),
         Ok(Arbre::Vide) => ErreurIbis::new("Aucun arbre « (modèle ...) » dans le fichier AMI.", conseil),
+        Ok(Arbre::TropProfond) => ErreurIbis::new(format!("Fichier AMI imbriqué sur plus de {PROFONDEUR_AMI} niveaux : refusé."), ""),
     })?;
     let racine = noeud(racines.swap_remove(0));
     let mut res = Ami { fichier: nom_fichier.to_string(), modele: racine.nom.clone(), ..Ami::default() };
@@ -583,7 +590,12 @@ pub fn proposer_egaliseur(ami_tx: Option<&Ami>, ami_rx: Option<&Ami>, debit: f64
     }
 
     // -- la gigue et le bruit : les parametres reserves ------------------
-    let res_ = |ami: Option<&Ami>, nom: &str| valeur(ami.and_then(|a| a.reserves.get(nom))).filter(|x| *x != 0.0);
+    // (Type UI) : la valeur est en intervalles unitaires, pas en secondes
+    let res_ = |ami: Option<&Ami>, nom: &str| {
+        let p = ami.and_then(|a| a.reserves.get(nom));
+        let ui = p.is_some_and(|p| p.type_.eq_ignore_ascii_case("ui"));
+        valeur(p).filter(|x| *x != 0.0).map(|x| if ui { x / debit } else { x })
+    };
     let rj = [res_(ami_tx, "Tx_Rj"), res_(ami_rx, "Rx_Rj")];
     let dj = [res_(ami_tx, "Tx_Dj"), res_(ami_tx, "Tx_DCD"), res_(ami_rx, "Rx_Dj"), res_(ami_rx, "Rx_DCD")];
     if rj.iter().any(Option::is_some) {

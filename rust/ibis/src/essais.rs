@@ -613,3 +613,19 @@ fn un_boitier_par_sections_est_une_ligne() {
         .collect();
     assert!(ecarts[1] < 0.15 * ecarts[0] && ecarts[2] < 0.15 * ecarts[1], "{ecarts:?}");
 }
+
+/// Une gigue declaree en (Type UI) est ramenee en secondes au debit donne ;
+/// un .ami imbrique sans fin est refuse au lieu de faire deborder la pile.
+#[test]
+fn la_gigue_en_ui_et_l_imbrication_bornee() {
+    let a = lire_ami(
+        "(tx (Reserved_Parameters (Tx_Rj (Usage Info) (Type UI) (Value 0.01)) (Tx_Dj (Usage Info) (Type ui) (Value 0.05))))",
+        "",
+    )
+    .unwrap();
+    let prop = proposer_egaliseur(Some(&a), None, 10e9).unwrap();
+    proche(prop.rj.unwrap(), 1e-12, 1e-9, "RJ 0,01 UI à 10 Gb/s");
+    proche(prop.dj.unwrap(), 5e-12, 1e-9, "DJ 0,05 UI à 10 Gb/s");
+    let profond = format!("(a {}{}", "(".repeat(100_000), ")".repeat(100_001));
+    assert_eq!(lire_ami(&profond, "").unwrap_err().message, "Fichier AMI imbriqué sur plus de 64 niveaux : refusé.");
+}

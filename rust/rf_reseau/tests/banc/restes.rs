@@ -56,6 +56,10 @@ pub fn banc() {
     T("la section passe la rugosite de son plan de reference", la_section_passe_la_rugosite_de_son_plan);
     T("rf_reseau : deux instances SPICE ont chacune leurs noeuds internes", deux_instances_spice_ne_partagent_pas_leurs_noeuds);
     T("un .sNp en matrice Upper est refuse au lieu d'etre mal lu", touchstone_triangulaire_refuse);
+    T("une valeur SPICE en mu grec se lit comme le signe micro", || {
+        assert_eq!(valeur_spice("4.7\u{3bc}F", None).unwrap(), 4.7e-6);
+        assert_eq!(valeur_spice("4.7\u{b5}F", None).unwrap(), 4.7e-6);
+    });
 
     // La part rf_reseau de python/test/banc-entrees-malformees.py : un champ d'un autre type
     // que prevu doit sortir par l'erreur du module (422 lisible), jamais par une exception.

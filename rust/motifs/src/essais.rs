@@ -276,6 +276,7 @@ mod banc_patterns {
         let attendus = [
             ("4.7k", 4700.0), ("4k7", 4700.0), ("100R", 100.0), ("2R2", 2.2), ("1M", 1e6),
             ("330", 330.0), ("10k", 1e4), ("1k5", 1500.0), ("47 Ohm", 47.0), ("220Ω", 220.0),
+            ("10m", 0.01), ("4m7", 0.0047), ("1MEG", 1e6), ("2.2Meg", 2.2e6), ("10 mOhm", 0.01),
         ];
         for (texte, ohms) in attendus {
             let v = valeur_en_ohms(texte);
@@ -820,4 +821,17 @@ mod banc_pcb_scoring {
         assert_eq!(refus(r#"{"nets": [null]}"#), "« nets » : objet nom -> liste de broches attendu");
         assert_eq!(refus(r#"{"nets": [{"name": 1}]}"#), "« nets » : objet nom -> liste de broches attendu");
     }
+}
+
+/// Code Murata des selfs LQW : 'N' virgule en nH, 'R' virgule en µH, trois chiffres en µH.
+#[test]
+fn valeur_des_selfs_lqw() {
+    use crate::lier_modeles_murata::{valeur_reference, valeurs_discordantes};
+    let proche = |r: &str, h: f64| assert!(valeur_reference(r).is_some_and(|v| (v - h).abs() < 1e-6 * h), "{r} {:?}", valeur_reference(r));
+    proche("LQW15AN10NG00", 10e-9);
+    proche("LQW15AN1N5G00", 1.5e-9);
+    proche("LQW15ANR10J00", 100e-9);
+    proche("LQW32FT100M0H", 10e-6);
+    assert!(!valeurs_discordantes("LQW15ANR10J00", "100nH"));
+    assert!(valeurs_discordantes("LQW15ANR10J00", "0.1nH"));
 }

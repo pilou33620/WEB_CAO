@@ -125,8 +125,9 @@ pub fn lire_touchstone(texte: &str, nom: &str, n_ports: Option<i64>) -> Res<(Vec
         while i + pas <= valeurs.len() {
             let f = valeurs[i] * unite;
             if let Some(d) = freqs.last().filter(|d| f <= **d) {
-                if n == 2 {
-                    break; // donnees de bruit : fin du reseau
+                // donnees de bruit : fin du reseau, si le reste en a la forme (5 valeurs par ligne)
+                if n == 2 && (valeurs.len() - i) % 5 == 0 {
+                    break;
                 }
                 // Seul un 2 ports porte du bruit : ailleurs, s'arreter ici perdait la fin du fichier sans le dire.
                 return Err(ErreurRF::new(

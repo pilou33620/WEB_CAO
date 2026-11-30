@@ -164,13 +164,16 @@ pub fn valeur_en_ohms(val_str: &str) -> Option<f64> {
     if val_str.is_empty() {
         return None;
     }
-    let mut s = py::strip(val_str).to_uppercase().replace("OHM", "").replace('Ω', "").replace('R', ".");
+    let brut = py::strip(val_str);
+    // « m » minuscule : milli (shunt de 10 mΩ) ; « M » ou « MEG » : méga
+    let milli = brut.replace("ohm", "").replace("Ohm", "").contains('m') && !brut.to_lowercase().contains("meg");
+    let mut s = brut.to_uppercase().replace("OHM", "").replace('Ω', "").replace("MEG", "M").replace('R', ".");
     let mut mult = 1.0;
     if s.contains('K') {
         mult = 1e3;
         s = s.replace('K', ".");
     } else if s.contains('M') {
-        mult = 1e6;
+        mult = if milli { 1e-3 } else { 1e6 };
         s = s.replace('M', ".");
     }
     if s.ends_with('.') {

@@ -261,14 +261,7 @@ pub type Jugement = (f64, &'static str, Json);
 /// passe devant celle de sa classe. UNE SEULE COLONNE, à la cadence de la classe (ou à la
 /// porteuse) ; la liste reste une liste, que chaque règle et le rapport parcourent déjà.
 pub fn _par_frequence(reg: &Json, classe: &str, net: Option<&str>, juge: impl FnOnce(f64, f64) -> R<Jugement>) -> R<Vec<Json>> {
-    let c = if contient(&reg["tr"], classe) { classe } else { "Lent" };
-    let porteuse = _porteuse(reg, c, net);
-    let cad = |k: &str| reg["cadences"].get(k).and_then(Json::as_f64).filter(|x| *x != 0.0);
-    let f = porteuse.or_else(|| cad(c)).unwrap_or_else(|| num(&reg["cadences"], "Lent"));
-    let tr = match porteuse {
-        Some(p) => 0.35 / p,
-        None => tr_effectif(num(&reg["tr"], c), f),
-    };
+    let (f, tr, porteuse) = _front(reg, classe, net);
     let (valeur, verdict, extra) = juge(0.35 / tr, tr)?;
     let mut col = obj! {"f" => f, "tr" => tr, "f_eval" => 0.35 / tr, "valeur" => round(valeur, 5), "verdict" => verdict};
     if let Some(p) = porteuse {
@@ -278,15 +271,23 @@ pub fn _par_frequence(reg: &Json, classe: &str, net: Option<&str>, juge: impl Fn
     Ok(vec![col])
 }
 
+/// (cadence, front effectif, porteuse) d'un net de `classe` : la règle de `_par_frequence`,
+/// que `_plus_vite` doit suivre pour choisir le même net que celui qui sera jugé.
+fn _front(reg: &Json, classe: &str, net: Option<&str>) -> (f64, f64, Option<f64>) {
+    let c = if contient(&reg["tr"], classe) { classe } else { "Lent" };
+    let porteuse = _porteuse(reg, c, net);
+    let cad = |k: &str| reg["cadences"].get(k).and_then(Json::as_f64).filter(|x| *x != 0.0);
+    let f = porteuse.or_else(|| cad(c)).unwrap_or_else(|| num(&reg["cadences"], "Lent"));
+    let tr = match porteuse {
+        Some(p) => 0.35 / p,
+        None => tr_effectif(num(&reg["tr"], c), f),
+    };
+    (f, tr, porteuse)
+}
+
 /// (net, classe) au front le plus raide -- sa porteuse s'il en a une ; (None, "Lent") sans net.
 pub fn _plus_vite(reg: &Json, doc: &Doc, nets: &[String]) -> (Option<String>, String) {
-    let tr = |n: &String| {
-        let c = doc.classe(n);
-        match _porteuse(reg, &c, Some(n)) {
-            Some(p) => 0.35 / p,
-            None => reg["tr"].get(&c).and_then(Json::as_f64).unwrap_or_else(|| num(&reg["tr"], "Lent")),
-        }
-    };
+    let tr = |n: &String| _front(reg, &doc.classe(n), Some(n)).1;
     match premier_min(nets, tr) {
         Some(n) => (Some(n.clone()), doc.classe(n)),
         None => (None, "Lent".into()),

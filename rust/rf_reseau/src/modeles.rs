@@ -58,7 +58,7 @@ pub fn valeur_spice(jeton: &str, params: Option<&Params>) -> Res<f64> {
         return Err(ErreurRF::new(format!("Valeur SPICE illisible : « {} ».", j), ""));
     };
     let v: f64 = j[..fin].parse().unwrap_or(f64::NAN);
-    let reste = j[fin..].to_lowercase().replace('µ', "u");
+    let reste = j[fin..].to_lowercase().replace(['µ', 'μ'], "u"); // micro (U+00B5) ou mu grec (U+03BC)
     if reste.chars().next().is_some_and(|ch| !ch.is_alphabetic()) {
         // « 1,5n » lu 1 : refuse plutot que tronque
         return Err(ErreurRF::new(format!("Valeur SPICE illisible : « {} ».", j), "Le séparateur décimal est le point."));

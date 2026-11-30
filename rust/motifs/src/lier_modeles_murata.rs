@@ -415,15 +415,17 @@ pub fn valeur_declaree(texte: &str) -> Option<f64> {
 ///
 /// Condensateur : trois caracteres en position 11-13, en picofarads, soit
 /// deux chiffres et un exposant (105 = 10x10^5 pF = 1 uF), soit un 'R' qui
-/// tient lieu de virgule (1R5 = 1,5 pF). Self LQW : meme principe apres le
-/// prefixe de serie, mais en nanohenrys et avec 'N' comme virgule
-/// (1N5 = 1,5 nH, 10N = 10 nH).
+/// tient lieu de virgule (1R5 = 1,5 pF). Self LQW (code Murata) : apres le
+/// prefixe de serie, 'N' est la virgule en nanohenrys (1N5 = 1,5 nH, 10N = 10 nH),
+/// 'R' la virgule en microhenrys (R10 = 0,1 uH) et trois chiffres sont en
+/// microhenrys (100 = 10 uH).
 pub fn valeur_reference(reference: &str) -> Option<f64> {
     let ref_ = reference.trim_end_matches('#');
     let (code, echelle) = if est_mlcc(ref_) && longueur(ref_) >= 13 {
         (tranche(ref_, 10, 13), 1e-12)
     } else if ref_.starts_with("LQW") && longueur(ref_) >= 11 {
-        (tranche(tranche(ref_, 7, 11).trim_end_matches(|c| "ABCDFGHJKM".contains(c)), 0, 3), 1e-9)
+        let code = tranche(tranche(ref_, 7, 11).trim_end_matches(|c| "ABCDFGHJKM".contains(c)), 0, 3);
+        (code, if code.contains('N') { 1e-9 } else { 1e-6 })
     } else {
         return None;
     };

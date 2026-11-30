@@ -136,6 +136,13 @@ fn touchstone_formats_db_ri_mhz_et_bruit() {
     // Hors 2 ports il n'y a pas de bruit : une frequence qui recule est refusee, pas la fin du fichier perdue.
     let e = lire_touchstone("# GHZ S RI R 50\n1 0.1 0\n2 0.2 0\n2 0.3 0\n3 0.4 0\n", "c.s1p", None).unwrap_err();
     assert!(e.message.contains("croissantes") && !e.interne, "{}", e.message);
+    // En 2 ports, une frequence en double suivie d'autres points n'est pas du bruit : refusee aussi.
+    let r = "0.1 0 0.9 0 0.9 0 0.1 0";
+    let e = lire_touchstone(&format!("# GHZ S RI R 50\n1 {r}\n2 {r}\n2 {r}\n3 {r}\n"), "e.s2p", None).unwrap_err();
+    assert!(e.message.contains("croissantes"), "{}", e.message);
+    // bruit sur deux lignes (10 valeurs) : toujours la fin du reseau
+    let (f, _, _) = lire_touchstone(&format!("# GHZ S RI R 50\n1 {r}\n2 {r}\n1 1.5 0.3 20 0.4\n2 1.6 0.3 20 0.4\n"), "f.s2p", None).unwrap();
+    assert!(f == [1e9, 2e9], "{f:?}");
 }
 
 fn touchstone_trois_ports_en_rangees_et_version_2() {
