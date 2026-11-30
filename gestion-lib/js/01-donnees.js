@@ -130,12 +130,12 @@ async function chargerDonneesBibliotheque() {
   } catch (err) {
     console.warn("Échec chargement API, tentative de chargement direct du CSV :", err.message);
     // Repli si le serveur API n'est pas utilisé (ex. mode statique ou hors-ligne)
-    return await chargerRepliCsv();
+    return await chargerRepliCsv(err);
   }
 }
 
 // Repli de chargement direct du CSV si l'API échoue
-async function chargerRepliCsv() {
+async function chargerRepliCsv(erreurApi) {
   for (const p of CSV_LIB_REPLIS) {
     try {
       const resp = await fetch(p);
@@ -149,6 +149,9 @@ async function chargerRepliCsv() {
       }
     } catch (_) {}
   }
+  /* rien de lu : la page reste vide, sans date du fichier. L'enregistrer remplacerait
+     tout le catalogue par ce vide. Seul un 404 (catalogue pas encore créé) laisse écrire. */
+  if (!(erreurApi && erreurApi.status === 404)) LIB_STATE.lectureSeule = true;
   throw new Error("Impossible de charger la bibliothèque de composants.");
 }
 
@@ -276,7 +279,7 @@ async function sauvegarderFichierLib(type, nom, dataOuContenu, options) {
 async function enregistrerCatalogue() {
   if (!LIB_STATE.sale) return { ok: true, message: "Aucune modification à enregistrer" };
   if (LIB_STATE.lectureSeule)
-    throw new Error("le catalogue a été lu en secours (le serveur n'a pas répondu au chargement) : il est en " +
+    throw new Error("le catalogue n'a pas été lu par le serveur (lu en secours, ou pas lu du tout) : il est en " +
                     "lecture seule. Rien n'est écrit : rechargez la page, puis refaites vos changements.");
   // l'enregistrement réécrit tout le catalogue : ce qu'un autre onglet y a mis serait perdu
   if (LIB_STATE.perime && !confirm("Le catalogue a changé ailleurs (autre onglet ou appareil) depuis " +
@@ -459,11 +462,12 @@ function modifierComposant(id, champ, valeur) {
   return false;
 }
 
-/* Boîtier normalisé (lettres et chiffres seuls) -> empreinte candidate.
-   L'ORDRE COMPTE : on teste du plus spécifique au plus général, parce que les
-   tests sont des « contient ». « TSSOP8 » et « MSOP8 » contiennent « SOP8 » :
-   testés après SOIC/SOP, ils recevaient l'empreinte SOIC-8 (pas 1,27 mm au
-   lieu de 0,65). Même piège pour SOT-223 / SOT-23 et SOT-23-5/6 / SOT-23. */
+/* Boîtier (en capitales, séparateurs ramenés à « - ») -> empreinte candidate.
+   L'ORDRE COMPTE : on teste du plus spécifique au plus général. Un motif ne vaut
+   que borné : ni précédé d'une lettre (« VSSOP-8 », « SSOP-16 » ne sont pas des
+   SOP), ni suivi d'un chiffre, d'un X, d'un W ou d'un nombre de pattes
+   (« SOT-23-8 », « TO-263-5 », « 0603x4 », « SOIC-16W ») ; une cote
+   (« QFN-24(4x4) », « SOP-8_150mil », « 0603_1608Metric ») reste admise. */
 const AUTO_PCB_BOITIERS = [
   [["0603"], "0603.json"], [["0805"], "0805.json"], [["0402"], "0402.json"],
   [["0201"], "0201.json"], [["1206"], "1206.json"], [["1210"], "1210.json"],
@@ -471,26 +475,31 @@ const AUTO_PCB_BOITIERS = [
   [["SOD123"], "SOD-123.json"], [["SOD323"], "SOD-323.json"], [["SOD523"], "SOD-523.json"],
   // SC-70 à 5 et 6 pattes avant le SC-70 à 3 : « SC705 » contient « SC70 »
   [["SC705", "SOT353"], "SC-70-5.json"], [["SC706", "SOT363"], "SC-70-6.json"],
-  [["SOT323", "SC70"], "SC-70.json"],
+  [["SOT323", "SOT3233", "SC70", "SC703"], "SC-70.json"],
   [["SOT563"], "SOT-563.json"], [["SOT143"], "SOT-143.json"],
   [["SOT236"], "SOT-23-6.json"], [["SOT235"], "SOT-23-5.json"],
-  [["SOT223"], "SOT-223.json"], [["SOT895"], "SOT-89-5.json"], [["SOT89"], "SOT-89.json"], [["SOT23"], "SOT-23.json"],
-  [["TO252", "DPAK"], "TO-252.json"], [["TO263", "D2PAK"], "TO-263.json"],
-  [["TO92"], "TO-92.json"], [["TO220"], "TO-220.json"], [["TO247"], "TO-247.json"],
+  [["SOT223"], "SOT-223.json"], [["SOT895"], "SOT-89-5.json"], [["SOT89", "SOT893"], "SOT-89.json"], [["SOT23", "SOT233"], "SOT-23.json"],
+  [["TO252", "TO2522", "TO2523", "DPAK"], "TO-252.json"], [["TO263", "TO2632", "TO2633", "D2PAK"], "TO-263.json"],
+  [["TO92", "TO923"], "TO-92.json"], [["TO220", "TO2203"], "TO-220.json"], [["TO247", "TO2473"], "TO-247.json"],
   [["TSSOP8"], "TSSOP-8.json"], [["TSSOP14"], "TSSOP-14.json"], [["TSSOP16"], "TSSOP-16.json"],
   [["MSOP8"], "MSOP-8.json"],
   [["SOIC8", "SO8", "SOP8"], "SOIC-8.json"], [["SOIC14", "SOP14"], "SOIC-14.json"],
   [["SOIC16", "SOP16"], "SOIC-16.json"],
-  [["DIP8"], "DIP-8.json"], [["DIP14"], "DIP-14.json"], [["DIP16"], "DIP-16.json"],
-  [["DIP28"], "DIP-28.json"],
+  [["DIP8", "PDIP8"], "DIP-8.json"], [["DIP14", "PDIP14"], "DIP-14.json"], [["DIP16", "PDIP16"], "DIP-16.json"],
+  [["DIP28", "PDIP28"], "DIP-28.json"],
   [["QFN24"], "QFN-24.json"], [["QFN16"], "QFN-16.json"], [["QFN32"], "QFN-32.json"],
   [["QFN48"], "QFN-48.json"], [["LQFP48"], "LQFP-48.json"],
   [["SMA"], "SMA.json"], [["SMB"], "SMB.json"], [["SMC"], "SMC.json"]
 ];
 
+// « SOT23 » -> /(^|[^A-Z])S-?O-?T-?2-?3(?!…)/ : séparateurs facultatifs entre les caractères
+const AUTO_PCB_RE = AUTO_PCB_BOITIERS.map(([motifs, fichier]) => [motifs.map(m => new RegExp(
+  (/^\d/.test(m) ? "(^|[^0-9])" : "(^|[^A-Z])") + m.split("").join("-?") +
+  "(?![0-9XW]|-\\d+(?![0-9]|(-\\d+)?(X|METRIC|MIL|MM)))")), fichier]);
+
 function empreinteCandidate(pkg, pref) {
-  for (const [motifs, fichier] of AUTO_PCB_BOITIERS) {
-    if (motifs.some(m => pkg.includes(m))) return fichier;
+  for (const [motifs, fichier] of AUTO_PCB_RE) {
+    if (motifs.some(re => re.test(pkg))) return fichier;
   }
   if (!pkg && (pref === "R" || pref === "C")) return "0603.json";
   return "";
@@ -557,7 +566,7 @@ function autoAssocierCatalogue(liste) {
   const schFiles = LIB_STATE.fichiers.schematique || [];
 
   for (const c of (Array.isArray(liste) ? liste : LIB_STATE.composants)) {
-    const pkg = (c["Package type"] || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const pkg = (c["Package type"] || "").toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "");
     const pref = (c["Reference designator Prefix"] || "").toUpperCase().trim();
     const desc = (c["Description"] || "").toUpperCase();
 

@@ -204,6 +204,8 @@ function initApp() {
         selectionnerComposant(LIB_STATE.composants[0]._id);
       }
     }
+    // ?importer_lcsc= : après le chargement, sinon l'import vérifiait les doublons sur un catalogue vide
+    if (typeof verifierUrlImportJlc === "function") verifierUrlImportJlc();
   }).catch(err => {
     afficherToast("Erreur de chargement : " + err.message, "error");
   });

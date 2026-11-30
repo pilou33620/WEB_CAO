@@ -100,7 +100,7 @@ assert(chercher("zzzz_introuvable").length === 0, "Une recherche sans réponse n
 /* Auto-association : l'ordre des tests de boîtier. « TSSOP8 » et « MSOP8 »
    contiennent « SOP8 » et recevaient l'empreinte SOIC-8. */
 const candidate = vm.runInContext("empreinteCandidate", sandbox);
-const norm = s => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+const norm = s => s.toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "");
 for (const [boitier, attendu] of [["TSSOP-8", "TSSOP-8.json"], ["MSOP-8", "MSOP-8.json"],
                                   ["TSSOP-14", "TSSOP-14.json"], ["TSSOP-16", "TSSOP-16.json"],
                                   ["SOIC-8", "SOIC-8.json"], ["SOP-8", "SOIC-8.json"],

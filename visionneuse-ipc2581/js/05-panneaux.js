@@ -100,7 +100,7 @@ function pnlInfos(){
     +l("Composants",mdlEntier(s.composants))
     +l("Nets",mdlEntier(s.nets))
     +l("Pistes",mdlEntier(s.pistes)+(s.arcs?" + "+mdlEntier(s.arcs)+" arc(s)":""))
-    +l("Longueur de cuivre",mdlMes(s.longueur_cuivre,1))
+    +l("Longueur de cuivre",mdlLg(s.longueur_cuivre,1))
     +l("Plans de cuivre",mdlEntier(s.plans))
     +l("Pastilles",mdlEntier(V.couches.reduce((n,c)=>n+c.pads.length,0)))
     +l("Perçages",mdlEntier(s.percages)+" ("+mdlEntier(s.percages_metallises)+" métallisés)")
@@ -328,7 +328,7 @@ function pnlNets(){
     return '<button class="ligne'+(selNets().has(n.i)?" on":"")+'" data-net="'+n.i+'">'
       +badge
       +"<b>"+esc(n.nom)+"</b>"
-      +'<span class="cpt">'+n.pistes.length+" p · "+mdlNb(n.longueur,1)+" "+V.unite
+      +'<span class="cpt">'+n.pistes.length+" p · "+mdlLg(n.longueur,1)
       +(n.trous.length?" · "+n.trous.length+" ⌀":"")+"</span></button>";
   }).join("")
   +(liste.length>vus.length
@@ -503,7 +503,7 @@ function rendreModalNets(){
   tbody.innerHTML=liste.slice(0,300).map(function(n){
     const cl=n.classe||"signal";
     const geo=[
-      mdlNb(n.longueur,1)+" "+V.unite,
+      mdlLg(n.longueur,1),
       n.pistes.length+" p",
       n.trous.length+" ⌀",
       (n.plans.length?n.plans.length+" plan(s)":"")
@@ -688,7 +688,7 @@ function pnlSelection(){
     else if(s.type==="piste"){
       const chaine=(typeof mdlChainePistesMemeCouche==="function")?mdlChainePistesMemeCouche(s.piste):[s.piste];
       const lgTot=chaine.reduce((acc,p)=>acc+(p.p?mdlLongueur(p.p):mdlArcLongueur(p)),0);
-      t="piste "+mdlMes(s.piste.w)+" · net "+mdlNetNom(s.net)+" · "+mdlCoucheNom(s.couche)+" ("+mdlMes(lgTot,2)+")";
+      t="piste "+mdlMes(s.piste.w)+" · net "+mdlNetNom(s.net)+" · "+mdlCoucheNom(s.couche)+" ("+mdlLg(lgTot,2)+")";
     }
     else t=(typeof resume==="function")?resume(s):s.type;
     if(s.net!=null&&s.net>=0)nets.add(s.net);
@@ -772,7 +772,7 @@ function pnlDetail(){
     if(broches.length){
       h+="<h3>Broches</h3><table>";
       for(const p of broches.slice(0,80)){
-        const rang=(p.n==null?-1:p.n);
+        const rang=Number.isInteger(p.n)?p.n:-1;   // un .json reçu d'un tiers : jamais une chaîne dans l'attribut
         const nom=rang<0?"—":mdlNetNom(rang);
         h+='<tr><td class="g">'+esc(p.num||"?")+'</td><td>'
           +'<span class="lien" data-vnet="'+rang+'">'
@@ -810,7 +810,7 @@ function pnlDetail(){
       +l("Classification",selClasse+pnlSelNature(n,"data-set-nature"))
       +(cf?l("Classe (fichier)",'<span class="val">'+esc(cf)+"</span>"):"")
       +(paire?l("Paire diff.",paire):"")
-      +l("Longueur",mdlMes(n.longueur,2))
+      +l("Longueur",mdlLg(n.longueur,2))
       +l("Pistes",n.pistes.length+(n.arcs.length?" + "+n.arcs.length+" arc(s)":""))
       +l("Pastilles",n.pads.length)
       +l("Perçages",n.trous.length)
@@ -872,7 +872,7 @@ function pnlDetail(){
     h+='<div class="fiche"><h3>'+(arc?"Arc de piste":"Piste")+'</h3><table>'
       +l("Largeur",'<span class="val">'+mdlMes(s.piste.w)+"</span>")
       +(arc?l("Rayon",mdlMes(arc.r))+l("Longueur de l'arc",mdlMes(mdlArcLongueur(s.piste),2)):"")
-      +l("Longueur",mdlMes(lgTot,2)+(chaine.length>1?' <span class="simNote">('+chaine.length+' tronçons continus)</span>':''))
+      +l("Longueur",mdlLg(lgTot,2)+(chaine.length>1?' <span class="simNote">('+chaine.length+' tronçons continus)</span>':''))
       +l("Segments",segsTot)
       +l("Couche",esc(mdlCoucheNom(s.couche)))
       +"</table>"

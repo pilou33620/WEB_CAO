@@ -927,5 +927,22 @@ else {
   verifier(!fautives.length, n + " empreintes de la LIB passent les contrôles" + (fautives.length ? " — " + fautives.slice(0, 5).join(" ; ") : ""));
 }
 
+/* ---------- auto-association d'empreinte (gestion-lib/js/01-donnees.js) ----------
+   « contient » donnait SOIC-8 à un VSSOP-8, SOT-23 à un SOT-23-8, 0603 à un réseau 0603x4 */
+console.log("— auto-association d'empreinte —");
+{
+  const src = lire("gestion-lib/js/01-donnees.js");
+  const bac2 = {};
+  vm.createContext(bac2);
+  vm.runInContext(src.slice(src.indexOf("const AUTO_PCB_BOITIERS"), src.indexOf("// Auto-association automatique")) +
+                  ";this.candidate = empreinteCandidate;", bac2);
+  const norm = s => s.toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "");
+  for (const [boitier, attendu] of [["TSSOP-8", "TSSOP-8.json"], ["SOP-8_150mil", "SOIC-8.json"], ["SOT-23-3", "SOT-23.json"],
+                                    ["C0603", "0603.json"], ["0603_1608Metric", "0603.json"], ["QFN-24(4x4)", "QFN-24.json"],
+                                    ["VSSOP-8", ""], ["SSOP-16", ""], ["QSOP-16", ""], ["SOIC-16W", ""],
+                                    ["0603x4", ""], ["SOT-23-8", ""], ["TO-263-5", ""]])
+    verifier(bac2.candidate(norm(boitier), "U") === attendu, "boîtier " + boitier + " -> " + (attendu || "aucune empreinte"));
+}
+
 banc.then(() => console.log("— " + total + " contrôles —"),
                 e => { console.error("  ÉCHEC : " + e.message); process.exitCode = 1; });

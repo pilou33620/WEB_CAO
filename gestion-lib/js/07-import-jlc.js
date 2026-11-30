@@ -525,11 +525,14 @@ async function lancerRechercheJlc() {
   if (!body) return;
 
   body.innerHTML = '<div class="jlc-loading"><span class="jlc-spinner"></span> Recherche en cours sur JLCPCB...</div>';
+  // une réponse lente n'écrase pas celle d'une demande plus récente (recherche ou fiche)
+  const moi = JLC_IMPORT_ETAT.jeton = {};
 
   try {
     // Si format direct Cxxxx, interroger directement jlc_get_part
     if (/^C\d+$/i.test(q)) {
       const { part, pinout } = await jlcObtenirDetails(q.toUpperCase());
+      if (JLC_IMPORT_ETAT.jeton !== moi) return;
       if (part && part.model) {
         afficherFiche39Colonnes(part, pinout);
         return;
@@ -538,6 +541,7 @@ async function lancerRechercheJlc() {
 
     // Sinon recherche textuelle
     const resultats = await jlcRechercher(q);
+    if (JLC_IMPORT_ETAT.jeton !== moi) return;
     JLC_IMPORT_ETAT.resultats = resultats;
 
     if (resultats.length === 0) {
@@ -599,6 +603,7 @@ async function lancerRechercheJlc() {
       c.addEventListener("click", () => selectionnerCandidatJlc(c.dataset.lcsc)));
 
   } catch (err) {
+    if (JLC_IMPORT_ETAT.jeton !== moi) return;
     body.innerHTML = `
       <div class="jlc-err-box">
         <b>Erreur lors de la recherche :</b><br>
@@ -612,11 +617,14 @@ async function selectionnerCandidatJlc(lcsc) {
   if (!body) return;
 
   body.innerHTML = '<div class="jlc-loading"><span class="jlc-spinner"></span> Chargement des spécifications et du pinout (' + esc(lcsc) + ')...</div>';
+  const moi = JLC_IMPORT_ETAT.jeton = {};
 
   try {
     const { part, pinout } = await jlcObtenirDetails(lcsc);
+    if (JLC_IMPORT_ETAT.jeton !== moi) return;
     afficherFiche39Colonnes(part, pinout);
   } catch (err) {
+    if (JLC_IMPORT_ETAT.jeton !== moi) return;
     body.innerHTML = `
       <div class="jlc-err-box">
         <b>Impossible de récupérer les détails de ${esc(lcsc)} :</b><br>
@@ -894,6 +902,4 @@ function verifierUrlImportJlc() {
   } catch (_) {}
 }
 
-document.addEventListener("DOMContentLoaded", function() {
-  verifierUrlImportJlc();
-});
+// appelée par initApp (04-ui.js) une fois le catalogue chargé

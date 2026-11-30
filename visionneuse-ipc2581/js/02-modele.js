@@ -124,6 +124,9 @@ function mdlNb(v,dec){
   return (t.indexOf(".")<0?t:t.replace(/\.?0+$/,"")).replace(".",",")||"0";
 }
 function mdlMes(v,dec){ return mdlNb(v,dec)+" "+V.unite; }
+/* une longueur à `dec` décimales en mm : deux de plus en pouces (0,1 in = 2,54 mm,
+   une piste de 0,1 mm s'affichait « 0 in ») */
+function mdlLg(v,dec){ return mdlNb(v,dec+(V.unite==="in"?2:0))+" "+V.unite; }
 function mdlEntier(n){ return esc(n).replace(/\B(?=(\d{3})+(?!\d))/g," "); }
 function mdlNetNom(i){
   const t=V.modele&&V.modele.nets;

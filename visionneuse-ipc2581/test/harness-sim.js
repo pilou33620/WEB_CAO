@@ -55,6 +55,8 @@ const FICHIERS=[
   path.join(RACINE,"..","commun","echappe.js"),
   path.join(RACINE,"..","commun","classes-interface.js"),
   path.join(RACINE,"js","02-modele.js"),
+  /* les panneaux : rien n'y tourne au chargement (que des déclarations) ; le détail d'un composant s'y éprouve */
+  path.join(RACINE,"js","05-panneaux.js"),
   path.join(RACINE,"..","commun","simulation-em.js"),
   path.join(RACINE,"..","commun","simulation-datasheet.js"),
   path.join(RACINE,"js","07-simulation.js"),
@@ -79,7 +81,7 @@ const FICHIERS=[
 const EXPOSE=["mdlBoitePlan","mdlPlanContient","simDsChamp","simCarteF","simBusMarges","simPDNLireChamps","simDsLire","simDsEcrire","SIM_DS","SIM_PDN","simPDNAssistantActif","SIM_UNITES","simUnite","simUniteChanger","simNbLibre",
   "simSaisie","simPorts","SIM_FORMAT",
   "V","LT","ltAire","ltPreparer","LT_SEUIL_PLAN","mdlLongueur",
-  "mdlNetNom","mdlNb","mdlTexteTrace","mdlCharger","mdlCouches","mdlPlansDans",
+  "mdlNetNom","mdlNb","mdlLg","pnlDetail","mdlTexteTrace","mdlCharger","mdlCouches","mdlPlansDans",
   "mdlCheminsNet","mdlMevTout","mdlMonte","mdlPoserMonte","simEstMonte",
   "SIM","SIM_IPC","simRefSet","simRefListe","simRefCandidats","simInit",
   "SIM_BUS","simCorpsBus","simBusRemplirDepuis","simBrancherBus","simRendreBus","simBusCalculer",
@@ -7874,6 +7876,24 @@ T("mdlNb : un entier rond garde ses zéros (100 à 0 décimale n'est pas « 1 »
     V.unite="µm";
     if(mdlNb(250)!=="250")throw new Error("en microns, 250 s'écrit « "+mdlNb(250)+" »");
   }finally{V.unite=u;}
+});
+
+T("mdlLg : une longueur en pouces garde deux décimales de plus qu'en mm", function(){
+  const u=V.unite;
+  try{
+    V.unite="mm"; if(mdlLg(12.345,1)!=="12,3 mm")throw new Error("mm : « "+mdlLg(12.345,1)+" »");
+    V.unite="in"; if(mdlLg(0.0039,1)!=="0,004 in")throw new Error("piste de 0,1 mm en pouces : « "+mdlLg(0.0039,1)+" »");
+  }finally{V.unite=u;}
+});
+T("détail d'un composant : un net de broche qui n'est pas un entier n'entre pas dans le HTML", function(){
+  carte({composants:[{ref:"U1",x:0,y:0,c:0,pins:[{num:"1",x:0,y:0,n:'"><img src=x onerror=alert(1)>'}]}]});
+  V.comp="U1";
+  try{
+    pnlDetail();
+    const h=document.getElementById("detail").innerHTML;
+    if(!/data-vnet="-1"/.test(h))throw new Error("broche du composant absente du détail");
+    if(h.indexOf("<img")>=0)throw new Error("le net de la broche est injecté tel quel dans l'attribut");
+  }finally{V.comp=null;}
 });
 
 T("couches : hors empilage, la fonction déclarée du calque donne le genre (pâte à braser)", function(){
