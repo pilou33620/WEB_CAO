@@ -429,6 +429,19 @@ essai("export d'un document de l'éditeur : intégrés, parties, alimentations, 
   return chargeur(doc, part).slice(2) || "chargeur non construit";
 });
 
+essai("export : un nom local aussi global sur la feuille part en global_label (un seul net dans KiCad)", () => {
+  const C = (id, type, x, y, rot, o) => Object.assign({ id, type, x, y, rot, mir: false, ref: "", value: "" }, o);
+  const doc = { format: "schemedit-2", page: 1, symboles: {},
+    pages: [{ name: "Hiérarchie", isHierarchy: true, comps: [], wires: [], drawings: [] },
+      { name: "Feuille 1", uid: 4, comps: [C(1, "resistor", 200, 200, 90, { ref: "R1", value: "1k" }), C(2, "gnd", 500, 300, 0, { value: "GND" }),
+                                           C(3, "port", 400, 120, 0, { value: "gnd" }), C(4, "port", 400, 400, 0, { value: "SIG" })],
+        wires: [{ x1: 200, y1: 240, x2: 300, y2: 240, net: "GND" }], drawings: [] }]};
+  const f1 = KS.ecrire(copie(doc), "essai", "essai_lib", KICAD.rapport(), null).fichiers[1].texte;
+  verifier(/global_label "GND"[\s\S]*global_label "GND"/.test(f1) && !/\(label "(GND|gnd)"/.test(f1), "fil nommé GND et étiquette « gnd » : global_label sous la graphie du global");
+  verifier(/\(label "SIG"/.test(f1), "un nom seulement local reste un label");
+  return "";
+});
+
 essai("types électriques des broches : écrits dans la bibliothèque, relus sur le composant", () => {
   const doc = { format: "schemedit-2", page: 1, symboles: {},
     pages: [{ name: "Hiérarchie", isHierarchy: true, comps: [], wires: [], drawings: [] },
