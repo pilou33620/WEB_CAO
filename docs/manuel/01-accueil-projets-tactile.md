@@ -123,6 +123,12 @@ L'accueil (`index.html`) s'ouvre en double-clic, sans serveur ; le serveur ajout
 4. Tant que « Mode tuto » est coché, des pastilles « ? » se posent sur les grandes fonctions visibles ; le survol redonne l'explication.
 5. Les exemples ouverts par la visite sont annulables : `Ctrl+Z` défait tout.
 
+### Je veux qu'on me guide dans une simulation ou un contrôle
+
+1. Ouvrir l'analyse voulue dans le panneau Simulation (éditeur PCB ou visionneuse IPC-2581) : au bout de la rangée des analyses, cliquer sur « ? Guide ».
+2. Pour un contrôle (DRC, contrôle des règles, ERC du schéma, qualité de placement, échauffement d'un composant, appariement de bus), cliquer sur le « ? » de sa fenêtre ou de son panneau.
+3. Quelques bulles montrent, dans l'ordre, ce qu'on calcule et ce qu'il faut avant (sélection, serveur), où régler, quel bouton lancer et comment lire le résultat. Mêmes touches que la visite ; le mode tuto n'a pas besoin d'être coché.
+
 ### Je veux chercher un composant ou un net
 
 1. Dans le schéma ou le PCB : `Ctrl+F` (ouvre la boîte), ou Outils, « Rechercher » (ouvre, et referme si elle est ouverte). La recherche de la page du navigateur n'est pas utilisée.
@@ -400,6 +406,7 @@ La roulette d'origine du schéma et celle du PCB sont organisées en groupes (É
 | « Suivant › » / « Précédent » | `→`, `Entrée` / `←` | Étape suivante ou précédente | La dernière étape propose l'outil suivant ; après le dernier, « Terminer » ramène à l'accueil. « Précédent » apparaît dès la 2e étape |
 | « Passer » | `Échap` | Quitte la visite (première étape) | Les touches de la visite sont prises avant l'éditeur |
 | Pastilles « ? » | | Survol : explication de l'étape | Posées toutes les 0,5 s sur les fonctions visibles ; menus ouverts compris |
+| « ? Guide » (panneau Simulation), « ? » (fenêtres de contrôle) | `→`, `←`, `Échap` | Visite courte de l'analyse ou du contrôle ouvert | Montre seulement : ne sélectionne rien, ne lance aucun calcul. Une étape dont l'élément n'est pas affiché saute ; le panneau Résultats, caché avant le premier calcul, donne une bulle centrée |
 | Visites | | Schéma (10 étapes, exemple « Interface IoT »), PCB (12, exemple « Interface IoT 4 couches »), Recherche de composants (8), Gestion LIB (9), Visionneuse IPC-2581 (9) | Le parcours suit l'ordre des cartes de l'accueil |
 
 ### Raccourcis communs aux éditeurs

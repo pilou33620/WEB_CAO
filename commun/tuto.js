@@ -170,8 +170,10 @@
        texte:"Impédance, diaphonie, chemin de retour, chute DC, PDN : le calcul tourne sur le serveur."}
     ]
   };
-  const etapes=ETAPES[outil];
-  if(!etapes)return;
+  /* `etapes` : le parcours du mode, ou le temps d'une visite libre (`libre`, son
+     titre) celle qu'a demandée un bouton « ? Guide » (tutoVisiter). */
+  const parcours=ETAPES[outil]||[];
+  let etapes=parcours, libre=null;
   const rang=PARCOURS.findIndex(p=>p.outil===outil), suivant=PARCOURS[rang+1];
 
   let actif=lire(), i=-1;
@@ -222,10 +224,10 @@
     calque.hidden=!!r; spot.hidden=!r;
     if(r)Object.assign(spot.style,{left:r.left-4+"px",top:r.top-4+"px",width:r.width+8+"px",height:r.height+8+"px"});
     const points=etapes.map((_,k)=>'<i class="'+(k===i?"on":k<i?"fait":"")+'"></i>').join("");
-    const fin='<button class="tb on" data-t="1">'+(suivant?suivant.titre+' ›':'Terminer')+'</button>';
-    bulle.innerHTML='<div class="tuto-num">'+PARCOURS[rang].titre+' · étape '+(i+1)+' / '+etapes.length+'</div>'+
+    const fin='<button class="tb on" data-t="1">'+(suivant&&!libre?suivant.titre+' ›':'Terminer')+'</button>';
+    bulle.innerHTML='<div class="tuto-num">'+(libre||PARCOURS[rang].titre)+' · étape '+(i+1)+' / '+etapes.length+'</div>'+
       '<h4>'+e.titre+'</h4><p>'+e.texte+'</p>'+
-      (dernier?'<p class="tuto-fin">'+(suivant?'Suite du parcours : <b>'+suivant.titre+'</b>.':'Fin du parcours !')+
+      (dernier&&!libre?'<p class="tuto-fin">'+(suivant?'Suite du parcours : <b>'+suivant.titre+'</b>.':'Fin du parcours !')+
         ' Les <b>?</b> restent sur l\'interface tant que le mode tuto est coché sur l\'accueil.</p>':'')+
       '<div class="tuto-pied"><span class="tuto-points">'+points+'</span>'+
       (i?'<button class="tb" data-t="-1">Précédent</button>':'<button class="tb" data-t="x">Passer</button>')+
@@ -235,6 +237,7 @@
   }
   function finir(){
     i=-1;bulle.hidden=spot.hidden=calque.hidden=true;menu(null);
+    etapes=parcours;libre=null;
   }
   // après la dernière étape : comme son bouton, mode suivant ou retour à l'accueil
   function avancer(d){
@@ -242,6 +245,7 @@
     const n=i<0?0:i+d;
     if(n<0)return;
     if(n<etapes.length)montrer(n);
+    else if(libre)finir();
     else aller(suivant?suivant.page+"?tuto":"index.html");
   }
   bulle.addEventListener("click",ev=>{
@@ -269,8 +273,19 @@
     i=-2;            // carte d'accueil : ni visite (i ≥ 0) ni rien (i = -1)
   }
 
+  /* UNE VISITE À LA DEMANDE, hors du parcours (commun/tuto-simulation.js) : elle
+     finit sur place. Les étapes dont l'élément n'existe pas dans cette page
+     (une fonction propre à l'éditeur PCB, vue depuis la visionneuse) sautent ;
+     un élément présent mais caché donne une bulle centrée. */
+  globalThis.tutoVisiter=function(titre,liste){
+    const l=(liste||[]).filter(e=>!e.sel||document.querySelector(e.sel));
+    if(!l.length)return false;
+    libre=titre;etapes=l;montrer(0);
+    return true;
+  };
+
   /* ---------------- infos bulles ---------------- */
-  const pastilles=etapes.filter(e=>e.sel).map(e=>{
+  const pastilles=parcours.filter(e=>e.sel).map(e=>{
     const p=el("button","tuto-pastille","?");p.type="button";p.hidden=true;
     p.onmouseenter=()=>{info.innerHTML="<h4>"+e.titre+"</h4><p>"+e.texte+"</p>";info.hidden=false;placer(info,p.getBoundingClientRect());};
     p.onmouseleave=()=>{info.hidden=true;};
@@ -291,7 +306,7 @@
 
   /* Arrivé depuis l'accueil ou le mode précédent : on propose la visite, une
      fois la page montée (panneaux dockés, session restaurée). */
-  if(/[?&]tuto\b/.test(location.search)){
+  if(parcours.length&&/[?&]tuto\b/.test(location.search)){
     history.replaceState(null,"",location.pathname);   // un rechargement ne relance pas
     setTimeout(proposer,400);
   }
