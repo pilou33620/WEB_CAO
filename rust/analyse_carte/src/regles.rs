@@ -719,8 +719,12 @@ fn _via_pres(vias: &[(f64, f64, f64)], x: f64, y: f64) -> (f64, f64, f64, bool) 
 /// condensateur par `aller` (le chemin du rail, en mm), le corps du condensateur, puis le
 /// retour -- par le plan (via de masse du condensateur, image dans le plan, via de la broche de
 /// masse du CI) quand `z` (hauteur au-dessus du plan, mm) est donné, sinon en ligne droite
-/// vers la broche de masse. Rend aussi le nombre de vias supposés.
-fn boucle_decouplage(aller: &[(f64, f64)], cg: (f64, f64), ig: Option<(f64, f64)>, vias: &[(f64, f64, f64)], z: Option<f64>) -> R<(f64, usize)> {
+/// vers la broche de masse. `retour` : une piste de masse du condensateur à la broche de
+/// masse du CI ; au-dessus du plan, le courant la prend si elle fait une boucle plus petite
+/// (borne haute : les deux chemins en parallèle font un peu moins). Rend aussi le nombre de
+/// vias supposés et si le retour passe par la piste.
+fn boucle_decouplage(aller: &[(f64, f64)], cg: (f64, f64), ig: Option<(f64, f64)>, vias: &[(f64, f64, f64)], z: Option<f64>,
+                     retour: Option<&[(f64, f64)]>) -> R<(f64, usize, bool)> {
     use rf_reseau::boucles::{inductance_boucle, Morceau, EP_CUIVRE_MM};
     let r_piste = 0.2235 * (LARGEUR_BOUCLE_MM + EP_CUIVRE_MM) * 1e-3;
     let mut ms: Vec<Morceau> = Vec::new();
@@ -752,7 +756,20 @@ fn boucle_decouplage(aller: &[(f64, f64)], cg: (f64, f64), ig: Option<(f64, f64)
         }
     }
     let (l, ..) = inductance_boucle(&ms, z.is_some()).map_err(|e| Exc::Interne(e.message))?;
-    Ok((l.max(0.0), supposes))
+    if let (Some(zz), Some(ret)) = (z, retour) {
+        let mut pts: Vec<(f64, f64)> = aller.to_vec();
+        pts.push(cg);
+        pts.extend_from_slice(ret);
+        pts.extend(ig);
+        pts.push(depart);
+        let mut top = Vec::new();
+        chaine(&mut top, &pts, zz);
+        let (lt, ..) = inductance_boucle(&top, true).map_err(|e| Exc::Interne(e.message))?;
+        if lt < l {
+            return Ok((lt.max(0.0), 0, true));
+        }
+    }
+    Ok((l.max(0.0), supposes, false))
 }
 
 /// Un flottant ordonné, pour le tas de `chemin`.
@@ -1059,15 +1076,16 @@ pub fn decouplages(k: &Carte, notes: &mut Vec<String>, resoudre: bool) -> Regle 
         let (nv, vite) = _plus_vite(reg, doc, &signaux.into_iter().collect::<Vec<_>>());
         let c_ci = str_ou_vide(&cp["c"]).j();
         let plan_ci = plan_de(&c_ci)?;
-        let mut gnds: Vec<(f64, f64)> = Vec::new();
+        let mut gnds: Vec<(f64, f64, String)> = Vec::new();
         for (b, n) in &br {
             if doc.classe(n) == "Masse" {
-                gnds.push((flr(b, "x")? * unite, flr(b, "y")? * unite));
+                gnds.push((flr(b, "x")? * unite, flr(b, "y")? * unite, n.clone()));
             }
         }
-        let gnd_pres = |x: f64, y: f64| gnds.iter().copied().min_by(|a, b| hyp(a.0 - x, a.1 - y).total_cmp(&hyp(b.0 - x, b.1 - y)));
-        // (L géométrique, vias supposés, plan : 0 absent, 1 sous la boucle, 2 la boucle en sort)
-        let boucle = |aller: &[(f64, f64)], q: &Capa| -> R<(f64, usize, u8)> {
+        let gnd_pres = |x: f64, y: f64| gnds.iter().min_by(|a, b| hyp(a.0 - x, a.1 - y).total_cmp(&hyp(b.0 - x, b.1 - y))).map(|g| (g.0, g.1));
+        // (L géométrique, vias supposés, plan : 0 absent, 1 sous la boucle, 2 la boucle en sort,
+        // retour par la piste de masse)
+        let boucle = |aller: &[(f64, f64)], q: &Capa, retour: Option<&[(f64, f64)]>| -> R<(f64, usize, u8, bool)> {
             let ig = gnd_pres(aller[0].0, aller[0].1);
             let (z, etat) = match plan_ci {
                 None => (None, 0),
@@ -1078,8 +1096,8 @@ pub fn decouplages(k: &Carte, notes: &mut Vec<String>, resoudre: bool) -> Regle 
                     if couvert(nom, &pts) { (Some(z), 1) } else { (None, 2) }
                 }
             };
-            let (l, sup) = boucle_decouplage(aller, (q.gx, q.gy), ig, &vias_masse, z)?;
-            Ok((l, sup, etat))
+            let (l, sup, piste) = boucle_decouplage(aller, (q.gx, q.gy), ig, &vias_masse, z, retour)?;
+            Ok((l, sup, etat, piste))
         };
         for (n, pins) in &alims {
             n_broches += pins.len();
@@ -1119,7 +1137,14 @@ pub fn decouplages(k: &Carte, notes: &mut Vec<String>, resoudre: bool) -> Regle 
             let (long_, b, q, vol, route, aller) = premier_max(&pires, |t| t.0).unwrap().clone();
             // LA BOUCLE PAR LE MOTEUR : le chemin du rail, le condensateur, le retour par le plan
             // -- et l'ESL propre du boîtier, celle de la LIB quand elle y est.
-            let (l_geo, supposes, etat_plan) = boucle(&aller, q)?;
+            // la piste de masse du condensateur à la broche de masse du CI, s'il y en a une
+            let mut retour = None;
+            if let Some(g) = gnds.iter().min_by(|a, b| hyp(a.0 - aller[0].0, a.1 - aller[0].1).total_cmp(&hyp(b.0 - aller[0].0, b.1 - aller[0].1))) {
+                let dep = chemins.accroches(&g.2, q.gx, q.gy, &q.c)?;
+                let arr = vec![chemins.accroches(&g.2, g.0, g.1, &c_ci)?];
+                retour = chemins.chemin(&g.2, &dep, &arr)?.map(|r| r.3);
+            }
+            let (l_geo, supposes, etat_plan, par_piste) = boucle(&aller, q, retour.as_deref())?;
             let l_b = l_geo + q.esl;
             chemins_routes += route as usize;
             let f_res = if q.farads > 0.0 { Some(1.0 / (2.0 * PI * (l_b * q.farads).sqrt())) } else { None };
@@ -1131,7 +1156,7 @@ pub fn decouplages(k: &Carte, notes: &mut Vec<String>, resoudre: bool) -> Regle 
             let mut autour: Vec<(f64, f64)> = Vec::new();
             for x in caps_n.iter().filter(|x| x.farads > 0.0) {
                 let dq = hyp(bx - x.x, by - x.y);
-                let lq = x.esl + boucle(&[(bx, by), (x.x, x.y)], x)?.0;
+                let lq = x.esl + boucle(&[(bx, by), (x.x, x.y)], x, None)?.0;
                 autour.push((dq, 1.0 / (2.0 * PI * (lq * x.farads).sqrt())));
             }
             let freqs = _par_frequence(reg, &vite, nv.as_deref(), |f_eval, _tr| {
@@ -1159,8 +1184,9 @@ pub fn decouplages(k: &Carte, notes: &mut Vec<String>, resoudre: bool) -> Regle 
             } else {
                 format!("{} à {long_:.1} mm à vol d'oiseau (par le plan)", q.repere)
             };
-            let detail = format!("{:.1} nH : géométrie {:.1} + ESL {:.2} {}{}{}", l_b * 1e9, l_geo * 1e9, q.esl * 1e9,
+            let detail = format!("{:.1} nH : géométrie {:.1} + ESL {:.2} {}{}{}{}", l_b * 1e9, l_geo * 1e9, q.esl * 1e9,
                 if q.esl_lib { "(LIB)" } else { "(typique du boîtier)" },
+                if par_piste { ", retour par la piste de masse" } else { "" },
                 match etat_plan { 0 => ", sans plan de référence", 2 => ", la boucle sort du plan : retour par la masse en ligne droite", _ => "" },
                 match supposes { 0 => String::new(), s => format!(", {s} via{} de masse supposé{} dans la pastille (aucun à moins de {VIA_PRES_MM} mm)", s_si(s), s_si(s)) });
             let res = match f_res {

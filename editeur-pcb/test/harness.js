@@ -32645,6 +32645,11 @@ T("boucles : l'ESL de la LIB s'ajoute, le via de masse se suit par la piste, le 
   b=bclDecouplages()[0];
   S.zones=plein;touch();
   if(b.plan||!b.horsPlan)throw new Error("boucle hors du plan dessiné non vue : "+JSON.stringify({p:b.plan,h:b.horsPlan}));
+  /* une piste de masse directe de C1 à la broche GND de U1 : le retour la prend */
+  const gu=padsWorld(u).find(q=>q.net==="GND"), L1=bclDecouplages()[0].Lgeo;
+  S.tracks.push({id:S.nextId++,l:0,net:"GND",w:0.3,x1:g.x,y1:g.y,x2:gu.x,y2:gu.y});touch();
+  b=bclDecouplages()[0];
+  if(!b.parPiste||!(b.Lgeo<L1))throw new Error("piste de masse directe ignorée : "+JSON.stringify({p:b.parPiste,L:b.Lgeo,L1}));
   /* l'ESL de la pièce part avec la carte vers la règle découplage du serveur */
   c.esl=0.3e-9;
   const cp=SIM_PCB.carteEntiere().doc.composants.find(x=>x.ref==="C1");

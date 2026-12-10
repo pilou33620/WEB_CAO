@@ -210,7 +210,16 @@ function bclDecouplages(){
         .concat([{a:[vc.x,vc.y,z],b:[vc.x,vc.y,0],rayon:vc.r},{a:[vi.x,vi.y,0],b:[vi.x,vi.y,z],rayon:vi.r}],
                 bclChaine([{x:vi.x,y:vi.y}].concat(vi.chemin.slice().reverse(),[{x:bg.x,y:bg.y},{x:bp.x,y:bp.y}]),z,w));
     }else morceaux=bclChaine(tete.concat(retour||[],[{x:bg.x,y:bg.y},{x:bp.x,y:bp.y}]),z,w);
-    const aire=bclAire(pts), Lgeo=bclLBoucle(morceaux,avecPlan).L;
+    let Lgeo=bclLBoucle(morceaux,avecPlan).L, parPiste=false;
+    /* UNE PISTE DE MASSE DIRECTE sur la couche du condensateur : le courant prend
+       aussi ce chemin, au ras de l'aller, plutôt que de descendre au plan (sur
+       une 2 couches, 1,5 mm plus bas). On garde le meilleur des deux — borne
+       haute : les deux chemins en parallèle font encore un peu moins. */
+    if(avecPlan&&retour){
+      const top=bclChaine(tete.concat(retour,[{x:bg.x,y:bg.y},{x:bp.x,y:bp.y}]),z,w), Lt=bclLBoucle(top,true).L;
+      if(Lt<Lgeo){morceaux=top;Lgeo=Lt;parPiste=true;supposes=0;}
+    }
+    const aire=bclAire(pts);
     /* L'ESL PROPRE DU BOÎTIER : celle de la LIB (modèle .sub, datasheet) quand
        la pièce y est, sinon la valeur typique de son boîtier */
     const par=typeof pcbParasitesComposant==="function"?pcbParasitesComposant(c.fp):null;
@@ -218,7 +227,7 @@ function bclDecouplages(){
     const C=typeof vbValeur==="function"?vbValeur(c.fp.value):null;
     const plan=n=>S.zones.some(z=>z.net===n);
     out.push({type:"dec", cle:c.fp.ref+">"+ci.ref, cap:c.fp.ref, ci:ci.ref, net:c.p.net,
-              broche:bp, pts, aire, L, Lgeo, esl, eslLib, w, morceaux, plan:avecPlan, horsPlan:g.ref>0&&!sous, z, supposes,
+              broche:bp, pts, aire, L, Lgeo, esl, eslLib, w, morceaux, plan:avecPlan, parPiste, horsPlan:g.ref>0&&!sous, z, supposes,
               f0:C>0&&L>0?1/(2*Math.PI*Math.sqrt(L*C)):null,
               aller:aller?"routé":(plan(c.p.net)?"plan":"non routé"),
               retour:retour?"routé":(plan(c.g.net)?"plan":"non routé")});
@@ -424,7 +433,7 @@ function bclTableEcrire(){
       return '<tr title="'+esc(sv?sv.msg:"")+'"><td style="color:'+BCL_COUL[bclNiveau(b.Lgeo,BCL_SEUILS_DEC)]+'">'+esc(b.cap+" → "+b.ci)+
         "</td><td>"+esc(b.net)+"</td><td>"+bclNb(b.aire,1)+" mm²</td><td>"+bclNb(b.L*1e9,2)+" nH</td><td>"+
         bclNb(b.esl*1e9,2)+(b.eslLib?" LIB":" typ.")+"</td><td>"+(ls!=null?bclNb((ls+b.esl)*1e9,2)+" nH":"—")+"</td><td>"+
-        (b.f0?bclHz(b.f0):"—")+"</td><td>"+b.aller+" / "+(b.plan?"plan"+(b.supposes?" (via supposé)":""):(b.horsPlan?"hors plan, ":"")+b.retour)+"</td><td>"+
+        (b.f0?bclHz(b.f0):"—")+"</td><td>"+b.aller+" / "+(b.parPiste?"piste de masse":b.plan?"plan"+(b.supposes?" (via supposé)":""):(b.horsPlan?"hors plan, ":"")+b.retour)+"</td><td>"+
         (sv?esc(sv.sev==="ok"?"OK":sv.sev):"—")+"</td></tr>";
     }).join("")+"</table>"+
     '<p class="simNote">· L : selfs et mutuelles partielles des morceaux de la boucle (pistes, corps de la capa, '+

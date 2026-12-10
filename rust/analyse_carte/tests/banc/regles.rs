@@ -153,6 +153,15 @@ fn decouplage() {
     let ailleurs = vec![obj! {"c" => "L2", "n" => "GND", "o" => carre(20.0, 20.0, 40.0, 40.0)}];
     let k = de(&analyser(obj! {"composants" => vec![u1(), gros("10uF")], "natures" => natures(), "plans" => ailleurs}), "decouplage");
     assert!(msg(&k[0]).contains("sort du plan"), "{k:?}");
+    // UNE PISTE DE MASSE DIRECTE du condensateur au CI, sur une 2 couches de 1,5 mm (plan au
+    // dos) : le retour la prend plutôt que de descendre au plan. Sur 0,2 mm, le plan gagne.
+    let deux = empilage_de(&[("Top", "signal", None), ("Bot", "plane", Some("GND"))], &[1.5]);
+    let masse = || vec![j(r#"{"c": "Top", "n": "GND", "w": 0.3, "p": [3, 0.5, 1, 0.5]}"#)];
+    let sur = |pistes: Vec<Json>| msg(&de(&analyser(obj! {"composants" => vec![u1(), gros("10uF")], "natures" => natures(), "pistes" => pistes,
+                                                          "stackup" => deux.clone()}), "decouplage")[0]).to_string();
+    let (m_plan, m3) = (sur(vec![]), sur(masse()));
+    assert!(m3.contains("retour par la piste de masse") && !m3.contains("supposé") && geo(&m3) < geo(&m_plan), "{m3}\n{m_plan}");
+    assert!(!carte(vec![u1(), gros("10uF")], masse()).iter().any(|k| msg(k).contains("piste de masse")));
 }
 
 fn bord() {
