@@ -44,7 +44,7 @@ global.BroadcastChannel.prototype.close=function(){
 };
 
 const code=fs.readFileSync(path.join(__dirname,"..","dist","pcb.js"),"utf8");
-const EXPOSE=["bclDecouplages","bclInductance","bclLParMetre","bclTrace","bclPistes","capaDecouplage","capaCibleMasse","capaViasExistants","capaViaPlace","capaViaPoser","capaViasAuto","capaViasTous","uniqueIds","drcEnLAir","routageCuivre","dfNormPt",
+const EXPOSE=["bclDecouplages","bclLBoucle","bclTrace","bclPistes","capaDecouplage","capaCibleMasse","capaViasExistants","capaViaPlace","capaViaPoser","capaViasAuto","capaViasTous","uniqueIds","drcEnLAir","routageCuivre","dfNormPt",
   /* édition à la Altium (46-edition.js et suivants) */
   "filtreOk","filtreAppliquer","verrouPoser","verrousRetirer","alignerFps","semblables","collageReseau",
   "largeurSuivante","uniteBasculer","clrZone","ecartThermique","zoneHachures","zonesDrc","zoneNouvelle",
@@ -32586,11 +32586,19 @@ T("fabrication : pochoir et masque réduits à rien, formule « -… », profil 
 });
 
 /* ---------- boucles de courant (59-boucles.js) ---------- */
-T("boucles : formule de la boucle circulaire et du microruban",()=>{
-  const L=bclInductance(Math.PI*100,2*Math.PI*10,1);          // R 10 mm, ruban 1 mm
-  if(Math.abs(L*1e9-47.3)>0.5)throw new Error("cercle : "+L*1e9+" nH au lieu de 47,3");
-  const l=bclLParMetre(0.2,0.2)*1e6;                           // nH/mm, w = h
-  if(Math.abs(l-0.422)>0.01)throw new Error("microruban : "+l+" nH/mm");
+T("boucles : le moteur JS tient le chiffre de rust/rf_reseau/src/boucles.rs",()=>{
+  /* LA PISTE DE RÉFÉRENCE, la même que `boucles::essais` : 3,3667 nH des deux côtés. */
+  const piste=[{a:[0,0,0],b:[0,0,0.2],rayon:0.15},{a:[0,0,0.2],b:[10,0,0.2],largeur:0.3},{a:[10,0,0.2],b:[10,0,0],rayon:0.15}];
+  const L=bclLBoucle(piste,true).L*1e9;
+  if(Math.abs(L-3.3667)>0.005)throw new Error("piste de référence : "+L+" nH au lieu de 3,3667");
+  /* le carré de 10 mm en fil de 0,1 mm : (2μ0a/π)(ln(a/r) − 0,774) */
+  const c=[[0,0,0],[10,0,0],[10,10,0],[0,10,0]];
+  const carre=c.map((p,i)=>({a:p,b:c[(i+1)%4],rayon:0.1}));
+  const att=2*4e-7*Math.PI*0.01/Math.PI*(Math.log(100)-0.774);
+  if(Math.abs(bclLBoucle(carre,false).L/att-1)>0.02)throw new Error("carré : "+bclLBoucle(carre,false).L);
+  /* le plan rapproché fait baisser L : 0,1 mm contre 0,4 mm */
+  const haut=z=>[{a:[0,0,0],b:[0,0,z],rayon:0.15},{a:[0,0,z],b:[10,0,z],largeur:0.3},{a:[10,0,z],b:[10,0,0],rayon:0.15}];
+  if(!(bclLBoucle(haut(0.1),true).L<bclLBoucle(haut(0.4),true).L))throw new Error("plan plus proche, L plus grande");
 });
 T("boucles : la capa de découplage trouve son CI, et s'éloigner coûte de l'inductance",()=>{
   const {u,c}=carteCapa();

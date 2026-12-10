@@ -74,6 +74,7 @@
 pub mod alg;
 pub mod analyse;
 pub mod bobines;
+pub mod boucles;
 pub mod couplage;
 pub mod modeles;
 pub mod surfaces;

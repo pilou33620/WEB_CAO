@@ -152,6 +152,7 @@ pub fn calcul(route: &str) -> Option<Calcul> {
         "/api/schema/patterns" => Poste::patterns_lancer,
         "/api/analyse-carte" => Poste::analyse_lancer,
         "/api/thermique-composants" => Poste::thermique_lancer,
+        "/api/boucles" => Poste::boucles_lancer,
         _ => return None,
     })
 }
@@ -276,6 +277,13 @@ impl Poste {
     fn thermique_lancer(&self, r: &mut Requete) -> Rendu {
         let doc = Self::lire_document(r, 1024 * 1024)?;
         sur_un_fil(|| dc_solver::echauffement_composants(&doc).map_err(|exc| refus_solveur(exc.message, exc.conseil, false)))
+    }
+
+    /// POST /api/boucles : l'inductance des boucles de courant (rf_reseau::boucles) --
+    /// Neumann et image dans le plan, sur les morceaux que la page envoie.
+    fn boucles_lancer(&self, r: &mut Requete) -> Rendu {
+        let doc = Self::lire_document(r, 1024 * 1024)?;
+        sur_un_fil(|| rf_reseau::boucles::boucles(&doc).map_err(|exc| refus_solveur(exc.message, exc.conseil, exc.interne)))
     }
 
     /// POST /api/simulation-dc : calcul DC (IR drop).

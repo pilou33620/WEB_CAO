@@ -13,57 +13,105 @@
      · PISTES : chaque piste sélectionnée, et son retour sur le plan de
        référence juste dessous (en haute fréquence il suit la piste).
 
-   L'INDUCTANCE IMMÉDIATE EST GÉOMÉTRIQUE : aire et périmètre de la boucle, la
-   formule de la boucle circulaire équivalente. Elle sert à comparer deux
-   placements. Le chiffre qui fait foi est celui du serveur — « Vérifier au
-   serveur » relance l'analyse de carte (rust/analyse_carte, règle
-   « decouplage » : chemin réel, montage du boîtier, résonance, λ/40) et range
-   ses verdicts sur les boucles.
-   ========================================================================== */
-const BCL={dec:true, vias:true, pistes:true, anim:true,
-           serveur:null, serveurVer:-1, cle:"", res:null, raf:0, t:-1, tDessin:0};
-const BCL_MU0_2PI=2e-7;                    // μ0/2π, H/m
+   L'INDUCTANCE EST CELLE DU MOTEUR DE BOUCLES (rust/rf_reseau/src/boucles.rs) :
+   la boucle est découpée en morceaux droits — pistes, corps de composant,
+   vias —, z au-dessus du plan de référence, et L est la somme des selfs et
+   mutuelles partielles (Neumann, forme exacte pour deux morceaux parallèles),
+   plus celles de l'IMAGE de chaque morceau dans le plan : c'est le plan qui
+   referme la boucle, et sa hauteur qui fixe L. Le calcul tourne ici, à chaque
+   image, pour répondre pendant qu'on déplace la capa ; « Vérifier au serveur »
+   envoie les mêmes morceaux à /api/boucles — le moteur de référence —, puis
+   relance l'analyse de carte pour le verdict « decouplage » (résonance, λ/40).
 
-/* L'inductance d'une boucle plane d'aire A et de périmètre P (mm), conducteur
-   de largeur w : la boucle circulaire de même rayon équivalent 2A/P,
-   L = μ0·R·(ln(8R/a) − 2), avec le rayon équivalent d'un ruban a = w/4.
-   Elle retombe sur la ligne bifilaire (μ0/π)·ln(d/a) par mètre quand la boucle
-   s'aplatit en aller-retour, ce qui couvre les deux cas qu'on rencontre.
-   shortcut: boucle plane, sans épaisseur de diélectrique ni montage du
-   boîtier — le serveur les ajoute, passer par lui pour un chiffre à signer. */
-function bclInductance(aire, perim, w){
-  if(!(perim>0))return 0;
-  const R=Math.max(2*aire/perim,1e-3), a=Math.max(w,0.05)/4;
-  return BCL_MU0_2PI*perim*1e-3*Math.max(Math.log(8*R/a)-2,0.3);
+   LA COPIE JS EST TENUE AU CHIFFRE PRÈS : la piste de référence vaut
+   3,3667 nH dans `boucles::essais` (Rust) et dans harness.js. Toucher l'une
+   sans l'autre fait tomber un des deux essais.
+   ========================================================================== */
+const BCL={dec:true, vias:true, pistes:true, anim:true, serveurL:null,
+           serveur:null, serveurVer:-1, cle:"", res:null, raf:0, t:-1, tDessin:0};
+const BCL_MU0_4PI=1e-7, BCL_EP_CU=0.035;
+const BCL_GL_X=[-0.9324695142031519,-0.6612093864662645,-0.2386191860831969,0.2386191860831969,0.6612093864662645,0.9324695142031519];
+const BCL_GL_W=[0.17132449237917027,0.3607615730481387,0.46791393457269104,0.46791393457269104,0.3607615730481387,0.17132449237917027];
+
+/* ligne_mom::mutuelle_partielle : deux filaments parallèles [z1,z2] et
+   [z3,z4] sur des axes distants de d (m). Le signe suit le sens. */
+function bclGrover(u,d){ return u*Math.asinh(u/d)-Math.sqrt(u*u+d*d); }
+function bclMutPar(z1,z2,z3,z4,d){
+  return BCL_MU0_4PI*(bclGrover(z4-z1,d)+bclGrover(z3-z2,d)-bclGrover(z4-z2,d)-bclGrover(z3-z1,d));
 }
-/* L'inductance par mètre d'un microruban de largeur w à hauteur h du plan :
-   Z0·√εeff/c, où εr s'en va — Hammerstad. La triplaque prend la même.
-   shortcut: microruban pour tout, à remplacer par le solveur de section si la
-   triplaque doit être juste à mieux que 20 %. */
-function bclLParMetre(w,h){
-  const u=Math.max(w,1e-3)/Math.max(h,1e-3);
-  return u<=1 ? BCL_MU0_2PI*Math.log(8/u+u/4)
-              : 4e-7*Math.PI/(u+1.393+0.667*Math.log(u+1.444));
+/* bobines::_neumann pour un segment contre un segment : Gauss-Legendre à 6 points. */
+function bclNeumann(a,b){
+  let s=0;
+  for(let i=0;i<6;i++){
+    const ta=0.5*(BCL_GL_X[i]+1), pa=a.p.map((v,k)=>v+ta*(a.q[k]-v));
+    for(let j=0;j<6;j++){
+      const tb=0.5*(BCL_GL_X[j]+1), pb=b.p.map((v,k)=>v+tb*(b.q[k]-v));
+      s+=0.25*BCL_GL_W[i]*BCL_GL_W[j]/Math.max(Math.hypot(pa[0]-pb[0],pa[1]-pb[1],pa[2]-pb[2]),1e-9);
+    }
+  }
+  let dot=0;for(let k=0;k<3;k++)dot+=(a.q[k]-a.p[k])*(b.q[k]-b.p[k]);
+  return BCL_MU0_4PI*a.w*b.w*dot*s;
+}
+function bclImage(m){ return {p:[m.p[0],m.p[1],-m.p[2]], q:[m.q[0],m.q[1],-m.q[2]], r:m.r, w:-m.w}; }
+function bclMutuelle(a,b){
+  const ua=a.q.map((v,k)=>v-a.p[k]), ub=b.q.map((v,k)=>v-b.p[k]);
+  const la=Math.hypot(...ua), lb=Math.hypot(...ub);
+  if(la<1e-12||lb<1e-12)return 0;
+  const e=ua.map(v=>v/la), f=ub.map(v=>v/lb);
+  const cr=Math.hypot(e[1]*f[2]-e[2]*f[1],e[2]*f[0]-e[0]*f[2],e[0]*f[1]-e[1]*f[0]);
+  if(cr<1e-9){
+    const v=b.p.map((x,k)=>x-a.p[k]), z3=v[0]*e[0]+v[1]*e[1]+v[2]*e[2];
+    const z4=(b.q[0]-a.p[0])*e[0]+(b.q[1]-a.p[1])*e[1]+(b.q[2]-a.p[2])*e[2];
+    const d=Math.max(Math.hypot(v[0]-z3*e[0],v[1]-z3*e[1],v[2]-z3*e[2]),a.r,b.r);
+    return a.w*b.w*bclMutPar(0,la,z3,z4,d);
+  }
+  return bclNeumann(a,b);
+}
+/* Les morceaux en mm, {a:[x,y,z], b:[x,y,z], largeur | rayon} — le format
+   de /api/boucles. Rend L (H) et ses trois parts. */
+function bclLBoucle(morceaux, plan){
+  const ms=morceaux.map(m=>({p:m.a.map(v=>v*1e-3), q:m.b.map(v=>v*1e-3), w:1,
+    r:Math.max(m.rayon>0?m.rayon:0.2235*((m.largeur>0?m.largeur:0.25)+BCL_EP_CU),1e-3)*1e-3}));
+  let propre=0, mutu=0, pl=0;
+  for(let i=0;i<ms.length;i++){
+    const a=ms[i], l=Math.hypot(a.q[0]-a.p[0],a.q[1]-a.p[1],a.q[2]-a.p[2]);
+    if(l>1e-12)propre+=bclMutPar(0,l,0,l,a.r);
+    for(let j=0;j<ms.length;j++){
+      if(j!==i)mutu+=bclMutuelle(a,ms[j]);
+      if(plan)pl+=bclMutuelle(a,bclImage(ms[j]));
+    }
+  }
+  return {L:propre+mutu+pl, propre, mutu, plan:pl};
+}
+/* Une chaîne de points à hauteur z, en morceaux. */
+function bclChaine(pts,z,largeur){
+  const out=[];
+  for(let i=1;i<pts.length;i++)
+    if(Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y)>1e-6)
+      out.push({a:[pts[i-1].x,pts[i-1].y,z], b:[pts[i].x,pts[i].y,z], largeur});
+  return out;
+}
+/* Le via du net le plus proche d'une pastille (2 mm au plus), sinon un via
+   supposé dans la pastille : une pastille de masse sans via ne touche pas le plan. */
+function bclViaPres(net,x,y){
+  let best=null, bd=2;
+  for(const v of S.vias)if(v.net===net){const d=Math.hypot(v.x-x,v.y-y);if(d<bd){bd=d;best=v;}}
+  return best?{x:best.x,y:best.y,r:(best.drill||best.d*0.5)/2,suppose:false}:{x,y,r:0.15,suppose:true};
 }
 function bclAire(pts){
   let s=0;
   for(let i=0;i<pts.length;i++){const p=pts[i],q=pts[(i+1)%pts.length];s+=p.x*q.y-q.x*p.y;}
   return Math.abs(s)/2;
 }
-function bclPerim(pts){
-  let s=0;
-  for(let i=0;i<pts.length;i++){const p=pts[i],q=pts[(i+1)%pts.length];s+=Math.hypot(q.x-p.x,q.y-p.y);}
-  return s;
-}
 function bclCentre(pts){
   let x=0,y=0;for(const p of pts){x+=p.x;y+=p.y;}
   return {x:x/pts.length, y:y/pts.length};
 }
 /* Vert, orange, rouge. Un via et son retour : sous 1 nH c'est court, au-delà
-   de 3 nH le retour est loin. Une boucle de découplage, géométrique et sans le
-   plan dessous : sous 3 nH la capa colle au CI, au-delà de 10 nH elle ne
+   de 3 nH le retour est loin. Une boucle de découplage, montage compris par
+   la géométrie : sous 2 nH la capa colle au CI, au-delà de 5 nH elle ne
    découple plus grand-chose au-dessus de quelques dizaines de MHz. */
-const BCL_SEUILS_VIA=[1e-9,3e-9], BCL_SEUILS_DEC=[3e-9,10e-9];
+const BCL_SEUILS_VIA=[1e-9,3e-9], BCL_SEUILS_DEC=[2e-9,5e-9];
 function bclNiveau(L,s){ s=s||BCL_SEUILS_VIA; return L<s[0]?0:(L<s[1]?1:2); }
 const BCL_COUL=["#49c07a","#e0a63c","#e8564a"];
 
@@ -133,11 +181,22 @@ function bclDecouplages(){
     const pts=[{x:bp.x,y:bp.y}].concat(aller||[],[{x:c.p.x,y:c.p.y},{x:c.g.x,y:c.g.y}],
                                         retour||[],[{x:bg.x,y:bg.y}]);
     const w=S.tracks.find(t=>t.net===c.p.net)?.w||0.25;
-    const aire=bclAire(pts), L=bclInductance(aire,bclPerim(pts),w);
+    const g=dpStripGeom(c.fp.side?S.cu-1:0), z=g.h+g.t/2, avecPlan=g.ref>0;
+    /* broche VCC → piste → capa (son corps) → masse → broche GND → le CI referme */
+    const tete=[{x:bp.x,y:bp.y}].concat(aller||[],[{x:c.p.x,y:c.p.y},{x:c.g.x,y:c.g.y}]);
+    let morceaux, supposes=0;
+    if(avecPlan){
+      const vc=bclViaPres(c.g.net,c.g.x,c.g.y), vi=bclViaPres(c.g.net,bg.x,bg.y);
+      supposes=vc.suppose+vi.suppose;
+      morceaux=bclChaine(tete.concat([{x:vc.x,y:vc.y}]),z,w)
+        .concat([{a:[vc.x,vc.y,z],b:[vc.x,vc.y,0],rayon:vc.r},{a:[vi.x,vi.y,0],b:[vi.x,vi.y,z],rayon:vi.r}],
+                bclChaine([{x:vi.x,y:vi.y},{x:bg.x,y:bg.y},{x:bp.x,y:bp.y}],z,w));
+    }else morceaux=bclChaine(tete.concat(retour||[],[{x:bg.x,y:bg.y},{x:bp.x,y:bp.y}]),z,w);
+    const aire=bclAire(pts), L=bclLBoucle(morceaux,avecPlan).L;
     const C=typeof vbValeur==="function"?vbValeur(c.fp.value):null;
     const plan=n=>S.zones.some(z=>z.net===n);
     out.push({type:"dec", cle:c.fp.ref+">"+ci.ref, cap:c.fp.ref, ci:ci.ref, net:c.p.net,
-              broche:bp, pts, aire, L, w,
+              broche:bp, pts, aire, L, w, morceaux, plan:avecPlan, z, supposes,
               f0:C>0&&L>0?1/(2*Math.PI*Math.sqrt(L*C)):null,
               aller:aller?"routé":(plan(c.p.net)?"plan":"non routé"),
               retour:retour?"routé":(plan(c.g.net)?"plan":"non routé")});
@@ -150,9 +209,12 @@ function bclPistes(){
   const refs=simRefSet(), out=[];
   for(const t of S.sel.tracks){
     if(refs.has(t.net)||!(trkLen(t)>0))continue;
-    const g=dpStripGeom(t.l), len=trkLen(t);
-    out.push({type:"piste", t, net:t.net||"", len, h:g.h, plan:g.ref>0,
-              L:g.ref>0?bclLParMetre(t.w,g.h)*len*1e-3:0});
+    const g=dpStripGeom(t.l), len=trkLen(t), z=g.h+g.t/2, r=0.15;
+    /* la piste, fermée par le plan à ses deux bouts (source et charge) */
+    const morceaux=[{a:[t.x1,t.y1,0],b:[t.x1,t.y1,z],rayon:r},{a:[t.x1,t.y1,z],b:[t.x2,t.y2,z],largeur:t.w},
+                    {a:[t.x2,t.y2,z],b:[t.x2,t.y2,0],rayon:r}];
+    out.push({type:"piste", cle:"piste:"+t.id, t, net:t.net||"", len, h:g.h, plan:g.ref>0, morceaux,
+              L:g.ref>0?bclLBoucle(morceaux,true).L:0});
   }
   return out;
 }
@@ -303,7 +365,7 @@ function bclPanneau(el){
     cb("vias","vias","Les vias de signal sélectionnés et leurs vias de retour")+
     cb("pistes","pistes","Les pistes sélectionnées et leur retour sur le plan")+
     cb("anim","animer","Faire circuler le courant")+
-    '<button class="tb mini" id="bclServeur" title="Relance l’analyse de carte au serveur : chemin réel, montage du boîtier, résonance, λ/40">Vérifier au serveur</button>'+
+    '<button class="tb mini" id="bclServeur" title="Le moteur de boucles du serveur (/api/boucles), puis l’analyse de carte (règle découplage : résonance, λ/40)">Vérifier au serveur</button>'+
     '</div><div id="bclTable"></div>';
   for(const i of el.querySelectorAll("input[data-bcl]"))
     i.onchange=function(){BCL[this.dataset.bcl]=this.checked;BCL.cle="";draw();};
@@ -319,16 +381,18 @@ function bclTableEcrire(){
     el.innerHTML=BCL.dec?'<p class="simNote">· Aucun condensateur entre un rail et la masse près d’un CI.</p>':"";
     return;
   }
-  el.innerHTML='<table class="simTab"><tr><th>Boucle</th><th>Rail</th><th>Aire</th><th>L</th><th>f₀</th><th>Chemin</th><th>Serveur</th></tr>'+
+  el.innerHTML='<table class="simTab"><tr><th>Boucle</th><th>Rail</th><th>Aire</th><th>L</th><th>L serveur</th><th>f₀</th><th>Chemin</th><th>Verdict</th></tr>'+
     dec.map(b=>{
-      const sv=v[b.cle];
+      const sv=v[b.cle], ls=bclLServeur(b.cle);
       return '<tr title="'+esc(sv?sv.msg:"")+'"><td style="color:'+BCL_COUL[bclNiveau(b.L,BCL_SEUILS_DEC)]+'">'+esc(b.cap+" → "+b.ci)+
-        "</td><td>"+esc(b.net)+"</td><td>"+bclNb(b.aire,1)+" mm²</td><td>"+bclNb(b.L*1e9,2)+" nH</td><td>"+
-        (b.f0?bclHz(b.f0):"—")+"</td><td>"+b.aller+" / "+b.retour+"</td><td>"+
+        "</td><td>"+esc(b.net)+"</td><td>"+bclNb(b.aire,1)+" mm²</td><td>"+bclNb(b.L*1e9,2)+" nH</td><td>"+(ls!=null?bclNb(ls*1e9,2)+" nH":"—")+"</td><td>"+
+        (b.f0?bclHz(b.f0):"—")+"</td><td>"+b.aller+" / "+(b.plan?"plan"+(b.supposes?" (via supposé)":""):b.retour)+"</td><td>"+
         (sv?esc(sv.sev==="ok"?"OK":sv.sev):"—")+"</td></tr>";
     }).join("")+"</table>"+
-    '<p class="simNote">· L géométrique (aire et périmètre de la boucle) : elle compare deux placements. '+
-    "Le montage du boîtier et la résonance exacte viennent du serveur.</p>";
+    '<p class="simNote">· L : selfs et mutuelles partielles des morceaux de la boucle (pistes, corps de la capa, '+
+    "vias) et leur image dans le plan de référence — le moteur de rust/rf_reseau, calculé ici en direct. "+
+    "« L serveur » : le même calcul fait par le serveur (/api/boucles) ; « Verdict » : la règle découplage "+
+    "de l’analyse de carte (résonance, λ/40).</p>";
 }
 
 /* Les verdicts du serveur, par boucle. La règle « decouplage » ne rend que
@@ -345,16 +409,35 @@ function bclVerdicts(){
   }
   return out;
 }
+function bclLServeur(cle){
+  return BCL.serveurL&&BCL.serveurVer===S.ver&&BCL.serveurL[cle]!=null?BCL.serveurL[cle]:null;
+}
 async function bclServeur(){
-  const ver=S.ver;
+  const ver=S.ver, r=BCL.res||{dec:[],pistes:[]};
+  const boucles=r.dec.concat(r.pistes.filter(b=>b.plan))
+    .map(b=>({cle:b.cle, plan:b.type==="piste"||b.plan, morceaux:b.morceaux}));
+  try{
+    if(boucles.length){
+      const envoi=await simCorpsJson({boucles});
+      await simConnecter();
+      const rep=await fetch((SIM_BASE||"")+"/api/boucles",{method:"POST",headers:envoi.headers,body:envoi.body});
+      const corps=await rep.json().catch(()=>null);
+      if(!rep.ok||!corps||!Array.isArray(corps.boucles))
+        throw new Error((corps&&corps.detail)||"Le serveur n'a pas chiffré les boucles ("+rep.status+").");
+      if(S.ver===ver){
+        BCL.serveurL={};
+        for(const b of corps.boucles)BCL.serveurL[b.cle]=b.L_H;
+      }
+    }
+  }catch(e){ if(typeof hint==="function")hint("Boucles : "+((e&&e.message)||e)); }
   await simCarteGo();
   const res=SIM_CARTE.res;
   if(res&&S.ver===ver){
     const u=SIM_CARTE.unite||1;
     BCL.serveur=res.constats.filter(k=>k.regle==="decouplage")
       .map(k=>Object.assign({},k,{x:k.x*u,y:k.y*u}));
-    BCL.serveurVer=ver;
   }
+  if(S.ver===ver)BCL.serveurVer=ver;
   /* simCarteGo a réécrit le panneau : le bloc des boucles avec. */
   bclPanneau(document.getElementById("simBoucles"));
   draw();
