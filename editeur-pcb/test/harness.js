@@ -44,7 +44,7 @@ global.BroadcastChannel.prototype.close=function(){
 };
 
 const code=fs.readFileSync(path.join(__dirname,"..","dist","pcb.js"),"utf8");
-const EXPOSE=["capaDecouplage","capaCibleMasse","capaViasExistants","capaViaPlace","capaViaPoser","capaViasAuto","capaViasTous","uniqueIds","drcEnLAir","routageCuivre","dfNormPt",
+const EXPOSE=["bclDecouplages","bclInductance","bclLParMetre","bclTrace","bclPistes","capaDecouplage","capaCibleMasse","capaViasExistants","capaViaPlace","capaViaPoser","capaViasAuto","capaViasTous","uniqueIds","drcEnLAir","routageCuivre","dfNormPt",
   /* édition à la Altium (46-edition.js et suivants) */
   "filtreOk","filtreAppliquer","verrouPoser","verrousRetirer","alignerFps","semblables","collageReseau",
   "largeurSuivante","uniteBasculer","clrZone","ecartThermique","zoneHachures","zonesDrc","zoneNouvelle",
@@ -32583,6 +32583,34 @@ T("fabrication : pochoir et masque réduits à rien, formule « -… », profil 
     t=pdf("OSP");if(t.indexOf("Nickel")>=0)throw new Error("OSP : pas de nickel");
     t=pdf("ENIG (or chimique)");if(t.indexOf("Nickel")<0||t.indexOf("tin-lead")>=0)throw new Error("ENIG : nickel attendu");
   }finally{loadDoc(JSON.parse(avant),true);}
+});
+
+/* ---------- boucles de courant (59-boucles.js) ---------- */
+T("boucles : formule de la boucle circulaire et du microruban",()=>{
+  const L=bclInductance(Math.PI*100,2*Math.PI*10,1);          // R 10 mm, ruban 1 mm
+  if(Math.abs(L*1e9-47.3)>0.5)throw new Error("cercle : "+L*1e9+" nH au lieu de 47,3");
+  const l=bclLParMetre(0.2,0.2)*1e6;                           // nH/mm, w = h
+  if(Math.abs(l-0.422)>0.01)throw new Error("microruban : "+l+" nH/mm");
+});
+T("boucles : la capa de découplage trouve son CI, et s'éloigner coûte de l'inductance",()=>{
+  const {u,c}=carteCapa();
+  let b=bclDecouplages();
+  if(b.length!==1||b[0].cap!=="C1"||b[0].ci!=="U1"||b[0].net!=="VCC")throw new Error(JSON.stringify(b.map(x=>x.cle)));
+  if(!(b[0].aire>0&&b[0].L>0)||b[0].aller!=="non routé")throw new Error("boucle : "+JSON.stringify({a:b[0].aire,L:b[0].L,al:b[0].aller}));
+  const L0=b[0].L;
+  c.y=2;touch();
+  b=bclDecouplages();
+  if(!(b[0].L>L0))throw new Error("capa éloignée : "+b[0].L+" ≤ "+L0);
+  c.y=12;touch();
+  const pu=padsWorld(u).find(q=>q.net==="VCC"), pc=padsWorld(c).find(q=>q.net==="VCC");
+  S.tracks.push({id:S.nextId++,l:0,net:"VCC",w:0.3,x1:pu.x,y1:pu.y,x2:pc.x,y2:pc.y});touch();
+  b=bclDecouplages();
+  if(b[0].aller!=="routé")throw new Error("piste VCC non suivie : "+b[0].aller);
+  /* l'onglet ouvert, la carte se peint avec les boucles, sans erreur */
+  const o=[SIM.ouvert,SIM.analyse];
+  try{SIM.ouvert=true;SIM.analyse="retour";S.sel.tracks.add(S.tracks[0]);draw();
+      if(bclPistes().length!==1)throw new Error("piste sélectionnée non vue");}
+  finally{SIM.ouvert=o[0];SIM.analyse=o[1];S.sel.tracks.clear();}
 });
 
 (async()=>{

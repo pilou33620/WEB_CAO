@@ -1333,6 +1333,9 @@ function paintDessus(c,dpr,w,h,noGrid){
      désignent un point. Absent du .png exporté, comme eux : il montre une
      décision de routage, pas la carte. */
   if(!noGrid&&typeof simRetourTrace==="function")simRetourTrace(c,dpr);
+  /* Les BOUCLES DE COURANT du même onglet (59-boucles.js) : découplage, vias,
+     pistes sélectionnées, animées. Absentes du .png, comme le chevelu. */
+  if(!noGrid&&typeof bclTrace==="function")bclTrace(c,dpr);
   /* LES ZONES À RISQUE DU CROSSTALK, peintes sur le cuivre des victimes : les
      portions où LEUR couplage se fabrique. Même place que le chevelu, et pour
      la même raison — elles désignent des portions de cuivre, elles ne décrivent

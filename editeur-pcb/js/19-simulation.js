@@ -3804,6 +3804,7 @@ const SIM_PCB={
   /* Le chevelu du courant de retour, pour `simRetourTrace` (commun). */
   retour:{
     liens:simCheveluPcb,
+    boucles:function(el){ if(typeof bclPanneau==="function")bclPanneau(el); },
     k:function(){ return 1; },
     monde:function(){ return px(1); }
   },

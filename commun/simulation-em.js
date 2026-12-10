@@ -7441,12 +7441,15 @@ function simCorpsRetour(){
     '<button class="tb mini on" id="simGo" title="Calculer la sélection">▶ Calculer</button>'+
     '<button class="tb mini" id="simJson" title="Le problème lui-même : il se donne au solveur en ligne de commande">.json</button>'+
     '<label class="simSuivre" title="Recalculer à chaque changement de sélection"><input type="checkbox" id="simAuto"> suivre</label>'+
-  '</div>';
+  '</div>'+
+  /* Les boucles de courant, si la page sait les dessiner (éditeur PCB). */
+  '<div id="simBoucles"></div>';
 }
 
 function simBrancherRetour(){
   simSaisieEcrire();
   simRefEcrire();
+  if(SIM_ED&&SIM_ED.retour&&SIM_ED.retour.boucles)SIM_ED.retour.boucles(simEl("simBoucles"));
   const pose=(id,quoi,fn)=>{const e=simEl(id);if(e)e[quoi]=fn;};
   pose("simGo","onclick",simGo);
   pose("simJson","onclick",simExportJson);
