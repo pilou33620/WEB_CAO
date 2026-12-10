@@ -4801,8 +4801,16 @@ const SIM_PCB={
         broches.push({x:q.x,y:q.y,n:q.net||"",pin:String(q.n)});
       }
       // un non-monté garde ses pastilles et ses perçages, pas sa pièce
-      if(simFpMonte(fp))composants.push({ref:fp.ref,c:nom(fp.side?S.cu-1:0),broches,
-                       val:fp.value||"",pkg:fp.pkg||""});
+      if(simFpMonte(fp)){
+        const cp={ref:fp.ref,c:nom(fp.side?S.cu-1:0),broches,val:fp.value||"",pkg:fp.pkg||""};
+        /* l'ESL de la LIB (modèle .sub, datasheet) : la règle découplage l'ajoute à
+           sa boucle ; sans elle, le serveur prend la valeur typique du boîtier */
+        if(/^C[0-9]/i.test(fp.ref||"")&&typeof bclEslLib==="function"){
+          const par=pcbParasitesComposant(fp);
+          if(bclEslLib(fp,par)&&par.esl>0)cp.esl=par.esl;
+        }
+        composants.push(cp);
+      }
     }
     for(const v of S.vias){
       for(let l=v.a;l<=v.b;l++)pastilles.push({x:v.x,y:v.y,r:v.d/2,c:nom(l),n:v.net||""});

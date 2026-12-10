@@ -672,9 +672,13 @@ pub static RE_CAPA: LazyLock<Regex> = LazyLock::new(|| re(r"^(?i)C\d"));
 pub static RE_CONNECTEUR: LazyLock<Regex> = LazyLock::new(|| re(r"^(?i)(J|P|CN|CONN|X)\d"));
 static RE_FARADS: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)([0-9]+(?:[.,][0-9]+)?)\s*([pnuµm])F?"));
 static RE_MONTAGE_GROS: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)radial|elec|tant"));
-// Mêmes valeurs que SIM_PDN_L_MOUNT_BOITIER (commun/simulation-em.js).
-pub const L_MONTAGE: [(&str, f64); 5] = [("0201", 0.35e-9), ("0402", 0.50e-9), ("0603", 0.75e-9), ("0805", 1.00e-9), ("1206", 1.30e-9)];
-pub const L_MONTAGE_DEFAUT: f64 = 0.8e-9;
+// L'ESL PROPRE DU BOÎTIER, quand la LIB n'en donne pas : mêmes valeurs que
+// simPDNParasitesDefaut (commun/simulation-em.js). Les pastilles, les vias et les pistes ne
+// sont plus forfaitaires : la boucle les dessine (`boucle_decouplage`).
+pub const ESL_BOITIER: [(&str, f64); 5] = [("0201", 0.20e-9), ("0402", 0.45e-9), ("0603", 0.70e-9), ("0805", 0.90e-9), ("1206", 1.20e-9)];
+pub const ESL_DEFAUT: f64 = 1.0e-9;
+pub const VIA_PRES_MM: f64 = 2.0; // un via de masse plus loin ne sert plus la pastille
+pub const LARGEUR_BOUCLE_MM: f64 = 0.25;
 pub const L_VIA_PAR_MM: f64 = 0.76e-9;
 pub const L_PISTE_PAR_MM: f64 = 1.0e-9; // sans empilage : la règle de pouce d'une piste fine
 pub const ACCROCHE_MM: f64 = 0.6; // une broche touche une piste du rail à moins de ça
@@ -693,9 +697,62 @@ pub fn _farads(txt: &Json) -> f64 {
     }
 }
 
-fn _l_montage(pkg: &Json) -> f64 {
-    let p = str_ou_vide(pkg);
-    L_MONTAGE.iter().find(|(m, _)| p.contains(m)).map(|(_, l)| *l).unwrap_or(if RE_MONTAGE_GROS.is_match(&p) { 2.50e-9 } else { L_MONTAGE_DEFAUT })
+/// L'ESL du condensateur (H) et sa source : celle de la LIB (modèle .sub, datasheet) que
+/// l'éditeur envoie dans `esl`, sinon la valeur typique du boîtier.
+fn _esl(cp: &Json) -> (f64, bool) {
+    if let Some(e) = cp["esl"].as_f64().filter(|e| *e > 0.0 && *e < 1e-7) {
+        return (e, true);
+    }
+    let p = str_ou_vide(&cp["pkg"]);
+    (ESL_BOITIER.iter().find(|(m, _)| p.contains(m)).map(|(_, l)| *l).unwrap_or(if RE_MONTAGE_GROS.is_match(&p) { 2.50e-9 } else { ESL_DEFAUT }), false)
+}
+
+/// Le via de masse le plus proche de (x, y) à moins de VIA_PRES_MM : (x, y, rayon, supposé).
+/// Sans via, on en suppose un dans la pastille -- et on le dit.
+fn _via_pres(vias: &[(f64, f64, f64)], x: f64, y: f64) -> (f64, f64, f64, bool) {
+    vias.iter().map(|v| (hyp(v.0 - x, v.1 - y), v)).filter(|(d, _)| *d <= VIA_PRES_MM)
+        .min_by(|a, b| a.0.total_cmp(&b.0)).map_or((x, y, 0.15, true), |(_, v)| (v.0, v.1, v.2, false))
+}
+
+/// L'INDUCTANCE GÉOMÉTRIQUE DE LA BOUCLE DE DÉCOUPLAGE (H), par le moteur des boucles
+/// (rf_reseau::boucles, le même que l'éditeur) : de la broche d'alimentation du CI au
+/// condensateur par `aller` (le chemin du rail, en mm), le corps du condensateur, puis le
+/// retour -- par le plan (via de masse du condensateur, image dans le plan, via de la broche de
+/// masse du CI) quand `z` (hauteur au-dessus du plan, mm) est donné, sinon en ligne droite
+/// vers la broche de masse. Rend aussi le nombre de vias supposés.
+fn boucle_decouplage(aller: &[(f64, f64)], cg: (f64, f64), ig: Option<(f64, f64)>, vias: &[(f64, f64, f64)], z: Option<f64>) -> R<(f64, usize)> {
+    use rf_reseau::boucles::{inductance_boucle, Morceau, EP_CUIVRE_MM};
+    let r_piste = 0.2235 * (LARGEUR_BOUCLE_MM + EP_CUIVRE_MM) * 1e-3;
+    let mut ms: Vec<Morceau> = Vec::new();
+    let chaine = |ms: &mut Vec<Morceau>, pts: &[(f64, f64)], z: f64| {
+        for w in pts.windows(2) {
+            ms.push(Morceau { p: [w[0].0 * 1e-3, w[0].1 * 1e-3, z * 1e-3], q: [w[1].0 * 1e-3, w[1].1 * 1e-3, z * 1e-3], r: r_piste, w: 1.0 });
+        }
+    };
+    let depart = aller[0];
+    let mut supposes = 0;
+    let mut tete: Vec<(f64, f64)> = aller.to_vec();
+    tete.push(cg);
+    match z {
+        Some(z) => {
+            let vc = _via_pres(vias, cg.0, cg.1);
+            let vi = { let p = ig.unwrap_or(depart); _via_pres(vias, p.0, p.1) };
+            supposes = vc.3 as usize + vi.3 as usize;
+            tete.push((vc.0, vc.1));
+            chaine(&mut ms, &tete, z);
+            ms.push(Morceau { p: [vc.0 * 1e-3, vc.1 * 1e-3, z * 1e-3], q: [vc.0 * 1e-3, vc.1 * 1e-3, 0.0], r: vc.2 * 1e-3, w: 1.0 });
+            ms.push(Morceau { p: [vi.0 * 1e-3, vi.1 * 1e-3, 0.0], q: [vi.0 * 1e-3, vi.1 * 1e-3, z * 1e-3], r: vi.2 * 1e-3, w: 1.0 });
+            let queue: Vec<(f64, f64)> = std::iter::once((vi.0, vi.1)).chain(ig).chain(std::iter::once(depart)).collect();
+            chaine(&mut ms, &queue, z);
+        }
+        None => {
+            tete.extend(ig);
+            tete.push(depart);
+            chaine(&mut ms, &tete, 0.0);
+        }
+    }
+    let (l, ..) = inductance_boucle(&ms, z.is_some()).map_err(|e| Exc::Interne(e.message))?;
+    Ok((l.max(0.0), supposes))
 }
 
 /// Un flottant ordonné, pour le tas de `chemin`.
@@ -823,9 +880,10 @@ impl<'a> Chemins<'a> {
         Ok(out)
     }
 
-    /// (inductance en H, longueur en mm, index de l'arrivée atteinte) du plus court chemin de
-    /// `depart` vers l'une des `arrivees` -- chacune une liste d'accroches --, ou None.
-    fn chemin(&mut self, n: &str, depart: &[(usize, f64)], arrivees: &[Vec<(usize, f64)>]) -> R<Option<(f64, f64, usize)>> {
+    /// (inductance en H, longueur en mm, index de l'arrivée atteinte, points (x, y) en mm des
+    /// nœuds traversés) du plus court chemin de `depart` vers l'une des `arrivees` -- chacune
+    /// une liste d'accroches --, ou None.
+    fn chemin(&mut self, n: &str, depart: &[(usize, f64)], arrivees: &[Vec<(usize, f64)>]) -> R<Option<(f64, f64, usize, Vec<(f64, f64)>)>> {
         use std::cmp::Reverse;
         self.graphe(n)?;
         let adj = &self.graphes[n].adj;
@@ -838,18 +896,21 @@ impl<'a> Chemins<'a> {
             }
         }
         let mut vus: HashSet<usize> = HashSet::new();
+        let mut pred: HashMap<usize, usize> = HashMap::new();
         // (à inductance et longueur égales, Python départageait par la clé du nœud ; ici par
         // son rang d'apparition)
-        let mut tas: std::collections::BinaryHeap<Reverse<(Ord64, Ord64, usize)>> = depart.iter().map(|(k, l)| Reverse((Ord64(*l), Ord64(0.0), *k))).collect();
-        let mut meilleur: Option<(f64, f64, usize)> = None;
-        while let Some(Reverse((Ord64(l), Ord64(long), k))) = tas.pop() {
+        let mut tas: std::collections::BinaryHeap<Reverse<(Ord64, Ord64, usize, usize)>> =
+            depart.iter().map(|(k, l)| Reverse((Ord64(*l), Ord64(0.0), *k, usize::MAX))).collect();
+        let mut meilleur: Option<(f64, f64, usize, usize)> = None;
+        while let Some(Reverse((Ord64(l), Ord64(long), k, de))) = tas.pop() {
             if !vus.insert(k) {
                 continue;
             }
+            pred.insert(k, de);
             if let Some(c) = cible.get(&k) {
                 let tot = l + c.0;
                 if meilleur.is_none_or(|m| tot < m.0) {
-                    meilleur = Some((tot, long, c.1));
+                    meilleur = Some((tot, long, c.1, k));
                 }
             }
             if meilleur.is_some_and(|m| l > m.0) {
@@ -857,11 +918,22 @@ impl<'a> Chemins<'a> {
             }
             for &(b, dl, d_long) in &adj[k] {
                 if !vus.contains(&b) {
-                    tas.push(Reverse((Ord64(l + dl), Ord64(long + d_long), b)));
+                    tas.push(Reverse((Ord64(l + dl), Ord64(long + d_long), b, k)));
                 }
             }
         }
-        Ok(meilleur)
+        let noeuds = &self.graphes[n].noeuds;
+        Ok(meilleur.map(|(l, long, idx, mut k)| {
+            let mut pts = Vec::new();
+            while k != usize::MAX {
+                let (cle_n, _) = noeuds.get_index(k).unwrap();
+                pts.push((cle_n.1 as f64 * 0.02, cle_n.2 as f64 * 0.02));
+                k = pred[&k];
+            }
+            pts.reverse();
+            pts.dedup(); // un via : deux nœuds au même point
+            (l, long, idx, pts)
+        }))
     }
 }
 
@@ -871,7 +943,11 @@ struct Capa {
     repere: String,
     c: Json,
     farads: f64,
-    lm: f64,
+    esl: f64,
+    esl_lib: bool,
+    /// la pastille de masse
+    gx: f64,
+    gy: f64,
     val: Json,
 }
 
@@ -904,12 +980,14 @@ pub fn decouplages(k: &Carte, notes: &mut Vec<String>, resoudre: bool) -> Regle 
     for cp in &comps {
         let repere = str_ou_vide(&cp["ref"]);
         let br = broches(cp)?;
-        if RE_CAPA.is_match(&repere) && br.len() <= 3 && br.iter().any(|(_, n)| doc.classe(n) == "Masse") {
+        if let Some((gb, _)) = br.iter().find(|(_, n)| doc.classe(n) == "Masse").filter(|_| RE_CAPA.is_match(&repere) && br.len() <= 3) {
+            let (gx, gy) = (flr(gb, "x")? * unite, flr(gb, "y")? * unite);
+            let (esl, esl_lib) = _esl(cp);
             for (b, n) in &br {
                 if !n.is_empty() && doc.classe(n) == "Alimentation" {
                     caps.entry(n.clone()).or_default().push(Capa {
                         x: flr(b, "x")? * unite, y: flr(b, "y")? * unite, repere: repere.clone(), c: str_ou_vide(&cp["c"]).j(),
-                        farads: _farads(&cp["val"]), lm: _l_montage(&cp["pkg"]), val: cp["val"].clone() });
+                        farads: _farads(&cp["val"]), esl, esl_lib, gx, gy, val: cp["val"].clone() });
                 } else if !n.is_empty() && !sans_net(n) {
                     vers_masse.insert(n.clone());
                 }
@@ -921,6 +999,40 @@ pub fn decouplages(k: &Carte, notes: &mut Vec<String>, resoudre: bool) -> Regle 
     let mut suspects = Vec::new();
     let mut out = Vec::new();
     let (mut circuits, mut n_broches, mut chemins_routes) = (0usize, 0usize, 0usize);
+    // les vias de masse, en mm (x, y, rayon) : ceux qui descendent au plan
+    let mut vias_masse: Vec<(f64, f64, f64)> = Vec::new();
+    for t in doc.liste("percages") {
+        let t = dict(t)?;
+        if doc.classe(&str_ou_vide(&t["n"])) == "Masse" {
+            if let (Some(Ok(x)), Some(Ok(y))) = (t.get("x").map(float_py), t.get("y").map(float_py)) {
+                vias_masse.push((x * unite, y * unite, fl_ou(&t["d"], 0.3)? * unite / 2.0));
+            }
+        }
+    }
+    let rangs = _rangs(couches);
+    // LE PLAN DE RÉFÉRENCE sous la couche du CI : le plus proche, et la hauteur de la boucle
+    // au-dessus de lui (mm). Il ne compte que là où son cuivre est dessiné, s'il l'est.
+    // shortcut: un seul plan, celui du CI -- un condensateur posé de l'autre côté de la carte
+    // est compté sur ce plan ; le plan d'alimentation ne participe pas au retour.
+    let plan_de = |c: &Json| -> R<Option<(f64, Option<&Json>)>> {
+        let Some(&i) = rangs.get(&cle(c)) else { return Ok(None) };
+        let mut best: Option<(f64, usize)> = None;
+        for p in _plans_voisins(couches, i) {
+            let h = _ep(couches, i, p)?;
+            if best.is_none_or(|b| h < b.0) {
+                best = Some((h, p));
+            }
+        }
+        let Some((h, p)) = best else { return Ok(None) };
+        let nom = &couches[p]["name"];
+        Ok(Some((h + ep_cuivre(couches, i)? / 2.0, k.surf.and_then(|s| s.image(nom).map(|_| nom)))))
+    };
+    let couvert = |nom: Option<&Json>, pts: &[(f64, f64)]| -> bool {
+        match (nom, k.surf) {
+            (Some(nom), Some(surf)) => pts.iter().all(|(x, y)| surf.lire(nom, *x, *y) != 0),
+            _ => true, // plan sans surface dessinée : plein
+        }
+    };
     for cp in &comps {
         let repere = str_ou_vide(&cp["ref"]);
         let br = broches(cp)?;
@@ -946,6 +1058,29 @@ pub fn decouplages(k: &Carte, notes: &mut Vec<String>, resoudre: bool) -> Regle 
         // (Python cherchait le plus vif dans un `set`, à l'ordre changeant ; ici trié)
         let (nv, vite) = _plus_vite(reg, doc, &signaux.into_iter().collect::<Vec<_>>());
         let c_ci = str_ou_vide(&cp["c"]).j();
+        let plan_ci = plan_de(&c_ci)?;
+        let mut gnds: Vec<(f64, f64)> = Vec::new();
+        for (b, n) in &br {
+            if doc.classe(n) == "Masse" {
+                gnds.push((flr(b, "x")? * unite, flr(b, "y")? * unite));
+            }
+        }
+        let gnd_pres = |x: f64, y: f64| gnds.iter().copied().min_by(|a, b| hyp(a.0 - x, a.1 - y).total_cmp(&hyp(b.0 - x, b.1 - y)));
+        // (L géométrique, vias supposés, plan : 0 absent, 1 sous la boucle, 2 la boucle en sort)
+        let boucle = |aller: &[(f64, f64)], q: &Capa| -> R<(f64, usize, u8)> {
+            let ig = gnd_pres(aller[0].0, aller[0].1);
+            let (z, etat) = match plan_ci {
+                None => (None, 0),
+                Some((z, nom)) => {
+                    let mut pts = aller.to_vec();
+                    pts.push((q.gx, q.gy));
+                    pts.extend(ig);
+                    if couvert(nom, &pts) { (Some(z), 1) } else { (None, 2) }
+                }
+            };
+            let (l, sup) = boucle_decouplage(aller, (q.gx, q.gy), ig, &vias_masse, z)?;
+            Ok((l, sup, etat))
+        };
         for (n, pins) in &alims {
             n_broches += pins.len();
             let constat = |severite: &str, frequences: Vec<Json>, b: &Json, msg: String| -> R<Json> {
@@ -962,24 +1097,30 @@ pub fn decouplages(k: &Carte, notes: &mut Vec<String>, resoudre: bool) -> Regle 
             for q in caps_n {
                 arrivees.push(chemins.accroches(n, q.x, q.y, &q.c)?);
             }
-            // (longueur, broche, condensateur, vol d'oiseau, inductance, routé ?)
-            let mut pires: Vec<(f64, &Json, &Capa, f64, f64, bool)> = Vec::new();
+            // (longueur, broche, condensateur, vol d'oiseau, routé ?, chemin du rail en mm)
+            let mut pires: Vec<(f64, &Json, &Capa, f64, bool, Vec<(f64, f64)>)> = Vec::new();
             for b in pins {
                 let (bx, by) = (flr(b, "x")? * unite, flr(b, "y")? * unite);
                 let vol: Vec<f64> = caps_n.iter().map(|q| hyp(bx - q.x, by - q.y)).collect();
                 let depart = chemins.accroches(n, bx, by, &c_ci)?;
-                let (long_, l_ch, idx, route) = match chemins.chemin(n, &depart, &arrivees)? {
-                    Some((l_ch, long_, idx)) => (long_, l_ch, idx, true),
+                let (long_, idx, route, mut aller) = match chemins.chemin(n, &depart, &arrivees)? {
+                    Some((_, long_, idx, pts)) => (long_, idx, true, pts),
                     None => {
                         // par le plan : la plus proche à vol d'oiseau
                         let idx = (0..vol.len()).fold(0, |m, q| if vol[q] < vol[m] { q } else { m });
-                        (vol[idx], 0.0, idx, false)
+                        (vol[idx], idx, false, Vec::new())
                     }
                 };
                 let q = &caps_n[idx];
-                pires.push((long_, b, q, vol[idx], l_ch + q.lm, route));
+                aller.insert(0, (bx, by));
+                aller.push((q.x, q.y));
+                pires.push((long_, b, q, vol[idx], route, aller));
             }
-            let &(long_, b, q, vol, l_b, route) = premier_max(&pires, |t| t.0).unwrap();
+            let (long_, b, q, vol, route, aller) = premier_max(&pires, |t| t.0).unwrap().clone();
+            // LA BOUCLE PAR LE MOTEUR : le chemin du rail, le condensateur, le retour par le plan
+            // -- et l'ESL propre du boîtier, celle de la LIB quand elle y est.
+            let (l_geo, supposes, etat_plan) = boucle(&aller, q)?;
+            let l_b = l_geo + q.esl;
             chemins_routes += route as usize;
             let f_res = if q.farads > 0.0 { Some(1.0 / (2.0 * PI * (l_b * q.farads).sqrt())) } else { None };
             // LES AUTRES CONDENSATEURS DU RAIL autour de cette broche : un 10 µF tout près et
@@ -987,11 +1128,12 @@ pub fn decouplages(k: &Carte, notes: &mut Vec<String>, resoudre: bool) -> Regle 
             // comme celle du condensateur choisi : le montage, plus la piste à vol d'oiseau
             // quand le rail est routé.
             let (bx, by) = (flr(b, "x")? * unite, flr(b, "y")? * unite);
-            let autour: Vec<(f64, f64)> = caps_n.iter().filter(|x| x.farads > 0.0).map(|x| {
+            let mut autour: Vec<(f64, f64)> = Vec::new();
+            for x in caps_n.iter().filter(|x| x.farads > 0.0) {
                 let dq = hyp(bx - x.x, by - x.y);
-                let lq = x.lm + if route { L_PISTE_PAR_MM * dq } else { 0.0 };
-                (dq, 1.0 / (2.0 * PI * (lq * x.farads).sqrt()))
-            }).collect();
+                let lq = x.esl + boucle(&[(bx, by), (x.x, x.y)], x)?.0;
+                autour.push((dq, 1.0 / (2.0 * PI * (lq * x.farads).sqrt())));
+            }
             let freqs = _par_frequence(reg, &vite, nv.as_deref(), |f_eval, _tr| {
                 let r40 = C0 / (f_eval * er.sqrt()) / 40.0 * 1e3;
                 let r = long_ / r40;
@@ -1017,9 +1159,13 @@ pub fn decouplages(k: &Carte, notes: &mut Vec<String>, resoudre: bool) -> Regle 
             } else {
                 format!("{} à {long_:.1} mm à vol d'oiseau (par le plan)", q.repere)
             };
+            let detail = format!("{:.1} nH : géométrie {:.1} + ESL {:.2} {}{}{}", l_b * 1e9, l_geo * 1e9, q.esl * 1e9,
+                if q.esl_lib { "(LIB)" } else { "(typique du boîtier)" },
+                match etat_plan { 0 => ", sans plan de référence", 2 => ", la boucle sort du plan : retour par la masse en ligne droite", _ => "" },
+                match supposes { 0 => String::new(), s => format!(", {s} via{} de masse supposé{} dans la pastille (aucun à moins de {VIA_PRES_MM} mm)", s_si(s), s_si(s)) });
             let res = match f_res {
-                Some(f_res) => format!(" ; {}, boucle {:.1} nH : résonance à {}", str_py(&q.val), l_b * 1e9, _hz(f_res)),
-                None => format!(" ; boucle {:.1} nH (valeur illisible : « {} »)", l_b * 1e9, str_ou_vide(&q.val)),
+                Some(f_res) => format!(" ; {}, boucle {detail} ; résonance à {}", str_py(&q.val), _hz(f_res)),
+                None => format!(" ; boucle {detail} (valeur illisible : « {} »)", str_ou_vide(&q.val)),
             };
             out.push(constat(sev, freqs, b, format!(
                 "{repere} : {} broche{} sur ce rail ; la plus mal servie ({}) a {quoi}{res} ; signaux {vite} ; la distance tient des fronts \

@@ -136,6 +136,23 @@ fn decouplage() {
         let k = carte(vec![u1(), gros(val)], vec![]);
         assert!(!k.is_empty() && msg(&k[0]).contains("résonance à"), "{val} {k:?}");
     }
+    // LA BOUCLE PAR LE MOTEUR (rf_reseau::boucles) : sa géométrie, l'ESL du boîtier -- celle
+    // de la LIB quand l'éditeur l'envoie --, et ce qu'elle a dû supposer
+    let k = carte(vec![u1(), gros("10uF")], vec![]);
+    let m = msg(&k[0]);
+    assert!(m.contains("géométrie") && m.contains("ESL 0.90 (typique du boîtier)") && m.contains("2 vias de masse supposés"), "{m}");
+    let lib = avec(&gros("10uF"), obj! {"esl" => 0.5e-9});
+    let m = msg(&carte(vec![u1(), lib], vec![])[0]).to_string();
+    assert!(m.contains("ESL 0.50 (LIB)"), "{m}");
+    let geo = |m: &str| nombre_apres(m, "géométrie ", " ");
+    let vias = j(r#"[{"x": 3, "y": 1.5, "d": 0.3, "n": "GND"}, {"x": 1, "y": -1.5, "d": 0.3, "n": "GND"}]"#);
+    let k = de(&analyser(obj! {"composants" => vec![u1(), gros("10uF")], "natures" => natures(), "percages" => vias}), "decouplage");
+    let m2 = msg(&k[0]);
+    assert!(!m2.contains("supposé") && geo(m2) > geo(&m), "{m2}");
+    // la boucle hors du cuivre dessiné du plan : son retour n'y passe pas
+    let ailleurs = vec![obj! {"c" => "L2", "n" => "GND", "o" => carre(20.0, 20.0, 40.0, 40.0)}];
+    let k = de(&analyser(obj! {"composants" => vec![u1(), gros("10uF")], "natures" => natures(), "plans" => ailleurs}), "decouplage");
+    assert!(msg(&k[0]).contains("sort du plan"), "{k:?}");
 }
 
 fn bord() {

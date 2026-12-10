@@ -32620,6 +32620,37 @@ T("boucles : la capa de découplage trouve son CI, et s'éloigner coûte de l'in
       if(bclPistes().length!==1)throw new Error("piste sélectionnée non vue");}
   finally{SIM.ouvert=o[0];SIM.analyse=o[1];S.sel.tracks.clear();}
 });
+T("boucles : l'ESL de la LIB s'ajoute, le via de masse se suit par la piste, le plan doit passer sous la boucle",()=>{
+  const {u,c}=carteCapa();
+  S.cuL[1].plane=true;S.cuL[1].net="GND";syncAutoZones();touch();
+  try{
+  let b=bclDecouplages()[0];
+  /* 0603 sans fiche : l'ESL typique du boîtier (simPDNParasitesDefaut) */
+  if(Math.abs(b.esl-0.70e-9)>1e-13||b.eslLib||Math.abs(b.L-b.Lgeo-b.esl)>1e-15)throw new Error("ESL typique : "+JSON.stringify({esl:b.esl,lib:b.eslLib}));
+  c.esl=0.3e-9;touch();
+  b=bclDecouplages()[0];
+  if(Math.abs(b.esl-0.3e-9)>1e-15||!b.eslLib)throw new Error("ESL de la pièce ignorée : "+b.esl);
+  delete c.esl;touch();
+  if(!bclDecouplages()[0].plan)throw new Error("la carte d'essai n'a pas de plan de référence");
+  /* aucun via : deux supposés ; un via de masse à 6 mm, relié par une piste : suivi */
+  if(bclDecouplages()[0].supposes!==2)throw new Error("vias supposés : "+bclDecouplages()[0].supposes);
+  const g=padsWorld(c).find(q=>q.net==="GND");
+  S.vias.push({id:S.nextId++,x:g.x+6,y:g.y,d:0.6,drill:0.3,a:0,b:S.cu-1,net:"GND"});
+  S.tracks.push({id:S.nextId++,l:0,net:"GND",w:0.3,x1:g.x,y1:g.y,x2:g.x+6,y2:g.y});touch();
+  b=bclDecouplages()[0];
+  if(b.supposes!==1||!(b.Lgeo>0))throw new Error("via par la piste non suivi : "+b.supposes);
+  /* le cuivre du plan réduit à un coin loin de la boucle : le retour n'y passe pas */
+  const plein=S.zones;
+  S.zones=[{id:S.nextId++,l:1,net:"GND",pts:[{x:50,y:30},{x:58,y:30},{x:58,y:38},{x:50,y:38}]}];touch();
+  b=bclDecouplages()[0];
+  S.zones=plein;touch();
+  if(b.plan||!b.horsPlan)throw new Error("boucle hors du plan dessiné non vue : "+JSON.stringify({p:b.plan,h:b.horsPlan}));
+  /* l'ESL de la pièce part avec la carte vers la règle découplage du serveur */
+  c.esl=0.3e-9;
+  const cp=SIM_PCB.carteEntiere().doc.composants.find(x=>x.ref==="C1");
+  if(!cp||cp.esl!==0.3e-9)throw new Error("ESL non envoyée au serveur : "+JSON.stringify(cp));
+  }finally{S.cuL[1].plane=false;S.cuL[1].net="";S.zones=[];syncAutoZones();touch();}
+});
 
 (async()=>{
   for(const [name,fn] of T_ASYNC){
