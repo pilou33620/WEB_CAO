@@ -222,6 +222,12 @@ const SIM_RAP_KPI={
    sa méthode, ses grandeurs, ses critères et ses limites, en clair.
    ============================================================================= */
 const SIM_RAP_GUIDE={
+  decouplage:{
+    methode:"Chaque condensateur entre un rail et la masse est relié à la broche du même rail du CI le plus proche, retour par sa broche de masse. La boucle est découpée en morceaux droits (pistes, corps du condensateur, vias) à leur hauteur au-dessus du plan ; L est la somme des selfs et mutuelles partielles (Neumann) et de celles de leur image dans le plan (rust/rf_reseau, recalculé dans la page), plus l'ESL du condensateur.",
+    grandeurs:["Aire : surface enclose par la boucle vue de dessus","L : inductance de boucle, géométrie + ESL, en nH","dont ESL : de la fiche LIB du condensateur, ou typique de son boîtier","f₀ : résonance série du condensateur avec cette inductance"],
+    criteres:"La couleur juge la géométrie seule : vert sous 2 nH, orange jusqu'à 5 nH, rouge au-delà. Le verdict, quand il est demandé au serveur, est celui de la règle Découplage de l'audit (résonance, distance à λ/40).",
+    limites:"Le plan est supposé parfait là où son cuivre passe. Une piste de masse directe et le plan sont pris séparément (la plus petite boucle est gardée : borne haute). Un rail se reconnaît à son nom ou à la classe Alimentation ; les condensateurs écartés sont listés sous le tableau."
+  },
   impedance:{
     methode:"La section droite de chaque tronçon est résolue par méthode des moments 2D quasi-TEM (rust/ligne_mom) : microruban, triplaque, coplanaire avec masse latérale, centrée ou non. La dispersion en fréquence est ajoutée par le modèle de Getsinger. Les paramètres S de la liaison entière sont obtenus par mise en cascade des matrices ABCD des tronçons, coudes et vias compris en éléments localisés. Vérifié à 0,4 % contre Hammerstad-Jensen (microruban) et 0,3 % contre la solution exacte (triplaque).",
     grandeurs:["Z₀ : impédance caractéristique d'un tronçon, en Ω, à la fréquence centrale f₀","Moyenne pondérée : Z₀ moyen pondéré par la longueur","Retard : temps de propagation cumulé le long du parcours","Pertes : pertes d'insertion cumulées (conducteur + diélectrique) à f₀, en dB","S₁₁ : réflexion à l'entrée ; S₂₁ : transmission, sur la bande S, ports à l'impédance de référence"],

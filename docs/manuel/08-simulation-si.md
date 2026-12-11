@@ -105,15 +105,13 @@ Deux pistes d'un même net sont refusées (« Piste 1 et Piste 2 ont le même ne
 3. Lire le tableau **Via / Couches / Retour / L boucle / Vias de masse**. Cliquer une ligne met le via en surbrillance sur la carte avec son chevelu de retour ; cliquer un via de masse de la dernière colonne l'isole.
 4. Une cellule « Retour » rouge (« aucun », « ⚠ plan→plan ») appelle un via de masse ou une même référence des deux côtés ; une cellule « vigilance » dit que le via de retour est trop loin.
 
-### Je veux voir et réduire les boucles de découplage
+### Je veux voir le courant de retour d'un signal
 
-1. Onglet **Current Return Path** (Éditeur PCB). Sous la fiche, la barre **Boucles** : cocher **découplage**. Chaque condensateur entre un rail et la masse est relié à la broche d'alimentation de CI la plus proche ; sa boucle s'anime sur la carte, remplie et étiquetée (aire, L, f₀).
-2. Lire le tableau **Boucle / Rail / Aire / L / dont ESL / L serveur / f₀ / Chemin / Verdict**. La couleur juge la géométrie seule : vert sous 2 nH, orange jusqu'à 5 nH, rouge au-delà.
-3. Déplacer le condensateur, poser un via de masse au ras de sa pastille ou tirer une piste de masse courte vers la broche de masse du CI : L se recalcule en direct.
-4. **Vérifier au serveur** : le même calcul refait par le serveur (colonne **L serveur**), puis l'audit de la carte, dont la règle Découplage remplit la colonne **Verdict**.
-5. Cocher **pistes** ou **vias** pour voir le retour des pistes et des vias de signal sélectionnés ; **animer** fait circuler le courant.
-
-Sur une 2 couches de 1,6 mm, le plan du dos est à environ 1,5 mm : rapprocher un condensateur y gagne peu, une masse courte sur le dessus ou une 4 couches beaucoup plus. Que l'ESL vienne de la fiche (**LIB**) suppose le condensateur lié à son MPN ou à son modèle .sub dans la LIB.
+1. Onglet **Current Return Path** (Éditeur PCB). Sélectionner le net (`Maj`+clic sur une piste le prend entier).
+2. Sous la ligne **Masse**, la barre **Retour sur la carte** : **pistes** coché, le signal (tirets jaunes) part d'un bout du net ; son retour (tirets bleus, sur les deux bords) revient en sens inverse dans le plan juste dessous. La bande bleue tient 80 % du courant de retour (±3h). Rien à calculer : le dessin suit la sélection et la carte.
+3. Lire l'étiquette : longueur, couche de référence et son net, hauteur h, L de la boucle.
+4. Un morceau **rouge**, avec des ondes, passe au-dessus d'un trou dans le cuivre de référence (fente, bord de coulée) : le retour y contourne, la boucle s'ouvre et rayonne. Faire passer la piste ailleurs, refermer la coulée, ou poser un condensateur de couture.
+5. **vias** : pour un net qui change de couche, sélectionner aussi ses vias ; le retour de chacun vers ses vias de masse s'anime, puis **▶ Calculer** le chiffre (voir la tâche précédente).
 
 ### Je veux vérifier le setup et le hold d'un bus synchrone
 
@@ -320,25 +318,18 @@ Par où revient le courant de chaque via de la sélection : vias de masse qui re
 | Clic sur une ligne | Met le via en surbrillance sur la carte avec son chevelu de retour ; re-cliquer le désélectionne. | |
 | Notes | Changement de plan de référence (grave quand aucun via ne joint les deux plans), doute si l'empilage ne déclare pas le net des plans, cavité entre plans (capacité, découplages trouvés, rayonnement estimé), bilan de fidélité de reconstruction. | Cavité seule : ni câbles ni mode commun dans l'estimation de rayonnement. |
 
-#### Boucles de courant
+#### Retour sur la carte
 
-La barre **Boucles**, sous la fiche Current Return Path. Le calcul tourne dans la page, avec le même moteur que le serveur (`rust/rf_reseau/src/boucles.rs`) : selfs et mutuelles partielles des morceaux de la boucle (pistes, corps du condensateur, vias), plus leur image dans le plan de référence.
+La barre **Retour sur la carte**, juste sous la ligne **Masse**. Le dessin se fait dans la page, sans serveur, et suit la sélection.
 
 | Bouton ou champ | Effet | Limites |
 |---|---|---|
-| **découplage** | Une boucle par condensateur (repère C…, 2 ou 3 pastilles, une à la masse, une sur un rail) vers la broche du même rail du CI le plus proche, retour par sa broche de masse. | Est un CI tout ce qui n'est pas R, L, FB, J, P, CN, TP ou D. |
+| **pistes** | Le net sélectionné mis bout à bout, et son courant de retour dans le cuivre de référence : signal en jaune, retour en bleu en sens inverse, bande de ±3h (80 % du courant). Étiquette : longueur, couche de référence, h, L de la boucle. | La couche de référence est la plus proche qui porte un plan déclaré ou une zone de masse, de la masse de référence ou d'un rail ; une coulée importée compte. Le sens du courant est conventionnel (depuis un bout libre). |
+| Morceau rouge | Pas de cuivre de référence sous ce morceau (pas de 0,5 mm) : « X mm sans plan dessous : le retour contourne ». L n'est alors pas chiffrée. | Le retour ne saute pas au plan suivant : il lui faudrait des vias de couture ou des condensateurs. Le détour lui-même n'est pas tracé. |
 | **vias** | Le retour des vias de signal sélectionnés (vias de masse retenus). | |
-| **pistes** | Chaque piste sélectionnée, fermée par le plan à ses deux bouts. | Sans plan de référence, L n'est pas chiffrée. |
 | **animer** | Fait circuler le courant (25 images/s au plus). | |
-| **Vérifier au serveur** | Envoie les boucles à `/api/boucles`, puis lance l'audit de la carte. | Il faut le serveur. |
 
-| Élément | Lecture | Limites |
-|---|---|---|
-| **L** | Géométrie de la boucle + ESL propre du condensateur. | Plan supposé parfait : ni fente ni effet de proximité. |
-| **dont ESL** | **LIB** : de la fiche du condensateur (modèle .sub, datasheet) ; **typ.** : valeur typique du boîtier (0402 : 0,45 nH, 0603 : 0,70 nH, 0805 : 0,90 nH, 1206 : 1,20 nH). | |
-| **Chemin** | Aller « routé », « plan » ou « non routé » ; retour « plan », « plan (via supposé) », « piste de masse » ou « hors plan ». | Via supposé : aucun via de masse à moins de 2 mm de la pastille ni atteint par les pistes de masse, il est posé dans la pastille. Hors plan : la boucle sort des zones dessinées du plan, le retour est compté en ligne droite. Piste de masse : elle bat le retour par le plan, on garde la plus petite des deux boucles (borne haute). |
-| **L serveur** | Le chiffre de `/api/boucles` pour les mêmes morceaux, ESL ajoutée. | Doit égaler L ; un écart signale une page et un serveur de versions différentes. |
-| **Verdict** | Celui de la règle Découplage de l'audit pour ce CI et ce rail. | La règle ne rend que les rails en défaut, posés sur la broche la plus mal servie : son chiffre peut différer de celui de la ligne. |
+Les boucles de découplage ont leur propre onglet, côté alimentation : voir [Boucles de découplage](09-simulation-pi-thermique-audit.md).
 
 ### Bus synchrone (setup & hold)
 

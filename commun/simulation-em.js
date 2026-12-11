@@ -7409,6 +7409,9 @@ function simCorpsRetour(){
      pas un résultat de quelques ohms, elle décide QUELS VIAS SONT DES VIAS DE
      RETOUR. Un net oublié dans cette liste, et le chevelu est vide. */
   '<div class="pnl-bar simRefBar" id="simRefBar"></div>'+
+  /* Le retour dessiné sur la carte, juste sous la masse : il n'attend pas le
+     calcul, et un panneau étroit le perdait tout en bas. */
+  '<div id="simBoucles"></div>'+
   '<div class="pnl-bar simBarF">'+
     '<span class="pnl-lbl">Fréquence</span>'+
     simChamp("simFc","Fréquence de travail / fondamentale : elle ne change pas l’inductance "+
@@ -7441,9 +7444,7 @@ function simCorpsRetour(){
     '<button class="tb mini on" id="simGo" title="Calculer la sélection">▶ Calculer</button>'+
     '<button class="tb mini" id="simJson" title="Le problème lui-même : il se donne au solveur en ligne de commande">.json</button>'+
     '<label class="simSuivre" title="Recalculer à chaque changement de sélection"><input type="checkbox" id="simAuto"> suivre</label>'+
-  '</div>'+
-  /* Les boucles de courant, si la page sait les dessiner (éditeur PCB). */
-  '<div id="simBoucles"></div>';
+  '</div>';
 }
 
 function simBrancherRetour(){
@@ -19869,7 +19870,7 @@ const SIM_FAMILLES=[
   {cle:"pi", court:"PI", nom:"Intégrité de l'alimentation",
    quoi:"Ce que le réseau de distribution laisse passer : chute continue, "+
         "impédance vue par le composant, résonances de plan.",
-   analyses:["dc","pdn"]},
+   analyses:["dc","pdn","decouplage"]},
   {cle:"rf", court:"RF", nom:"Radiofréquence",
    quoi:"Ce qu'une chaîne RF laisse passer d'un port à l'autre : pistes, "+
         "composants et adaptation, entre deux impédances complexes.",
@@ -20047,6 +20048,33 @@ const SIM_ANALYSES={
        longueur ne doit ni effacer le résultat, ni le relancer. */
     oublier:function(){return false;}
   },
+  /* LES BOUCLES DE DÉCOUPLAGE, calculées et animées sur place par la page qui
+     sait les tracer (éditeur PCB, 59-boucles.js) : ailleurs, l'onglet n'existe
+     pas (`dispo`). Rien à lancer — elles suivent la carte pendant qu'on
+     déplace un condensateur ; la sortie tient le tableau et le constat. */
+  decouplage:{
+    nom:"Boucles de découplage",
+    titre:"Chaque condensateur de découplage et sa boucle vers la broche "+
+          "d'alimentation de son CI : aire, inductance (géométrie + ESL), "+
+          "résonance, animées sur la carte.",
+    peint:false,
+    carte:"",
+    dispo:function(){ return !!(SIM_ED&&SIM_ED.decouplage); },
+    corps:function(){
+      return '<div class="pnl-bar simBarFixe"><span class="pnl-lbl">Boucles</span>'+
+        '<label class="simSuivre" title="Faire circuler le courant"><input type="checkbox" data-bcl="anim"> animer</label>'+
+        '<button class="tb mini on" id="simDecGo" title="Le moteur de boucles du serveur (/api/boucles), '+
+        'puis l\u2019analyse de carte : la règle découplage (résonance, λ/40) remplit la colonne Verdict">'+
+        'Vérifier au serveur</button></div>';
+    },
+    brancher:function(){
+      SIM_ED.decouplage.panneau(simEl("simCtl"));
+      /* le tableau est le résultat, et il est là sans calcul */
+      if(typeof wsReveler==="function")wsReveler("resultats");
+    },
+    rendre:function(){ return '<div id="bclTable"></div>'; },
+    apres:function(){ SIM_ED.decouplage.tableau(); }
+  },
   pdn:{
     nom:"Z(ω) PDN",
     titre:"Impédance fréquentielle du réseau de distribution d'énergie (PDN) : calcul et tracé de Z(ω) de 10 kHz à 1 GHz avec injection des modèles réels ESR/ESL Murata, impédance cible Z_target, VRM et cavité de plans.",
@@ -20095,7 +20123,7 @@ function simOnglets(){
     h+='<span class="simAnaVide">aucune analyse pour l\'instant</span>';
   else for(const cle of fam.analyses){
     const a=SIM_ANALYSES[cle];
-    if(!a)continue;
+    if(!a||(a.dispo&&!a.dispo()))continue;
     h+='<button class="simOnglet mini'+(cle===SIM.analyse?" on":"")+
        '" data-ana="'+cle+'" title="'+esc(a.titre)+'">'+
        esc(a.nom)+"</button>";
@@ -20166,7 +20194,7 @@ function simAllerFamille(cle){
   if(cle===SIM.famille)return;
   SIM.famille=cle;
   const fam=simFamille();
-  SIM.analyse=fam.analyses[0]||"";
+  SIM.analyse=fam.analyses.find(k=>SIM_ANALYSES[k]&&!(SIM_ANALYSES[k].dispo&&!SIM_ANALYSES[k].dispo()))||"";
   simPoser();
   /* La carte de chaleur appartient à l'analyse d'impédance : quitter celle-ci
      doit l'éteindre. Le résultat, lui, est GARDÉ — revenir sur l'onglet le
@@ -20176,6 +20204,7 @@ function simAllerFamille(cle){
 }
 function simAllerAnalyse(cle){
   if(cle===SIM.analyse||!SIM_ANALYSES[cle])return;
+  if(SIM_ANALYSES[cle].dispo&&!SIM_ANALYSES[cle].dispo())return;
   SIM.analyse=cle;
   simPoser();
   simRepeindre();

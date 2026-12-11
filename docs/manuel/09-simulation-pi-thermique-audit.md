@@ -10,7 +10,7 @@ Les deux outils qui portent le panneau, l'[Éditeur PCB](03-editeur-pcb-edition-
 
 1. Cliquer sur **Simulation EM…** (barre d'outils de l'Éditeur PCB ou de la Visionneuse IPC-2581). Le panneau « Simulation EM » s'ouvre.
 2. Choisir la famille dans la première rangée d'onglets : **PI Intégrité de l'alimentation** ou **AUDIT Audit de la carte**.
-3. Choisir l'analyse dans la seconde rangée : **Chute DC** ou **Z(ω) PDN** pour PI ; **Vérification** pour AUDIT.
+3. Choisir l'analyse dans la seconde rangée : **Chute DC**, **Z(ω) PDN** ou **Boucles de découplage** (Éditeur PCB seulement) pour PI ; **Vérification** pour AUDIT.
 4. Le bouton **▾ réglages** (en bout de rangée) replie les réglages pour laisser la place aux résultats ; la rangée qui porte le bouton de calcul reste visible.
 
 Changer de famille n'efface pas le résultat d'une analyse.
@@ -88,6 +88,16 @@ Changer de famille n'efface pas le résultat d'une analyse.
 3. Lire le tableau « Appels de courant sur le rail » : pour chaque événement, ΔV = ΔI × Z(f) doit rester sous la marge (Vdd × ondulation). La colonne « Verdict » dit **✓ tient** ou **✗ … × la marge**.
 4. Ajouter une charge qui s'allume d'un coup (LED, relais, module radio) avec **+ Charge**, puis régler son courant et la durée de son front.
 5. Le champ **ΔI** du haut reprend le plus gros appel de courant. Le taper à la main le fixe (« manuel · ↺ assistant » pour revenir).
+
+### Je veux voir et réduire les boucles de découplage
+
+1. Famille **PI**, onglet **Boucles de découplage** (Éditeur PCB seulement). Rien à sélectionner ni à lancer : chaque condensateur entre un rail et la masse est relié à la broche d'alimentation de CI la plus proche ; sa boucle s'anime sur la carte, remplie et étiquetée (aire, L, f₀).
+2. Lire, dans le panneau Résultats, le tableau **Boucle / Rail / Aire / L / dont ESL / L serveur / f₀ / Chemin / Verdict**. La couleur juge la géométrie seule : vert sous 2 nH, orange jusqu'à 5 nH, rouge au-delà.
+3. Déplacer le condensateur, poser un via de masse au ras de sa pastille ou tirer une piste de masse courte vers la broche de masse du CI : L se recalcule en direct.
+4. **Vérifier au serveur** : le même calcul refait par le serveur (colonne **L serveur**), puis l'audit de la carte, dont la règle Découplage remplit la colonne **Verdict**.
+5. Rien n'apparaît, ou un condensateur manque ? Sous le tableau, le constat dit pourquoi : condensateur sans pastille de masse, autre net non reconnu comme rail, pas de CI sur le rail, CI sans broche sur la même masse. **⚡ c'est un rail** rattache un net à la classe **Alimentation** : il compte alors comme rail, ici et dans l'audit (`Ctrl+Z` annule ; la classe porte aussi des règles de largeur).
+
+Sur une 2 couches de 1,6 mm, le plan du dos est à environ 1,5 mm : rapprocher un condensateur y gagne peu, une masse courte sur le dessus ou une 4 couches beaucoup plus. Que l'ESL vienne de la fiche (**LIB**) suppose le condensateur lié à son MPN ou à son modèle .sub dans la LIB.
 
 ### Je veux estimer l'échauffement d'un composant qui dissipe
 
@@ -253,6 +263,25 @@ Le panneau cherche tout seul les rails et leurs acteurs.
 | Composants en série (cascade) | Deux pastilles sur deux nets d'alimentation : ferrite ou self (DCR du catalogue ou de la nomenclature, sinon 50 mΩ), fusible (sinon 100 mΩ), shunt `R` ≤ 1 Ω, strap `R` de 0 Ω. | Une valeur supposée est dite dans les notes. |
 | Rendement d'un régulateur | 1 (linéaire) si son nom évoque un LDO (`LDO`, `1117`, `78xx`, `LM317`, `TPS7…`…), sinon 0,85. | Reconnu au nom seulement. |
 | Rails jugés par l'Audit | Nets de classe **Alimentation** ou **Découpage**. | Voir « Courant et largeur des rails ». |
+
+### Boucles de découplage
+
+Famille PI, Éditeur PCB seulement (la visionneuse n'a pas l'onglet). Le calcul tourne dans la page, avec le même moteur que le serveur (`rust/rf_reseau/src/boucles.rs`) : selfs et mutuelles partielles des morceaux de la boucle (pistes, corps du condensateur, vias), plus leur image dans le plan de référence.
+
+| Bouton ou champ | Effet | Limites |
+|---|---|---|
+| Détection | Une boucle par condensateur (repère C…, 2 ou 3 pastilles, une à la masse, une sur un rail : nom reconnu — +3V3, VCC, VDD… — ou net de la classe Alimentation) vers la broche du même rail du CI le plus proche, retour par sa broche de masse. | Est un CI tout ce qui n'est pas R, L, FB, J, P, CN, TP ou D. |
+| **animer** | Fait circuler le courant (25 images/s au plus). | |
+| **Vérifier au serveur** | Envoie les boucles à `/api/boucles`, puis lance l'audit de la carte. | Il faut le serveur. |
+
+| Élément | Lecture | Limites |
+|---|---|---|
+| **L** | Géométrie de la boucle + ESL propre du condensateur. | Plan supposé parfait : ni fente ni effet de proximité. |
+| **dont ESL** | **LIB** : de la fiche du condensateur (modèle .sub, datasheet) ; **typ.** : valeur typique du boîtier (0402 : 0,45 nH, 0603 : 0,70 nH, 0805 : 0,90 nH, 1206 : 1,20 nH). | |
+| **Chemin** | Aller « routé », « plan » ou « non routé » ; retour « plan », « plan (via supposé) », « piste de masse » ou « hors plan ». | Via supposé : aucun via de masse à moins de 2 mm de la pastille ni atteint par les pistes de masse, il est posé dans la pastille. Hors plan : la boucle sort des zones dessinées du plan, le retour est compté en ligne droite. Piste de masse : elle bat le retour par le plan, on garde la plus petite des deux boucles (borne haute). |
+| **L serveur** | Le chiffre de `/api/boucles` pour les mêmes morceaux, ESL ajoutée. | Doit égaler L ; un écart signale une page et un serveur de versions différentes. |
+| Constat sous le tableau | Condensateurs vus et boucles tracées ; nets non reconnus comme rail, avec **⚡ c'est un rail** ; condensateurs sans CI sur leur rail ; CI sans broche sur la même masse. | Dix nets au plus ; un filtre sur un signal y figure aussi : ne le déclarer que s'il s'agit d'un rail. |
+| **Verdict** | Celui de la règle Découplage de l'audit pour ce CI et ce rail. | La règle ne rend que les rails en défaut, posés sur la broche la plus mal servie : son chiffre peut différer de celui de la ligne. |
 
 ### Estimation d'échauffement d'un composant (Éditeur PCB)
 

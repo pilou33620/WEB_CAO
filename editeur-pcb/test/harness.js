@@ -44,7 +44,7 @@ global.BroadcastChannel.prototype.close=function(){
 };
 
 const code=fs.readFileSync(path.join(__dirname,"..","dist","pcb.js"),"utf8");
-const EXPOSE=["bclDecouplages","bclLBoucle","bclTrace","bclPistes","capaDecouplage","capaCibleMasse","capaViasExistants","capaViaPlace","capaViaPoser","capaViasAuto","capaViasTous","uniqueIds","drcEnLAir","routageCuivre","dfNormPt",
+const EXPOSE=["bclDecouplages","BCL","bclDiagHtml","bclDeclarerRail","bclLBoucle","bclTrace","bclPistes","capaDecouplage","capaCibleMasse","capaViasExistants","capaViaPlace","capaViaPoser","capaViasAuto","capaViasTous","uniqueIds","drcEnLAir","routageCuivre","dfNormPt",
   /* édition à la Altium (46-edition.js et suivants) */
   "filtreOk","filtreAppliquer","verrouPoser","verrousRetirer","alignerFps","semblables","collageReseau",
   "largeurSuivante","uniteBasculer","clrZone","ecartThermique","zoneHachures","zonesDrc","zoneNouvelle",
@@ -32655,6 +32655,44 @@ T("boucles : l'ESL de la LIB s'ajoute, le via de masse se suit par la piste, le 
   const cp=SIM_PCB.carteEntiere().doc.composants.find(x=>x.ref==="C1");
   if(!cp||cp.esl!==0.3e-9)throw new Error("ESL non envoyée au serveur : "+JSON.stringify(cp));
   }finally{S.cuL[1].plane=false;S.cuL[1].net="";S.zones=[];syncAutoZones();touch();}
+});
+T("boucles : un rail au nom muet se déclare par la classe, et le constat dit pourquoi rien n'apparaît",()=>{
+  const {u,c}=carteCapa();
+  u.nets[8]="ALIM_MCU";c.nets[1]="ALIM_MCU";touch();
+  if(bclDecouplages().length!==0)throw new Error("ALIM_MCU reconnu à son nom ?");
+  const d=BCL.diag;
+  if(d.caps!==1||!(d.inconnus.get("ALIM_MCU")||[]).includes("C1"))throw new Error("constat : "+JSON.stringify([...d.inconnus]));
+  if(bclDiagHtml().indexOf('data-bcl-rail="ALIM_MCU"')<0)throw new Error("pas de bouton « c'est un rail »");
+  bclDeclarerRail("ALIM_MCU");
+  if(!/aliment/i.test(className("ALIM_MCU")))throw new Error("classe : "+className("ALIM_MCU"));
+  const b=bclDecouplages();
+  if(b.length!==1||b[0].net!=="ALIM_MCU")throw new Error("rail déclaré non suivi : "+JSON.stringify(b.map(x=>x.cle)));
+  /* la règle du serveur lit la même classe */
+  const doc=SIM_PCB.carteEntiere().doc;
+  if(doc&&doc.classes&&!/aliment/i.test(JSON.stringify(doc.classes)))throw new Error("classe non envoyée au serveur");
+});
+T("retour : sous la piste du signal, le plan qui manque coupe le retour",()=>{
+  carteCapa();   // garde des empreintes : un essai asynchrone de fin en a besoin
+  const o=[SIM.ouvert,SIM.analyse];
+  try{
+    S.tracks.push({id:S.nextId++,l:0,net:"MISO",w:0.2,x1:10,y1:10,x2:30,y2:10},
+                  {id:S.nextId++,l:0,net:"MISO",w:0.2,x1:30,y1:10,x2:30,y2:20});
+    S.zones=[{id:S.nextId++,l:1,net:"GND",pts:[{x:0,y:0},{x:40,y:0},{x:40,y:40},{x:0,y:40}]}];touch();
+    for(const t of S.tracks)S.sel.tracks.add(t);
+    SIM.ouvert=true;SIM.analyse="retour";
+    let p=bclPistes();
+    if(p.length!==1||p[0].troncons.length!==2||!p[0].plan||!(p[0].L>0)||p[0].sans>0)
+      throw new Error("plein : "+JSON.stringify({n:p.length,t:p[0]&&p[0].troncons.length,plan:p[0]&&p[0].plan,L:p[0]&&p[0].L,sans:p[0]&&p[0].sans}));
+    /* le bout du net mis bout à bout : le second tronçon part où finit le premier */
+    const [t1,t2]=p[0].troncons;
+    if(Math.hypot(t1.b.x-t2.a.x,t1.b.y-t2.a.y)>1e-6)throw new Error("tronçons non enchaînés");
+    /* une fente dans la coulée de masse, sous le premier tronçon (x de 18 à 22) */
+    S.zones=[{id:S.nextId++,l:1,net:"GND",pts:[{x:0,y:0},{x:18,y:0},{x:18,y:40},{x:0,y:40}]},
+             {id:S.nextId++,l:1,net:"GND",pts:[{x:22,y:0},{x:40,y:0},{x:40,y:40},{x:22,y:40}]}];touch();
+    p=bclPistes();
+    if(p[0].plan||!(Math.abs(p[0].sans-4)<1.01)||p[0].L!==0)throw new Error("fente non vue : "+JSON.stringify({plan:p[0].plan,sans:p[0].sans,L:p[0].L}));
+    draw();
+  }finally{SIM.ouvert=o[0];SIM.analyse=o[1];S.sel.tracks.clear();S.zones=[];S.tracks=S.tracks.filter(t=>t.net!=="MISO");touch();}
 });
 
 (async()=>{

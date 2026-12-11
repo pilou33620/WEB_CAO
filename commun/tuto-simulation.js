@@ -68,18 +68,27 @@
       sortie("Une ligne par victime, jugée sur le pire de ses deux bouts ; les statuts se peignent sur la carte. NEXT et FEXT ne s'additionnent pas : ils ne tombent pas au même point."),
       rapport],
     retour:[
-      {titre:"Current Return Path : ce qu'on calcule",
-       texte:"Pour chaque via de la sélection qui change de couche : les vias de masse qui referment le retour, leur distance et leur part, l'inductance de la boucle. "+
-             "<b>Avant</b> : sélectionner une piste qui change de couche. "+SERVEUR},
+      {titre:"Current Return Path : ce qu'on voit",
+       texte:"Le courant de retour du net sélectionné, dans le plan juste dessous, animé sur la carte ; et pour chaque via qui change de couche, les vias de masse qui referment le retour et l'inductance de la boucle. "+
+             "<b>Avant</b> : sélectionner le net (<kbd>Maj</kbd>+clic). Le dessin est immédiat ; le calcul des vias demande le serveur."},
+      {sel:"#simBoucles .pnl-bar",titre:"Le retour sur la carte",
+       texte:"<b>pistes</b> : le signal (jaune) et son retour (bleu) qui revient dessous en sens inverse ; la bande bleue tient 80 % du courant (±3h). En rouge, le plan manque : le retour contourne et la boucle rayonne. "+
+             "<b>vias</b> : le retour de chaque via sélectionné vers ses vias de masse."},
       {sel:"#simFc",titre:"Fréquence, front, amplitude",
        texte:"Ils décident de ce qui compte comme long et du rayonnement estimé, pas de l'inductance."},
       masse,
       calculer("#simGo","<b>▶ Calculer</b> cherche le retour de chaque via."),
       sortie("Via / Couches / Retour / L boucle / Vias de masse : un clic sur une ligne allume son chevelu de retour. « aucun » ou « plan→plan » en rouge appelle un via de masse ou une même référence des deux côtés."),
-      {sel:"#simBoucles .pnl-bar",titre:"Les boucles de courant",
-       texte:"<b>découplage</b> : chaque condensateur et sa boucle vers le CI, animés sur la carte ; <b>vias</b>, <b>pistes</b> : le retour de la sélection. L se calcule en direct : géométrie de la boucle plus ESL du condensateur (« LIB » quand sa fiche la donne)."},
-      {sel:"#bclServeur",titre:"Vérifier au serveur",
-       texte:"Le même calcul refait par le serveur, puis l'audit de la carte : la règle Découplage remplit la colonne Verdict."},
+      rapport],
+    decouplage:[
+      {titre:"Boucles de découplage : ce qu'on voit",
+       texte:"Chaque condensateur entre un rail et la masse, et sa boucle vers la broche d'alimentation de son CI : aire, inductance, résonance, animées sur la carte. Rien à sélectionner ni à lancer : elles suivent la carte quand on déplace un condensateur."},
+      {sel:"#simCtl .simBarFixe",titre:"Animer, vérifier",
+       texte:"<b>animer</b> fait circuler le courant. <b>Vérifier au serveur</b> refait le calcul au serveur, puis l'audit de la carte : la règle Découplage remplit la colonne Verdict. "+SERVEUR},
+      {sel:"#bclTable",titre:"Le tableau",
+       texte:"L = géométrie de la boucle + ESL du condensateur (« LIB » quand sa fiche la donne, « typ. » sinon). La couleur juge la géométrie seule : vert sous 2 nH, rouge au-delà de 5 nH."},
+      {sel:"#bclTable",titre:"Rien n'apparaît ?",
+       texte:"Sous le tableau, le constat dit pourquoi : condensateur sans masse, rail au nom non reconnu, pas de CI sur le rail. <b>⚡ c'est un rail</b> rattache un net à la classe Alimentation : il compte alors ici et dans l'audit."},
       rapport],
     bus:[
       {titre:"Bus synchrone : ce qu'on calcule",
@@ -223,6 +232,9 @@
       else a.append(b);
     }
   }
+  window.TUTO_SIM_GUIDES=SIM_GUIDES;window.TUTO_CONTROLES=CONTROLES;   // pour les bancs
+  /* hors navigateur (bancs node), pas d'observateur : les guides suffisent */
+  if(typeof MutationObserver==="undefined"||typeof document==="undefined")return;
   let prevu=false;
   const obs=new MutationObserver(()=>{
     if(prevu)return;
@@ -231,5 +243,4 @@
   });
   function demarrer(){obs.observe(document.body,{childList:true,subtree:true});poser();}
   if(document.body)demarrer();else addEventListener("DOMContentLoaded",demarrer);
-  window.TUTO_SIM_GUIDES=SIM_GUIDES;window.TUTO_CONTROLES=CONTROLES;   // pour les bancs
 })();

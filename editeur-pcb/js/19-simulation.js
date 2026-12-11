@@ -3801,10 +3801,15 @@ const SIM_PCB={
     partenaires:simZPartenairesPcb,
     proche:simZProchePcb
   },
+  /* Les boucles de découplage (59-boucles.js) : l'onglet PI qui les montre. */
+  decouplage:{
+    panneau:function(el){ bclPanneau(el,"dec"); },
+    tableau:function(){ BCL.cle=""; bclCalcul(); bclTableEcrire(); }
+  },
   /* Le chevelu du courant de retour, pour `simRetourTrace` (commun). */
   retour:{
     liens:simCheveluPcb,
-    boucles:function(el){ if(typeof bclPanneau==="function")bclPanneau(el); },
+    boucles:function(el){ if(typeof bclPanneau==="function")bclPanneau(el,"retour"); },
     k:function(){ return 1; },
     monde:function(){ return px(1); }
   },
