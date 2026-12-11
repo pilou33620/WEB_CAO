@@ -20,6 +20,7 @@ function docObj(){
           interdits:interditsListe(),
           mecaNoms:S.mecaNoms||{},
           pinoutAcquits:S.pinoutAcquits||{},
+          pilotes:S.pilotes||{},
           drcExclus:S.drcExclus||[],
           drcGravites:S.drcGravites||{},
           fabExclus:S.fabExclus||[],
@@ -896,6 +897,14 @@ function normDoc(d){
   if(pa&&typeof pa==="object"&&!Array.isArray(pa))
     for(const [k,v] of Object.entries(pa).slice(0,2000))
       if(typeof v==="string"&&/^[^\x00-\x1f]{1,40}$/.test(k)&&!["__proto__","constructor","prototype"].includes(k))out.pinoutAcquits[k]=v.slice(0,4000);
+  /* le pilote choisi d'un net : net → « REF.n », pour le sens du courant
+     dessiné sous Current Return Path (59-boucles.js) */
+  out.pilotes={};
+  const pl=src.pilotes;
+  if(pl&&typeof pl==="object"&&!Array.isArray(pl))
+    for(const [k,v] of Object.entries(pl).slice(0,5000))
+      if(typeof v==="string"&&/^[^\x00-\x1f]{1,40}\.[^\x00-\x1f]{1,16}$/.test(v)&&/^[^\x00-\x1f]{1,200}$/.test(k)&&
+         !["__proto__","constructor","prototype"].includes(k))out.pilotes[k]=v;
   out.fabExclus=arr(src.fabExclus).filter(k=>FAB_GROUPES.some(g=>g[0]===k));
   out.drcExclus=typeof drcExclusNorm==="function"?drcExclusNorm(src.drcExclus):[];   // écarts DRC exclus (45-drc-gestion.js)
   out.drcGravites=typeof drcGravitesNorm==="function"?drcGravitesNorm(src.drcGravites):{};   // gravité par code DRC
@@ -970,7 +979,7 @@ function loadDoc(d,keepView){
   // les nets cochés dans le gestionnaire de contraintes étaient ceux de l'ancienne carte
   if(typeof CM!=="undefined"){CM.sel.clear();CM.grpSel.clear();}
   S.fps=d.fps;S.tracks=d.tracks;S.vias=d.vias;
-  S.zones=d.zones;S.cuts=d.cuts;S.holes=d.holes||[];S.drawings=d.drawings||[];S.pinoutAcquits=d.pinoutAcquits||{};S.interdits=d.interdits||[];
+  S.zones=d.zones;S.cuts=d.cuts;S.holes=d.holes||[];S.drawings=d.drawings||[];S.pinoutAcquits=d.pinoutAcquits||{};S.pilotes=d.pilotes||{};S.interdits=d.interdits||[];
   S.mecaNoms=d.mecaNoms||{};if(typeof mecaNomsAppliquer==="function")mecaNomsAppliquer();
   S.fabExclus=d.fabExclus||[];
   S.drcExclus=d.drcExclus||[];S.drcExclues=[];S.drcGravites=d.drcGravites||{};S.drcIgnores=0;

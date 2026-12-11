@@ -109,9 +109,10 @@ Deux pistes d'un même net sont refusées (« Piste 1 et Piste 2 ont le même ne
 
 1. Onglet **Current Return Path** (Éditeur PCB). Sélectionner le net (`Maj`+clic sur une piste le prend entier).
 2. Sous la ligne **Masse**, la barre **Retour sur la carte** : **pistes** coché, le signal (tirets jaunes) part d'un bout du net ; son retour (tirets bleus, sur les deux bords) revient en sens inverse dans le plan juste dessous. La bande bleue tient 80 % du courant de retour (±3h). Rien à calculer : le dessin suit la sélection et la carte.
-3. Lire l'étiquette : longueur, couche de référence et son net, hauteur h, L de la boucle.
-4. Un morceau **rouge**, avec des ondes, passe au-dessus d'un trou dans le cuivre de référence (fente, bord de coulée) : le retour y contourne, la boucle s'ouvre et rayonne. Faire passer la piste ailleurs, refermer la coulée, ou poser un condensateur de couture.
-5. **vias** : pour un net qui change de couche, sélectionner aussi ses vias ; le retour de chacun vers ses vias de masse s'anime, puis **▶ Calculer** le chiffre (voir la tâche précédente).
+3. Lire l'étiquette : longueur, pilote, couche de référence et son net, hauteur h, L de la boucle.
+4. Le courant part du **pilote**, la broche qui émet : deviné d'après le schéma (type de broche saisi pour l'ERC, sinon nom de la broche : TX, DO, SO, MOSI, SPI1_SCK… émettent ; RX, DI, SI, MISO côté maître, SCK nu côté esclave écoutent). Sans indice, l'étiquette dit « sens supposé » : choisir la broche dans la liste **Pilote**, sous la barre. Le choix est gardé avec la carte ; « auto » revient à la devinette.
+5. Un morceau **rouge**, avec des ondes, passe au-dessus d'un trou dans le cuivre de référence (fente, bord de coulée). Le retour fait le **détour** dessiné en orange, le long du bord, jusqu'à retrouver la piste ; la surface entre la piste et le détour est la boucle qu'il ouvre, chiffrée sur son étiquette. Faire passer la piste ailleurs, refermer la coulée, ou poser un condensateur de couture.
+6. **vias** : pour un net qui change de couche, sélectionner aussi ses vias ; le retour de chacun vers ses vias de masse s'anime, puis **▶ Calculer** le chiffre (voir la tâche précédente).
 
 ### Je veux vérifier le setup et le hold d'un bus synchrone
 
@@ -324,8 +325,10 @@ La barre **Retour sur la carte**, juste sous la ligne **Masse**. Le dessin se fa
 
 | Bouton ou champ | Effet | Limites |
 |---|---|---|
-| **pistes** | Le net sélectionné mis bout à bout, et son courant de retour dans le cuivre de référence : signal en jaune, retour en bleu en sens inverse, bande de ±3h (80 % du courant). Étiquette : longueur, couche de référence, h, L de la boucle. | La couche de référence est la plus proche qui porte un plan déclaré ou une zone de masse, de la masse de référence ou d'un rail ; une coulée importée compte. Le sens du courant est conventionnel (depuis un bout libre). |
-| Morceau rouge | Pas de cuivre de référence sous ce morceau (pas de 0,5 mm) : « X mm sans plan dessous : le retour contourne ». L n'est alors pas chiffrée. | Le retour ne saute pas au plan suivant : il lui faudrait des vias de couture ou des condensateurs. Le détour lui-même n'est pas tracé. |
+| **pistes** | Le net sélectionné mis bout à bout depuis son pilote, et son courant de retour dans le cuivre de référence : signal en jaune, retour en bleu en sens inverse, bande de ±3h (80 % du courant). Étiquette : longueur, pilote, couche de référence, h, L de la boucle. | La couche de référence est la plus proche qui porte un plan déclaré ou une zone de masse, de la masse de référence ou d'un rail ; une coulée importée compte. |
+| **Pilote** (un seul net sélectionné) | La broche d'où part le courant : « auto » (devinée d'après le type ou le nom de la broche au schéma) ou une des pastilles du net. Gardé avec la carte. | Deviné seulement quand une broche se détache ; deux candidates à égalité donnent « sens supposé ». Sans schéma, pas de nom de broche : à choisir. |
+| Morceau rouge | Pas de cuivre de référence sous ce morceau (pas de 0,5 mm) : « X mm sans plan dessous ». L de la liaison n'est alors pas chiffrée. | Le retour ne saute pas au plan suivant : il lui faudrait des vias de couture ou des condensateurs. |
+| Détour (orange) | Le chemin du retour autour de la coupure, le plus court dans le cuivre de référence, et la boucle ouverte entre lui et la piste : longueur, L (sans image : le plan ne la referme pas), aire. | Cherché jusqu'à 40 mm autour de la coupure, sur une grille de 0,15 à 0,5 mm ; le plus court chemin approche celui de moindre inductance. Une coupure au bout du net n'a pas de détour ; sans chemin dans ce cuivre, l'étiquette dit que le retour passe par un autre plan. |
 | **vias** | Le retour des vias de signal sélectionnés (vias de masse retenus). | |
 | **animer** | Fait circuler le courant (25 images/s au plus). | |
 

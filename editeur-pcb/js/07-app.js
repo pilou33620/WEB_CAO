@@ -556,7 +556,7 @@ function newDoc(){
   S.zones.forEach(detachAuto);       // sinon les couches restaient « plan » sans zone, et la relecture recréait du cuivre plein
   S.fps=[];S.tracks=[];S.vias=[];S.zones=[];S.holes=[];S.drawings=[];S.drc=[];S.drcRun=false;S.drcExclus=[];S.drcExclues=[];S.drcGravites={};S.drcIgnores=0;S.hlNet=null;
   S.cuts=[];S.interdits=[];S.rf=normRf(null);   // découpes de zone, keep-out, ports RF : ceux de la carte d'avant
-  S.pinoutAcquits={};S.anim3dEtiq=null;S.cartoucheInfo={};   // acquits, étiquettes 3D et cartouche : ceux d'une autre carte
+  S.pinoutAcquits={};S.pilotes={};S.anim3dEtiq=null;S.cartoucheInfo={};   // acquits, étiquettes 3D et cartouche : ceux d'une autre carte
   S.zoneDraft=S.edgeDraft=S.cutDraft=S.aplatDraft=S.silkDraft=S.meanderDraft=S.dessinDraft=S.bus=S.marquee=null;
   S.dpPairs=[];S.dp=null;   // les règles restent : elles décrivent un métier, pas une carte
   /* contraintes : celles des classes et la matrice restent (un métier),

@@ -44,7 +44,7 @@ global.BroadcastChannel.prototype.close=function(){
 };
 
 const code=fs.readFileSync(path.join(__dirname,"..","dist","pcb.js"),"utf8");
-const EXPOSE=["bclDecouplages","BCL","bclDiagHtml","bclDeclarerRail","bclLBoucle","bclTrace","bclPistes","capaDecouplage","capaCibleMasse","capaViasExistants","capaViaPlace","capaViaPoser","capaViasAuto","capaViasTous","uniqueIds","drcEnLAir","routageCuivre","dfNormPt",
+const EXPOSE=["bclDecouplages","BCL","bclChoisirPilote","bclDiagHtml","bclDeclarerRail","bclLBoucle","bclTrace","bclPistes","capaDecouplage","capaCibleMasse","capaViasExistants","capaViaPlace","capaViaPoser","capaViasAuto","capaViasTous","uniqueIds","drcEnLAir","routageCuivre","dfNormPt",
   /* édition à la Altium (46-edition.js et suivants) */
   "filtreOk","filtreAppliquer","verrouPoser","verrousRetirer","alignerFps","semblables","collageReseau",
   "largeurSuivante","uniteBasculer","clrZone","ecartThermique","zoneHachures","zonesDrc","zoneNouvelle",
@@ -32671,6 +32671,32 @@ T("boucles : un rail au nom muet se déclare par la classe, et le constat dit po
   const doc=SIM_PCB.carteEntiere().doc;
   if(doc&&doc.classes&&!/aliment/i.test(JSON.stringify(doc.classes)))throw new Error("classe non envoyée au serveur");
 });
+T("retour : le sens part du pilote, deviné au nom des broches ou choisi et gardé",()=>{
+  carteCapa();
+  const o=[SIM.ouvert,SIM.analyse,S.schDoc];
+  try{
+    const pose=(ref,x,nets)=>{const f=mkFp(ref,"","SOIC-8",8);f.id=S.nextId++;f.x=x;f.y=40;f.nets=nets;S.fps.push(f);return f;};
+    const a=pose("U7",10,{2:"MISO"}), b=pose("U8",40,{3:"MISO"});
+    const pa=padsWorld(a).find(q=>q.net==="MISO"), pb=padsWorld(b).find(q=>q.net==="MISO");
+    S.tracks.push({id:S.nextId++,l:0,net:"MISO",w:0.2,x1:pb.x,y1:pb.y,x2:pa.x,y2:pa.y});
+    S.schDoc={pages:[{comps:[{ref:"U7",pinNames:["CS","SO","WP","GND","SI","SCK","HOLD","VCC"]},
+                             {ref:"U8",pinNames:["PA4","PA5","SPI1_MISO","GND","PA7","PA8","PA9","VDD"]}]}]};
+    touch();
+    for(const t of S.tracks)if(t.net==="MISO")S.sel.tracks.add(t);
+    SIM.ouvert=true;SIM.analyse="retour";
+    let p=bclPistes()[0];
+    if(p.pilote.source!=="deviné"||p.pilote.p.id!=="U7.2")throw new Error("pilote deviné : "+JSON.stringify({s:p.pilote.source,id:p.pilote.p&&p.pilote.p.id}));
+    if(Math.hypot(p.troncons[0].a.x-pa.x,p.troncons[0].a.y-pa.y)>1e-6)throw new Error("le courant ne part pas de SO");
+    /* choisi à la main : il l'emporte, et part avec la carte */
+    bclChoisirPilote("MISO","U8.3");
+    p=bclPistes()[0];
+    if(p.pilote.source!=="choisi"||Math.hypot(p.troncons[0].a.x-pb.x,p.troncons[0].a.y-pb.y)>1e-6)throw new Error("pilote choisi ignoré");
+    if(normDoc(JSON.parse(serialize())).pilotes.MISO!=="U8.3")throw new Error("pilote perdu à l'enregistrement");
+    /* sans nom de broche qui tranche : sens supposé */
+    S.pilotes={};S.schDoc=null;touch();
+    if(bclPistes()[0].pilote.source!=="supposé")throw new Error("sens deviné sans indice");
+  }finally{SIM.ouvert=o[0];SIM.analyse=o[1];S.schDoc=o[2];S.pilotes={};S.sel.tracks.clear();touch();}
+});
 T("retour : sous la piste du signal, le plan qui manque coupe le retour",()=>{
   carteCapa();   // garde des empreintes : un essai asynchrone de fin en a besoin
   const o=[SIM.ouvert,SIM.analyse];
@@ -32691,6 +32717,16 @@ T("retour : sous la piste du signal, le plan qui manque coupe le retour",()=>{
              {id:S.nextId++,l:1,net:"GND",pts:[{x:22,y:0},{x:40,y:0},{x:40,y:40},{x:22,y:40}]}];touch();
     p=bclPistes();
     if(p[0].plan||!(Math.abs(p[0].sans-4)<1.01)||p[0].L!==0)throw new Error("fente non vue : "+JSON.stringify({plan:p[0].plan,sans:p[0].sans,L:p[0].L}));
+    /* la fente traverse toute la coulée : aucun détour dans ce cuivre */
+    if(p[0].coupures.length!==1||p[0].coupures[0].detour)throw new Error("détour impossible trouvé : "+JSON.stringify(p[0].coupures.map(c=>c.detour&&c.detour.long)));
+    /* une fente qui s'arrête à y = 15 : le retour la contourne par le bas,
+       5 mm de descente, 4 mm de travers, 5 mm de remontée */
+    S.zones=[{id:S.nextId++,l:1,net:"GND",pts:[{x:0,y:0},{x:18,y:0},{x:18,y:15},{x:22,y:15},{x:22,y:0},{x:40,y:0},{x:40,y:40},{x:0,y:40}]}];touch();
+    p=bclPistes();
+    const cp=p[0].coupures[0];
+    if(!cp||!cp.detour||!(cp.detour.long>12&&cp.detour.long<17)||!(cp.L>0)||!(cp.aire>15))
+      throw new Error("détour : "+JSON.stringify(cp&&{d:cp.detour&&cp.detour.long,L:cp.L,a:cp.aire}));
+    if(!cp.detour.pts.every(q=>q.y>=10-1e-6))throw new Error("le détour passe par le haut, où la fente est ouverte");
     draw();
   }finally{SIM.ouvert=o[0];SIM.analyse=o[1];S.sel.tracks.clear();S.zones=[];S.tracks=S.tracks.filter(t=>t.net!=="MISO");touch();}
 });

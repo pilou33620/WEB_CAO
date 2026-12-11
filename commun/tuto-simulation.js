@@ -72,8 +72,10 @@
        texte:"Le courant de retour du net sélectionné, dans le plan juste dessous, animé sur la carte ; et pour chaque via qui change de couche, les vias de masse qui referment le retour et l'inductance de la boucle. "+
              "<b>Avant</b> : sélectionner le net (<kbd>Maj</kbd>+clic). Le dessin est immédiat ; le calcul des vias demande le serveur."},
       {sel:"#simBoucles .pnl-bar",titre:"Le retour sur la carte",
-       texte:"<b>pistes</b> : le signal (jaune) et son retour (bleu) qui revient dessous en sens inverse ; la bande bleue tient 80 % du courant (±3h). En rouge, le plan manque : le retour contourne et la boucle rayonne. "+
+       texte:"<b>pistes</b> : le signal (jaune) et son retour (bleu) qui revient dessous en sens inverse ; la bande bleue tient 80 % du courant (±3h). En rouge, le plan manque : le retour fait le détour dessiné en orange, et la boucle qu'il ouvre est chiffrée. "+
              "<b>vias</b> : le retour de chaque via sélectionné vers ses vias de masse."},
+      {sel:"#bclPiloteBox",titre:"Le pilote",
+       texte:"Le courant part de la broche qui émet : devinée d'après le schéma (type de broche, ou nom : TX, SO, MOSI…), sinon à choisir ici. Le choix est gardé avec la carte."},
       {sel:"#simFc",titre:"Fréquence, front, amplitude",
        texte:"Ils décident de ce qui compte comme long et du rayonnement estimé, pas de l'inductance."},
       masse,

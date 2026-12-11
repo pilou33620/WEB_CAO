@@ -309,6 +309,141 @@ function bclRefSous(k,x,y,refs){
   if(!zs.length&&dpIsPlane(k)&&!S.zones.some(z=>z.l===k))return {k,net:S.cuL&&S.cuL[k]&&S.cuL[k].net||""};
   return null;
 }
+/* --------------------------------------------------------------------------
+   QUI PILOTE LE NET : le sens du courant en dépend. Dans l'ordre :
+     1. le choix fait à la main, gardé avec la carte (S.pilotes, net → « U2.5 ») ;
+     2. le type de broche saisi dans le schéma (ERC : out, tri, oc…) ;
+     3. le nom de la broche venu du schéma (TX, DO, SO, MOSI, SPI1_SCK… pilotent ;
+        RX, DI, SI, MISO côté maître, SCK nu côté esclave écoutent) ;
+   sinon le sens reste conventionnel, et l'étiquette le dit.
+   -------------------------------------------------------------------------- */
+const BCL_SORTIE=/^(OUT\w*|\w+_OUT\d*|TXD?\d*|\w+_TXD?\d*|DOUT\w*|DO\d?|SDO\w*|SO\d?|Q\d*|CLKOUT\w*|MCO\d*|\w*MOSI\w*|(\w+_)(SCK|SCLK|CLK|NSS|CS\d*|SS)\d*|PWM\w*)$/;
+const BCL_ENTREE=/^(IN\d*|\w+_IN\d*|RXD?\d*|\w+_RXD?\d*|DIN\w*|DI\d?|SDI\w*|SI\d?|CLKIN\w*|\w*MISO\w*|SCK|SCLK|CLK|NSS|CS\d*|SS|RESET|RST|EN|ENABLE)$/;
+const BCL_TYPES_PILOTES={out:3,pwr_out:3,tri:2,oc:2,bidir:1};
+function bclTypesSchema(){
+  /* les types de broches saisis dans le schéma, par repère : pinTypes y est
+     rangé comme pinNames (patte moins un), sauf quand un pinMap renumérote */
+  if(BCL.typesVer===S.ver&&BCL.types)return BCL.types;
+  const m=new Map(), doc=typeof pcbSchemaDoc==="function"?pcbSchemaDoc():null;
+  for(const pg of doc?(Array.isArray(doc.pages)?doc.pages:[doc]):[])
+    for(const c of Array.isArray(pg.comps)?pg.comps:[])
+      if(c&&c.ref&&Array.isArray(c.pinTypes)&&!Array.isArray(c.pinMap))m.set(c.ref,c.pinTypes);
+  BCL.types=m; BCL.typesVer=S.ver;
+  return m;
+}
+function bclNomsSchema(){
+  if(BCL.nomsVer===S.ver&&BCL.noms)return BCL.noms;
+  BCL.noms=typeof pcbComposantsSchema==="function"?pcbComposantsSchema():new Map(); BCL.nomsVer=S.ver;
+  return BCL.noms;
+}
+/* Les pastilles du net, chacune avec son nom de broche et ce qu'on en devine. */
+function bclPastillesNet(net){
+  const noms=bclNomsSchema(), types=bclTypesSchema(), out=[];
+  for(const fp of S.fps){
+    if(typeof simFpMonte==="function"&&!simFpMonte(fp))continue;
+    for(const q of padsWorld(fp)){
+      if(q.net!==net)continue;
+      const nom=typeof pcbNomPatte==="function"?pcbNomPatte(noms.get(fp.ref),q):"";
+      const t=(types.get(fp.ref)||[])[(+q.n)-1]||"";
+      const n=String(nom).replace(/^[~\/!]+/,"").replace(/^n(?=[A-Z])/,"").toUpperCase();
+      let score=0, pourquoi="";
+      if(BCL_TYPES_PILOTES[t]){score=10*BCL_TYPES_PILOTES[t];pourquoi="type "+t+" au schéma";}
+      else if(t==="in"||t==="pwr_in"){score=-10;pourquoi="type "+t+" au schéma";}
+      else if(n&&BCL_SORTIE.test(n)){score=5;pourquoi="broche "+nom;}
+      else if(n&&BCL_ENTREE.test(n)){score=-5;pourquoi="broche "+nom;}
+      out.push({fp,q,id:fp.ref+"."+q.n,nom,score,pourquoi});
+    }
+  }
+  return out;
+}
+function bclPilote(net){
+  const ps=bclPastillesNet(net);
+  const choisi=S.pilotes&&S.pilotes[net], m=choisi&&ps.find(p=>p.id===choisi);
+  if(m)return {p:m,source:"choisi"};
+  const tri=ps.slice().sort((a,b)=>b.score-a.score);
+  /* deviné seulement quand une pastille se détache : deux candidates à égalité
+     ne disent rien du sens */
+  if(tri.length&&tri[0].score>0&&!(tri[1]&&tri[1].score===tri[0].score))return {p:tri[0],source:"deviné"};
+  return {p:null,source:"supposé"};
+}
+function bclChoisirPilote(net,id){
+  push();
+  S.pilotes=Object.assign({},S.pilotes||{});
+  if(id)S.pilotes[net]=id;else delete S.pilotes[net];
+  touch(); BCL.cle=""; draw();
+}
+
+/* --------------------------------------------------------------------------
+   LE DÉTOUR D'UN RETOUR COUPÉ : sous une fente, le courant de retour ne
+   traverse pas ; il longe le bord du cuivre de référence jusqu'à retrouver
+   la piste de l'autre côté. Son chemin est le plus court dans ce cuivre, sur
+   une grille (Dijkstra, 8 voisins), dans une fenêtre qui s'élargit jusqu'à
+   40 mm autour de la fente ; puis on tend le fil (on saute les points qu'une
+   ligne droite dans le cuivre permet d'éviter).
+   shortcut: le plus court chemin approche celui de moindre inductance (le
+   retour colle au bord de la fente côté piste) ; les vias de couture et les
+   condensateurs vers un autre plan ne sont pas cherchés comme raccourcis.
+   -------------------------------------------------------------------------- */
+function bclDetour(k,refs,pa,pb){
+  const zs=bclZonesRef(k,refs), plein=!zs.length&&dpIsPlane(k)&&!S.zones.some(z=>z.l===k);
+  const dans=(x,y)=>plein||zs.some(z=>zoneContient(z,x,y));
+  const d0=Math.hypot(pb.x-pa.x,pb.y-pa.y);
+  for(const marge of [Math.max(3,d0),Math.max(10,3*d0),40]){
+    const g=Math.max(0.15,Math.min(0.5,(d0+2*marge)/160));
+    const x0=Math.min(pa.x,pb.x)-marge, y0=Math.min(pa.y,pb.y)-marge;
+    const nx=Math.ceil((Math.abs(pb.x-pa.x)+2*marge)/g)+1, ny=Math.ceil((Math.abs(pb.y-pa.y)+2*marge)/g)+1;
+    const ok=new Uint8Array(nx*ny);
+    for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)ok[j*nx+i]=dans(x0+i*g,y0+j*g)?1:0;
+    /* départ et arrivée : la cellule de cuivre la plus proche du point */
+    const proche=p=>{
+      let best=-1,bd=Infinity;
+      const ci=Math.round((p.x-x0)/g), cj=Math.round((p.y-y0)/g), r=Math.ceil(1.5/g);
+      for(let j=Math.max(0,cj-r);j<=Math.min(ny-1,cj+r);j++)for(let i=Math.max(0,ci-r);i<=Math.min(nx-1,ci+r);i++)
+        if(ok[j*nx+i]){const d=(i-ci)**2+(j-cj)**2;if(d<bd){bd=d;best=j*nx+i;}}
+      return best;
+    };
+    const a=proche(pa), b=proche(pb);
+    if(a<0||b<0)return null;
+    const dist=new Float64Array(nx*ny).fill(Infinity), prec=new Int32Array(nx*ny).fill(-1);
+    const tas=[];                                   // tas binaire de [d, cellule]
+    const pousser=e=>{tas.push(e);let i=tas.length-1;while(i>0){const p=(i-1)>>1;if(tas[p][0]<=tas[i][0])break;[tas[p],tas[i]]=[tas[i],tas[p]];i=p;}};
+    const tirer=()=>{const t=tas[0],f=tas.pop();if(tas.length){tas[0]=f;let i=0;for(;;){const l=2*i+1,r=l+1;let m=i;
+      if(l<tas.length&&tas[l][0]<tas[m][0])m=l;if(r<tas.length&&tas[r][0]<tas[m][0])m=r;if(m===i)break;[tas[m],tas[i]]=[tas[i],tas[m]];i=m;}}return t;};
+    dist[a]=0; pousser([0,a]);
+    const V=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,Math.SQRT2],[1,-1,Math.SQRT2],[-1,1,Math.SQRT2],[-1,-1,Math.SQRT2]];
+    while(tas.length){
+      const [d,u]=tirer();
+      if(u===b)break;
+      if(d>dist[u])continue;
+      const ui=u%nx, uj=(u/nx)|0;
+      for(const [di,dj,c] of V){
+        const i=ui+di, j=uj+dj;
+        if(i<0||j<0||i>=nx||j>=ny)continue;
+        const v=j*nx+i;
+        if(!ok[v]||(di&&dj&&!(ok[uj*nx+i]&&ok[j*nx+ui])))continue;   // pas de coin coupé
+        const nd=d+c*g;
+        if(nd<dist[v]){dist[v]=nd;prec[v]=u;pousser([nd,v]);}
+      }
+    }
+    if(!isFinite(dist[b]))continue;                 // fenêtre trop étroite : on élargit
+    const pts=[];
+    for(let u=b;u>=0;u=prec[u])pts.unshift({x:x0+(u%nx)*g,y:y0+((u/nx)|0)*g});
+    /* tendre le fil */
+    const droit=(p,q)=>{const n=Math.ceil(Math.hypot(q.x-p.x,q.y-p.y)/(g/2));
+      for(let i=1;i<n;i++)if(!dans(p.x+(q.x-p.x)*i/n,p.y+(q.y-p.y)*i/n))return false;return true;};
+    const tendu=[pts[0]];
+    for(let i=0;i<pts.length-1;){
+      let j=pts.length-1;
+      while(j>i+1&&!droit(pts[i],pts[j]))j--;
+      tendu.push(pts[j]); i=j;
+    }
+    let long=0;
+    for(let i=1;i<tendu.length;i++)long+=Math.hypot(tendu[i].x-tendu[i-1].x,tendu[i].y-tendu[i-1].y);
+    return {pts:tendu,long};
+  }
+  return null;
+}
+
 /* Les 80 % du courant de retour tiennent dans ±3h de part et d'autre de
    l'axe de la piste : la densité sous un microruban va comme 1/(1+(x/h)²),
    et (2/π)·atan(3) = 0,795. */
@@ -332,7 +467,15 @@ function bclPistes(){
     const adj=new Map();
     for(const t of ts)for(const k of [cle(t.x1,t.y1),cle(t.x2,t.y2)])(adj.get(k)||adj.set(k,[]).get(k)).push(t);
     const faits=new Set(), troncons=[];
-    const departs=[...adj.keys()].filter(k=>adj.get(k).length===1).concat([...adj.keys()]);
+    /* LE SENS : depuis la pastille du pilote quand on le connaît (le bout de
+       piste le plus proche d'elle), sinon depuis un bout libre */
+    const pil=bclPilote(net);
+    let depPil=null;
+    if(pil.p){
+      let bd=Infinity;
+      for(const k of adj.keys()){const [x,y]=k.split(",").map(v=>v/1000), d=Math.hypot(x-pil.p.q.x,y-pil.p.q.y);if(d<bd){bd=d;depPil=k;}}
+    }
+    const departs=(depPil?[depPil]:[]).concat([...adj.keys()].filter(k=>adj.get(k).length===1),[...adj.keys()]);
     for(const k0 of departs){
       const file=[k0];
       while(file.length){
@@ -351,7 +494,7 @@ function bclPistes(){
             if(der&&(der.ref&&der.ref.k)===(r&&r.k))der.b=q.b;else parts.push(q);
           }
           for(const q of parts)q.h=q.ref?dpDiBetween(t.l,q.ref.k).t:0;
-          troncons.push({t,a,b,len,parts});
+          troncons.push({t,a,b,len,parts,kRef});
           file.push(cle(b.x,b.y));
         }
       }
@@ -378,8 +521,46 @@ function bclPistes(){
       morceaux.push({a:[fin.x,fin.y,hMoy],b:[fin.x,fin.y,0],rayon:0.15});
       L=bclLBoucle(morceaux,true).L;
     }
+    /* LES COUPURES, le long du net dans l'ordre du courant : un morceau sans
+       plan, ou plusieurs qui se suivent, d'un point couvert au suivant. Pour
+       chacune, le détour du retour et la boucle qu'il ouvre. */
+    const coupures=[];
+    let ouverte=null, dernier=null;
+    for(const x of troncons){
+      const suite=dernier&&Math.hypot(x.a.x-dernier.x,x.a.y-dernier.y)<1e-6;
+      if(ouverte&&!suite){ouverte.fin=null;coupures.push(ouverte);ouverte=null;}
+      for(const q of x.parts){
+        if(!q.ref){
+          if(!ouverte)ouverte={debut:q.a,signal:[q.a],fin:null,k:x.kRef,l:x.t.l,w:x.t.w};
+          ouverte.signal.push(q.b);
+        }else if(ouverte){ouverte.fin=q.a;coupures.push(ouverte);ouverte=null;}
+      }
+      dernier=x.b;
+    }
+    if(ouverte)coupures.push(ouverte);
+    for(const cp of coupures){
+      /* une coupure qui touche un bout du net n'a pas d'autre rive à rejoindre */
+      const auBout=cp.fin==null||!troncons.some(x=>x.parts.some(q=>q.ref&&Math.hypot(q.b.x-cp.debut.x,q.b.y-cp.debut.y)<1e-6));
+      cp.long=0;
+      for(let i=1;i<cp.signal.length;i++)cp.long+=Math.hypot(cp.signal[i].x-cp.signal[i-1].x,cp.signal[i].y-cp.signal[i-1].y);
+      cp.detour=(!auBout&&cp.k!=null)?bclDetour(cp.k,refs,cp.debut,cp.fin):null;
+      cp.auBout=auBout;
+      if(cp.detour){
+        /* la boucle ouverte : le signal au-dessus de la fente, à sa hauteur,
+           et le retour qui revient par le détour, dans le plan. Sans image :
+           là, le plan ne la referme pas. */
+        const h=dpDiBetween(cp.l,cp.k).t;
+        const m=bclChaine(cp.signal,h,cp.w).concat(
+          [{a:[cp.fin.x,cp.fin.y,h],b:[cp.fin.x,cp.fin.y,0],rayon:0.15}],
+          bclChaine(cp.detour.pts.slice().reverse(),0,0.5),
+          [{a:[cp.debut.x,cp.debut.y,0],b:[cp.debut.x,cp.debut.y,h],rayon:0.15}]);
+        cp.L=bclLBoucle(m,false).L;
+        cp.aire=bclAire(cp.signal.concat(cp.detour.pts.slice().reverse()));
+      }
+    }
     const plusLong=troncons.reduce((m,x)=>x.len>m.len?x:m,troncons[0]);
-    out.push({type:"piste", cle:"piste:"+net, net, troncons, len:long, h:hMoy, sans, sous,
+    out.push({type:"piste", cle:"piste:"+net, net, troncons, len:long, h:hMoy, sans, sous, coupures,
+              pilote:pil,
               ref:[...couches].sort((p,q)=>q[1]-p[1]).map(c=>c[0])[0]||"",
               plan:sous>0&&!(sans>0.05), morceaux, L,
               milieu:{x:(plusLong.a.x+plusLong.b.x)/2,y:(plusLong.a.y+plusLong.b.y)/2}});
@@ -395,7 +576,7 @@ function bclCalcul(){
   if(BCL.cle===cle&&BCL.res)return BCL.res;
   BCL.cle=cle;
   BCL.res={dec:m==="dec"?padsFiges(bclDecouplages):[], pistes:m==="retour"&&BCL.pistes?bclPistes():[]};
-  bclTableEcrire();
+  bclTableEcrire(); bclPiloteEcrire();
   return BCL.res;
 }
 function bclActif(){
@@ -497,11 +678,24 @@ function bclTrace(c,dpr){
       }
       bclFlux(c,[x.a,x.b],"#ffd166",Math.max(x.t.w,p1*2),t,false,"#fff3c4");
     }
+    for(const cp of b.coupures){
+      if(!cp.detour)continue;
+      const boucle=cp.signal.concat(cp.detour.pts.slice().reverse());
+      c.save(); c.fillStyle="#e8564a"; c.globalAlpha=0.14;
+      c.beginPath(); boucle.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y)); c.closePath(); c.fill(); c.restore();
+      /* le retour revient par le détour : de la rive d'arrivée à celle de départ */
+      bclFlux(c,cp.detour.pts.slice().reverse(),"#e0a63c",p1*3,t,false,"#ffd8a8");
+      const m=cp.detour.pts[Math.floor(cp.detour.pts.length/2)];
+      bclEtiquette(c,dpr,m.x,m.y,["détour du retour "+bclNb(cp.detour.long,1)+" mm","boucle ouverte ≈ "+bclNb(cp.L*1e9,1)+" nH, "+bclNb(cp.aire,1)+" mm²"],"#e0a63c",poses);
+    }
     const coul=b.sans>0.05?"#e8564a":"#38bdf8";
-    bclEtiquette(c,dpr,b.milieu.x,b.milieu.y,[(b.net||"(sans net)")+" · "+bclNb(b.len,1)+" mm"].concat(
+    const pil=b.pilote.p?("piloté par "+b.pilote.p.id+(b.pilote.p.nom?" ("+b.pilote.p.nom+")":"")+(b.pilote.source==="choisi"?"":" · deviné : "+b.pilote.p.pourquoi))
+                        :"sens supposé : choisir le pilote dans le panneau";
+    bclEtiquette(c,dpr,b.milieu.x,b.milieu.y,[(b.net||"(sans net)")+" · "+bclNb(b.len,1)+" mm",pil].concat(
       b.sous>0?["retour sur "+b.ref+", h "+bclNb(b.h,2)+" mm : 80 % dans ±"+bclNb(BCL_ETALEMENT*b.h,2)+" mm"]:[],
       b.plan?["L boucle ≈ "+bclNb(b.L*1e9,2)+" nH"]:[],
-      b.sans>0.05?[(b.sous>0?bclNb(b.sans,1)+" mm sans plan dessous":"aucun plan dessous")+" : le retour contourne, la boucle s'ouvre"]:[],
+      b.sans>0.05?[(b.sous>0?bclNb(b.sans,1)+" mm sans plan dessous":"aucun plan dessous")+
+        (b.coupures.some(cp=>cp.detour)?" : le retour contourne (orange)":b.coupures.some(cp=>cp.auBout)?" : au bout du net, rien à contourner":" : aucun chemin dans le cuivre à 40 mm, le retour passe par un autre plan")]:[],
       ["signal → jaune · retour ← bleu"]),
       coul,poses,Math.max(BCL_ETALEMENT*b.h/p1,8)+10);
   }
@@ -551,7 +745,7 @@ function bclPanneau(el,mode){
        cb("pistes","pistes","Le net sélectionné et son courant de retour dans le plan, juste dessous")+
        cb("vias","vias","Les vias de signal sélectionnés et leurs vias de retour")+
        cb("anim","animer","Faire circuler le courant")+
-     '</div>';
+     '</div><div class="pnl-bar" id="bclPiloteBox" style="display:none"></div>';
   for(const i of el.querySelectorAll("input[data-bcl]")){
     i.checked=!!BCL[i.dataset.bcl];
     i.onchange=function(){BCL[this.dataset.bcl]=this.checked;BCL.cle="";draw();};
@@ -559,6 +753,24 @@ function bclPanneau(el,mode){
   const go=el.querySelector("#simDecGo");
   if(go)go.onclick=bclServeur;
   BCL.cle=""; bclCalcul();
+}
+/* LE PILOTE DU NET SÉLECTIONNÉ, à choisir quand rien ne le dit (ou pour
+   corriger la devinette) : gardé avec la carte. */
+function bclPiloteEcrire(){
+  const el=typeof document!=="undefined"&&document.getElementById("bclPiloteBox");
+  if(!el||!BCL.res)return;
+  const ps=BCL.res.pistes;
+  if(!el.style)el.style={};
+  if(ps.length!==1||!ps[0].net){el.style.display="none";el.innerHTML="";return;}
+  const b=ps[0], pads=bclPastillesNet(b.net), choisi=S.pilotes&&S.pilotes[b.net]||"";
+  const devine=b.pilote.source==="deviné"?b.pilote.p.id:(b.pilote.source==="choisi"?"":"");
+  el.style.display="";
+  el.innerHTML='<span class="pnl-lbl">Pilote</span><select id="bclPilote" title="La broche qui émet le signal : le courant part d’elle, et son retour y revient">'+
+    '<option value="">auto'+(devine?" — "+esc(devine):" — inconnu, sens supposé")+'</option>'+
+    pads.map(p=>'<option value="'+esc(p.id)+'"'+(p.id===choisi?" selected":"")+'>'+esc(p.id+(p.nom?" "+p.nom:""))+"</option>").join("")+
+    "</select>";
+  const sel=el.querySelector&&el.querySelector("#bclPilote");
+  if(sel)sel.onchange=function(){bclChoisirPilote(b.net,this.value);};
 }
 /* Le constat écrit dans la sortie de l'onglet « Boucles de découplage ». */
 function bclDiagHtml(){
