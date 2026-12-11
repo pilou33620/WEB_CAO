@@ -135,7 +135,9 @@ TA("projet-disque, mode dossier : un onglet n'écrase pas sans question ce qu'un
       return Promise.resolve({
         getFile:()=>fichiers.has(nom)?Promise.resolve({lastModified:fichiers.get(nom).t,text:()=>Promise.resolve(fichiers.get(nom).txt)}):absent(),
         createWritable:()=>Promise.resolve({write(txt){fichiers.set(nom,{txt,t:++horloge});return Promise.resolve();},close:()=>Promise.resolve()})});
-    }};
+    },
+    getDirectoryHandle(nom,o){ sous.push(nom+(o&&o.create?"+":"")); return Promise.resolve({getFileHandle(f){ sous.push(nom+"/"+f); return Promise.resolve({}); }}); }};
+  const sous=[];
   const onglet=()=>{                       // chaque onglet a son sessionStorage
     const m=new Map(), q={n:0,rep:false};
     const ctx={sessionStorage:{getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)},
@@ -146,6 +148,7 @@ TA("projet-disque, mode dossier : un onglet n'écrase pas sans question ce qu'un
   };
   const A=onglet(), B=onglet();
   await A.projdAdopterHandle(dossier,true); await B.projdAdopterHandle(dossier,false);
+  if(sous.join(" ")!=="ressources+ ressources/.gitkeep")throw new Error("projet neuf : ressources/ et son .gitkeep une fois attendus, vu « "+sous.join(" ")+" »");
   await A.projdDocLire("schema"); await B.projdDocLire("schema");      // absent pour les deux
   await A.projdDocEcrire("schema",{de:"A"});
   if(A.q.n)throw new Error("fichier absent : question inutile");

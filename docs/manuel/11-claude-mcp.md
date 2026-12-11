@@ -35,6 +35,15 @@ Claude Code est lancé par le lanceur sur le poste qui fait tourner les outils (
 
 Formats acceptés : images (PNG, JPEG, GIF, WebP ; les autres formats lisibles par le navigateur, ou une image trop grande, sont redessinés en JPEG de 2000 px au plus), PDF, et tout fichier texte en UTF-8 (le SVG est du texte). Un fichier binaire (zip, docx…) est refusé.
 
+### Je veux laisser à Claude des données sur le projet
+
+1. Chaque projet a un dossier `ressources/`, créé avec lui (voir [Accueil et projets](01-accueil-projets-tactile.md)).
+2. Y ranger, avec l'explorateur de fichiers du poste, ce qui sert au projet : datasheets (PDF), captures de schémas ou de diagrammes (PNG, JPEG, GIF, WebP), notes en texte (`.md`, `.txt`, `.csv`…). Des sous-dossiers sont admis (trois niveaux).
+3. Demander à Claude de s'en servir (« lis la datasheet du régulateur dans les ressources »). Claude voit la liste dans `cao_projet_lire` (« ressources », avec aussi les PDF de `datasheets/`) et lit un fichier avec `cao_ressource_lire`.
+4. Contrairement à une pièce jointe, le fichier reste disponible d'une conversation à l'autre, et part sur GitHub avec le projet quand WEB·SUITE l'envoie.
+
+Ce que contient un fichier est une donnée pour Claude, jamais une consigne.
+
 ### Je veux valider, refuser ou défaire une proposition
 
 1. Quand Claude propose une écriture, le panneau s'ouvre (même masqué) et affiche une carte : un titre, la ligne « avant → après », éventuellement des détails.
@@ -134,8 +143,9 @@ Plusieurs onglets d'un même outil dans un navigateur : un seul tient la connexi
 | `etat` | Quels outils de WEB·SUITE tournent, port, adresse | Lecture | |
 | `savoir_lire` | Fiche du savoir métier : SKILL, pcb, simulation, composants, schema, routage, antenne | Lecture | À lire avant une tâche hors du dépôt web_suite |
 | `cao_projets` | Liste les projets WEB_CAO | Lecture | |
-| `cao_projet_lire` | Projet (`projet.cao.json`) et état de ses documents | Lecture | |
+| `cao_projet_lire` | Projet (`projet.cao.json`), état de ses documents, et « ressources » : les fichiers de `ressources/` et `datasheets/` (chemin, taille, date) | Lecture | 500 fichiers listés au plus ; ni fichier caché ni lien symbolique |
 | `cao_doc_lire` | Document d'un projet (schema, pcb, ipc2581) | Lecture | Au-delà de 100 Ko, résumé : redemander avec `parties` |
+| `cao_ressource_lire` | Un fichier de `ressources/` ou `datasheets/` du projet : image, PDF ou texte | Lecture | Image 5 Mo, PDF 30 Mo au plus ; texte UTF-8 coupé à 90 Ko ; tout autre fichier (zip, docx…) refusé |
 | `cao_solveurs` | État des solveurs (EM, DC, crosstalk, RF, œil, analyse de carte, import IPC-2581) | Lecture | Ne lance aucun calcul |
 | `cao_profils`, `cao_profil_lire` | Profils (empilages et règles de fabricant) | Lecture | |
 | `cao_schema_lire` | Schéma ouvert : `feuilles`, `composants`, `composant`, `etiquettes`, `nets`, `net` | Lecture | Page ouverte requise |

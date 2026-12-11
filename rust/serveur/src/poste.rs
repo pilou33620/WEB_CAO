@@ -549,6 +549,7 @@ impl Poste {
             "/api/projets" => self.json_api(r, |_| self.projets_index()),
             "/api/projet" => self.json_api(r, |r| self.projet_lire(r)),
             "/api/projet/doc" => self.json_api(r, |r| self.projet_doc_lire(r)),
+            "/api/projet/ressource" => self.json_api(r, |r| self.projet_ressource_lire(r)),
             "/api/ipc2581" => self.ipc_api(r, |_| Ok(crate::calculs::ipc2581_etat())),
             "/api/simulation" => self.ipc_api(r, |_| Ok(em::simulation_em::etat())),
             "/api/simulation-dc" => self.ipc_api(r, |_| Ok(dc_solver::etat())),

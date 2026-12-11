@@ -50,6 +50,15 @@ const PROJET_FORMAT: &str = "cao-projet-1";
 // (commun/projet-disque.js) : les deux se lisent ensemble.
 const PROJET_SUFFIXE: [(&str, &str); 3] = [("schema", "-SCH.json"), ("pcb", "-PCB.json"), ("ipc2581", "-IPC.json")];
 
+// Les donnees utiles a un projet (datasheets, captures de schemas, notes) : ressources/, cree
+// avec le projet et range par l'utilisateur ; datasheets/, ou la recherche de composants
+// telecharge. Claude les lit par le MCP (cao_projet_lire les liste, cao_ressource_lire les rend).
+const RESSOURCES: [&str; 2] = ["ressources", "datasheets"];
+const RESSOURCES_LISTE: usize = 500; // fichiers listes au plus
+const MAX_RESSOURCE_IMAGE: u64 = 5 * 1024 * 1024; // la limite d'une image pour Claude
+const MAX_RESSOURCE: u64 = 30 * 1024 * 1024; // un PDF, ou un texte avant sa coupe
+const MAX_RESSOURCE_TEXTE: usize = 90 * 1024; // sous le plafond de 100 Ko du MCP
+
 const BISCUIT_LANCEUR: &str = "websuite_jeton"; // le cookie que pose le lanceur (meme hote)
 const DELAI_LANCEUR: u64 = 660; // le push du lanceur peut prendre 600 s
 
@@ -134,6 +143,61 @@ pub fn derniere_sauvegarde(dossier: &str) -> i64 {
         }
     }
     quand
+}
+
+/// Le dossier ressources/ d'un projet. .gitkeep : git (PROJETS de WEB_SUITE) ignore un
+/// dossier vide. Au mieux : un projet s'enregistre meme si le dossier ne se cree pas.
+fn ressources_creer(dossier: &str) {
+    let d = joindre(dossier, RESSOURCES[0]);
+    if std::fs::create_dir_all(&d).is_ok() && lister(&d).is_ok_and(|l| l.is_empty()) {
+        let _ = std::fs::File::create(joindre(&d, ".gitkeep"));
+    }
+}
+
+/// Les fichiers de ressources/ et datasheets/, chemin relatif au projet (« ressources/x.pdf »).
+/// Ni fichier cache ni lien symbolique ; trois niveaux de sous-dossiers.
+fn ressources_explorer(dossier: &str, rel: &str, niveau: usize, out: &mut Vec<Json>) {
+    let courant = joindre(dossier, rel);
+    for nom in lister(&courant).unwrap_or_default() {
+        let chemin = joindre(&courant, &nom);
+        let Ok(meta) = std::fs::symlink_metadata(&chemin) else { continue };
+        if out.len() >= RESSOURCES_LISTE || nom.starts_with('.') || meta.file_type().is_symlink() {
+            continue;
+        }
+        let r = format!("{}/{}", rel, nom);
+        if meta.is_dir() {
+            if niveau < 3 {
+                ressources_explorer(dossier, &r, niveau + 1, out);
+            }
+        } else {
+            out.push(obj! {"fichier" => r, "taille" => meta.len() as i64, "modifie" => mtime_ms(&chemin)});
+        }
+    }
+}
+
+/// Le type d'un fichier de ressource, d'apres son extension : image, PDF, ou "" (texte a verifier).
+fn type_ressource(fichier: &str) -> &'static str {
+    match fichier.rsplit('.').next().unwrap_or("").to_lowercase().as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "pdf" => "application/pdf",
+        _ => "",
+    }
+}
+
+/// base64.b64encode.
+fn base64(octets: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(octets.len().div_ceil(3) * 4);
+    for bloc in octets.chunks(3) {
+        let n = bloc.iter().enumerate().fold(0u32, |n, (i, &o)| n | (o as u32) << (16 - 8 * i));
+        for i in 0..4 {
+            out.push(if i <= bloc.len() { ALPHABET[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    out
 }
 
 /// sorted(os.listdir(dossier)).
@@ -462,7 +526,11 @@ impl Poste {
             etat.insert(outil.into(), obj! {"fichier" => basename(&chemin), "present" => lisible(&chemin), "modifie" => mtime_ms(&chemin)});
         }
         let sauve = derniere_sauvegarde(&dossier);
-        Ok(obj! {"projet" => charge, "dossier" => dossier, "documents" => Json::Objet(etat), "sauve" => sauve})
+        let mut ressources = Vec::new();
+        for rel in RESSOURCES {
+            ressources_explorer(&dossier, rel, 0, &mut ressources);
+        }
+        Ok(obj! {"projet" => charge, "dossier" => dossier, "documents" => Json::Objet(etat), "sauve" => sauve, "ressources" => Json::Liste(ressources)})
     }
 
     pub(crate) fn projet_ecrire(&self, r: &mut Requete) -> Rendu {
@@ -478,7 +546,51 @@ impl Poste {
         }
         // creer=1 (creation depuis l'accueil) : jamais d'ecrasement d'un projet existant, 409
         Self::projet_fichier_ecrire(&joindre(&dossier, PROJET_FICHIER), &charge, "Le fichier projet", param(r, "creer") == "1")?;
+        ressources_creer(&dossier);
         Ok(obj! {"ok" => true, "dossier" => dossier, "nom" => charge.json["nom"].clone()})
+    }
+
+    /// Un fichier de ressources/ ou datasheets/ (« fichier » tel que /api/projet le liste) :
+    /// une image ou un PDF en base64, un texte UTF-8 (coupe au-dela de 90 Ko). Le reste est refuse.
+    pub(crate) fn projet_ressource_lire(&self, r: &Requete) -> Rendu {
+        let dossier = self.projet_dossier(r)?;
+        Self::projet_charge(&dossier)?; // sans projet.cao.json, ce dossier n'est pas un projet
+        let fichier = param(r, "fichier").replace('\\', "/");
+        let morceaux: Vec<&str> = fichier.split('/').collect();
+        if morceaux.len() < 2 || !RESSOURCES.contains(&morceaux[0]) || morceaux.iter().any(|m| m.is_empty() || m.starts_with('.') || NOM_INTERDIT.is_match(m)) {
+            return Err(refus(400, format!("Ressource invalide : « {} » (attendu : ressources/… ou datasheets/…, comme le liste le projet)", fichier)));
+        }
+        let chemin = morceaux.iter().fold(dossier.clone(), |c, m| joindre(&c, m));
+        dans_dossier(&chemin, &joindre(&dossier, morceaux[0]))?;
+        let meta = std::fs::metadata(&chemin).ok().filter(|m| m.is_file()).ok_or_else(|| refus(404, format!("Ressource introuvable : « {} »", fichier)))?;
+        let mime = type_ressource(&fichier);
+        let max = if mime.starts_with("image/") { MAX_RESSOURCE_IMAGE } else { MAX_RESSOURCE };
+        if meta.len() > max {
+            return Err(refus(413, format!("« {} » pese {} Mo : {} Mo au plus", fichier, meta.len() >> 20, max >> 20)));
+        }
+        let octets = std::fs::read(&chemin).map_err(|e| refus(500, format!("« {} » illisible ({})", fichier, errno(&e, &chemin))))?;
+        let entete = |type_: &str| obj! {"fichier" => fichier.as_str(), "type" => type_, "taille" => meta.len() as i64, "modifie" => mtime_ms(&chemin)};
+        let mut rep = match entete(if mime.is_empty() { "text/plain" } else { mime }) {
+            Json::Objet(o) => o,
+            _ => unreachable!("obj! rend un objet"),
+        };
+        if !mime.is_empty() {
+            rep.insert("base64".into(), Json::from(base64(&octets)));
+            return Ok(Json::Objet(rep));
+        }
+        let Ok(mut texte) = String::from_utf8(octets) else {
+            return Err(refus(415, format!("« {} » n'est ni une image (PNG, JPEG, GIF, WebP), ni un PDF, ni un texte UTF-8", fichier)));
+        };
+        if texte.len() > MAX_RESSOURCE_TEXTE {
+            let mut coupe = MAX_RESSOURCE_TEXTE;
+            while !texte.is_char_boundary(coupe) {
+                coupe -= 1;
+            }
+            texte.truncate(coupe);
+            rep.insert("tronque".into(), Json::from(true));
+        }
+        rep.insert("texte".into(), Json::from(texte));
+        Ok(Json::Objet(rep))
     }
 
     /// `brouillon=1` : la route vise le brouillon du document, jamais le
@@ -527,6 +639,9 @@ impl Poste {
             return Err(refus(409, format!("Le document {} a ete modifie ailleurs depuis sa lecture", outil)));
         }
         Self::projet_fichier_ecrire(&chemin, &charge, &format!("Le document {}", outil), false)?;
+        if !Self::projet_brouillon(r) {
+            ressources_creer(&dossier); // un projet d'avant ressources/ le recoit a son prochain enregistrement
+        }
         Ok(obj! {"ok" => true, "fichier" => basename(&chemin), "modifie" => mtime_ms(&chemin)})
     }
 
@@ -687,5 +802,13 @@ mod essais {
             assert_eq!(nom_fichier_doc(refuse), None, "{:?}", refuse);
         }
         assert_eq!(chemin_brouillon("/p/carte-SCH.json"), "/p/carte-SCH.brouillon.json");
+    }
+
+    #[test]
+    fn ressources_base64() {
+        for (brut, attendu) in [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("foob", "Zm9vYg=="), ("\u{ff}\u{fe}", "w7/Dvg==")] {
+            assert_eq!(base64(brut.as_bytes()), attendu, "{:?}", brut);
+        }
+        assert_eq!((type_ressource("ressources/x.PDF"), type_ressource("a/b.jpeg"), type_ressource("a/notes.md")), ("application/pdf", "image/jpeg", ""));
     }
 }

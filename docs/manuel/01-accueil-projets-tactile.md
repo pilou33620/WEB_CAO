@@ -33,7 +33,7 @@ L'accueil (`index.html`) s'ouvre en double-clic, sans serveur ; le serveur ajout
 1. Sur l'accueil, bloc « Projet », onglet « ➕ Nouveau projet ».
 2. Saisir le « 1. Nom du projet » (60 caractères au plus, sans `\ / : * ? " < > |`, sans point en début ou fin de nom ; les accents et les espaces sont admis). Le nom donne le dossier et les préfixes de fichiers (`-SCH.json`, `-PCB.json`).
 3. Renseigner « 2. Chemin d'accès / Dossier parent sur le support » : taper un chemin, cliquer sur « 📁 Parcourir… » (sélecteur de dossier du navigateur ; le champ ne reçoit alors que le nom du dossier, et le retaper à la main annule ce choix) ou sur un bouton d'« Emplacements ». Avec le serveur, les boutons sont « Emplacements rapides » : un par racine déclarée (`--projets`, ou `projets/` du dépôt par défaut), nommé d'après le dernier élément du chemin. Sans serveur, il n'y a que « 📁 Projets locaux (dépôt) ».
-4. Vérifier l'aperçu « 👁️ Dossier et fichiers qui seront créés » : `projet.cao.json`, `<nom>-SCH.json`, `<nom>-PCB.json`.
+4. Vérifier l'aperçu « 👁️ Dossier et fichiers qui seront créés » : `projet.cao.json`, `<nom>-SCH.json`, `<nom>-PCB.json`, `ressources/`.
 5. Cliquer sur « ✨ Créer et initialiser le projet » (ou Entrée dans le champ du nom). Un message confirme la création.
 6. Lancé par WEB·SUITE, le champ de chemin disparaît : le projet est toujours créé sous `PROJETS/CAO`.
 
@@ -227,7 +227,7 @@ L'accueil (`index.html`) s'ouvre en double-clic, sans serveur ; le serveur ajout
 | Champ « 2. Chemin d'accès / Dossier parent sur le support » | | Dossier parent du projet | Absent lancé par WEB·SUITE |
 | « 📁 Parcourir… » | | Sélecteur de dossier du navigateur (écriture) ; le champ de chemin reçoit le nom du dossier choisi | Sans sélecteur natif (navigateur sans File System Access) : message de saisir le chemin à la main ; modifier le champ ensuite annule le choix du sélecteur |
 | « Emplacements : » / « Emplacements rapides : » | | « Emplacements : » (sans serveur) porte le seul bouton « 📁 Projets locaux (dépôt) » ; « Emplacements rapides : » (serveur joignable) le remplace par un bouton par racine déclarée, nommé d'après le dernier élément du chemin | Les racines viennent de `--projets` |
-| Aperçu « 👁️ Dossier et fichiers qui seront créés » | | Montre `projet.cao.json`, `<nom>-SCH.json`, `<nom>-PCB.json` | |
+| Aperçu « 👁️ Dossier et fichiers qui seront créés » | | Montre `projet.cao.json`, `<nom>-SCH.json`, `<nom>-PCB.json`, `ressources/` | |
 | « ✨ Créer et initialiser le projet » | | Crée le projet. Ordre : WEB·SUITE (dans `PROJETS`), sinon dossier parent choisi au sélecteur, sinon serveur (chemin parent + nom), sinon sélecteur de dossier, sinon projet virtuel | Un projet virtuel n'existe qu'en mémoire (« aucun dossier rattaché ») et se referme à la reprise suivante |
 | « 📥 Importer un projet KiCad (.zip)… » | | Lit l'archive dans la page, crée le projet (même ordre que « ✨ Créer et initialiser le projet » ; sans nom saisi, prend celui du projet KiCad), y enregistre le schéma et la carte convertis, puis liste les écarts | KiCad 9 et 10 ; un fichier plus ancien est lu au mieux et le message le dit. Archive de 512 Mo au plus, 128 Mo par fichier (au-delà, l'onglet manquerait de mémoire), ZIP64 et archives chiffrées refusés. Sans dossier accessible (projet virtuel) : refusé |
 | Case « Ajouter ses symboles et empreintes à la LIB » | | Décochée par défaut. Cochée, verse les symboles (`lib_empreinte_schematique`) et les empreintes (`lib_empreinte_pcb`) du projet KiCad dans la LIB | Demande le serveur ; un nom existant est gardé tel quel (jamais d'écrasement) ; une empreinte que le contrôle de la LIB refuse n'est pas proposée |
@@ -301,6 +301,7 @@ L'accueil (`index.html`) s'ouvre en double-clic, sans serveur ; le serveur ajout
 | `<projet>/<nom>-PCB.json` | Document de la carte | |
 | `<projet>/<nom>-IPC.json` | Modèle traduit d'une carte IPC-2581 reçue (visionneuse) | Peut être absent |
 | `<projet>/<nom>-SCH.brouillon.json`, `-PCB.brouillon.json` | Sauvegarde automatique toutes les 30 s | Ignorée par git (dans `PROJETS`) ; effacée à l'enregistrement |
+| `<projet>/ressources/` | Données utiles au projet, rangées à la main : datasheets, captures de schémas ou de diagrammes, notes. Claude les lit par le MCP (voir [Claude et le MCP](11-claude-mcp.md)) | Créé avec le projet (avec un `.gitkeep`, pour que git le garde vide) ; un projet plus ancien le reçoit au prochain « Enregistrer » de son schéma ou de sa carte par le serveur (ou en le créant à la main) |
 | `<projet>/datasheets/` | PDF de datasheets téléchargés depuis la recherche de composants (50 Mo au plus par fichier) | Sans projet, ils vont dans `_communs/datasheets` de la racine des projets ; téléchargement réservé à l'écoute locale |
 | `profils/<nom>.json` | Préférences d'un utilisateur (format `cao-profil-1`) | Voir la section suivante |
 | `profils/fabricants/` | Profils de fabricants (`generique`, `jlcpcb`, `pcbway`, `eurocircuits`) | Utilisés par l'Éditeur PCB : voir [le chapitre PCB](04-editeur-pcb-fabrication.md) |

@@ -427,6 +427,15 @@ function projdCreerServeur(nom, dest){
       return etat;
     });
 }
+/* Le dossier ressources/ d'un projet neuf (datasheets, captures, notes, que Claude lit
+   par le MCP) ; .gitkeep : git ne garde pas un dossier vide. Au mieux : un refus
+   n'empeche pas la creation du projet. Le serveur fait de meme (projets.rs). */
+function projdRessources(h){
+  if(!h || typeof h.getDirectoryHandle !== "function") return Promise.resolve();
+  return h.getDirectoryHandle("ressources", {create: true})
+    .then(function(r){ return r.getFileHandle(".gitkeep", {create: true}); })
+    .catch(function(){});
+}
 /* Cree un projet au sein d'un dossier parent via File System Access.
    Cree le sous-dossier nom/ et y depose projet.cao.json. */
 function projdCreerDansParent(parentHandle, nom){
@@ -440,6 +449,8 @@ function projdCreerDansParent(parentHandle, nom){
   }).then(function(childHandle){
     const f = projdNeuf(v);
     return projdEcrireFichierHandle(childHandle, PROJD_FICHIER, f).then(function(){
+      return projdRessources(childHandle);
+    }).then(function(){
       PROJD_HANDLE = childHandle;
       PROJD_ATTENTE = null;
       const nomChemin = (parentHandle.name ? parentHandle.name + "/" : "") + childHandle.name;
@@ -482,7 +493,7 @@ function projdAdopterHandle(h, creer, nomImpose){
         neuf = true;
         const nom = projNomValide(nomImpose) || projNomValide(h.name) || "projet";
         const f = projdNeuf(nom);
-        return projdEcrireFichierHandle(h,PROJD_FICHIER,f).then(function(){ return f; });
+        return projdEcrireFichierHandle(h,PROJD_FICHIER,f).then(function(){ return projdRessources(h); }).then(function(){ return f; });
       });
     });
   }).then(function(f){

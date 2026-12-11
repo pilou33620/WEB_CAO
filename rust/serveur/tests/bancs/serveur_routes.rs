@@ -735,6 +735,36 @@ fn projets() {
     assert!(st == 200 && std::path::Path::new(&format!("{autre}/projet.cao.json")).is_file(), "{}", dumps(&rep));
     assert_eq!(tmp(&autre), 0);
 
+    // 47 bis. ressources/ naît avec le projet (.gitkeep : git ne garde pas un dossier vide) ;
+    // /api/projet liste ressources/ et datasheets/, /api/projet/ressource rend un fichier :
+    // image ou PDF en base64, texte coupé à 90 Ko, rien hors de ces deux dossiers.
+    assert!(std::path::Path::new(&format!("{autre}/ressources/.gitkeep")).is_file());
+    assert!(std::path::Path::new(&format!("{dossier}/ressources/.gitkeep")).is_file(), "un projet d'avant : a l'enregistrement d'un document");
+    ecrire(format!("{autre}/ressources/schema bloc.png"), "\u{89}PNG");
+    ecrire(format!("{autre}/ressources/notes/brochage.md"), format!("U1 = STM32{}", "é".repeat(50000)));
+    ecrire(format!("{autre}/datasheets/LM358.pdf"), "%PDF-1.4");
+    ecrire(format!("{autre}/ressources/data.bin"), [0xffu8, 0xfe, 0].as_slice());
+    let (_, lu) = req("GET", &format!("/api/projet?chemin={}", quote(&autre)), "", &[]);
+    let fichiers: Vec<&str> = lu["ressources"].as_liste().unwrap().iter().map(|f| f["fichier"].as_str().unwrap()).collect();
+    assert_eq!(fichiers, ["ressources/data.bin", "ressources/notes/brochage.md", "ressources/schema bloc.png", "datasheets/LM358.pdf"]);
+    let res = |f: &str| req("GET", &format!("/api/projet/ressource?chemin={}&fichier={}", quote(&autre), quote(f)), "", &[]);
+    let (st, rep) = res("ressources/schema bloc.png");
+    assert!(st == 200 && rep["type"].as_str() == Some("image/png") && rep["base64"].as_str() == Some("wolQTkc="), "{}", dumps(&rep));
+    assert_eq!(res("datasheets/LM358.pdf").1["base64"].as_str(), Some("JVBERi0xLjQ="));
+    let (st, rep) = res("ressources/notes/brochage.md");
+    let texte = rep["texte"].as_str().unwrap();
+    assert!(st == 200 && texte.starts_with("U1 = STM32é") && texte.len() <= 90 * 1024 && rep["tronque"] == Json::Bool(true));
+    assert_eq!(res("ressources/data.bin").0, 415);
+    assert_eq!(res("ressources/absent.png").0, 404);
+    for refuse in ["ressources/../projet.cao.json", "projet.cao.json", "autre-SCH.json", "ressources/.gitkeep", "ressources", "/etc/passwd"] {
+        assert_eq!(res(refuse).0, 400, "{refuse}");
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(format!("{autre}/projet.cao.json"), format!("{autre}/ressources/lien.md")).unwrap();
+        assert_eq!(res("ressources/lien.md").0, 403);
+    }
+
     // 48. Liste des projets : un sous-dossier illisible ne la vide plus ; ni lien
     // symbolique ni dossier cache ; un projet.cao.json qui n'est pas un objet est liste
     // sous son nom de dossier (plus de 500).
