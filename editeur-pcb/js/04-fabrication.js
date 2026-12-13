@@ -1565,7 +1565,7 @@ function jlcCplLignes(){
 /* CPL au gabarit .xlsx de JLCPCB (JLCSMT_Sample_CPL) : en-tête jaune gras, cellules
    centrées à bordure fine, rotation numérique. Classeur minimal, chaînes en ligne. */
 function jlcCplXlsx(){
-  const esc=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  // esc : celui de commun/echappe.js ; ses &quot; &#39; &#96; sont aussi du XML valide
   const col="ABCDE", larg=[13.56,16.22,14.44,12.33,14.11];
   const rows=jlcCplLignes().map((r,i)=>'<row r="'+(i+1)+'">'+r.map((v,j)=>{
     const ref=col[j]+(i+1), st=i?2:1;

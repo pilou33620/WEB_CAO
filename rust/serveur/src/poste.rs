@@ -19,6 +19,8 @@ use crate::obj;
 /// Taille maximale d'un corps POST : les arguments d'outil sont minuscules.
 pub const MAX_CORPS: usize = 64 * 1024;
 pub const DETAIL_INTERNE: &str = "Erreur interne (details dans le terminal du serveur)";
+/// La politique de contenu de toute réponse (un PDF ne garde que frame-ancestors).
+pub const CSP: &str = "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
 
 // Fichiers statiques : liste blanche (REGLES-NOUVEAU-WEB-TOOL §3.1). Ne sort que
 // ce que les pages chargent : leur .html, leurs js/ et css/, commun/, le manuel, les regles,
@@ -310,6 +312,12 @@ impl Poste {
         let mut rendu = rendu;
         // un seul Cache-Control, le même pour tout : les réponses de la garde et du pilote en portent déjà un
         rendu.entetes.retain(|(k, _)| !k.eq_ignore_ascii_case("Cache-Control"));
+        /* Un XSS laisse moins de prise : ni plugin (<object>, <embed>), ni <base> qui
+           détourne les adresses relatives, ni formulaire qui poste ailleurs. Pas de
+           script-src : ~740 gestionnaires en ligne et les monofichiers (scripts en ligne)
+           ne passeraient plus. Pas sur un PDF : son visionneur intégré est un plugin. */
+        let pdf = rendu.entetes.iter().any(|(k, v)| k.eq_ignore_ascii_case("Content-Type") && v.starts_with("application/pdf"));
+        let csp = if pdf { "frame-ancestors 'self'" } else { CSP };
         rendu
             .entete("Cache-Control", "no-cache, no-store, must-revalidate")
             .entete("Pragma", "no-cache")
@@ -318,7 +326,7 @@ impl Poste {
             .entete("X-Content-Type-Options", "nosniff")
             // Pas d'affichage dans le cadre d'un autre site : un clic piégé sur « Appliquer » du panneau Claude
             .entete("X-Frame-Options", "SAMEORIGIN")
-            .entete("Content-Security-Policy", "frame-ancestors 'self'")
+            .entete("Content-Security-Policy", csp)
     }
 
     /// La requete vient-elle de ce poste (boucle locale) ?
