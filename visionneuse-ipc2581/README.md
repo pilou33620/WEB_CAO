@@ -57,7 +57,11 @@ et ceux du dossier partagé, identiques aux autres outils :
 ../commun/projet-disque.js        le dossier du projet, où la carte se range
 ../commun/simulation-em.js        le panneau de simulation EM : saisie, envoi
                                   au serveur, courbe, exports. L'éditeur PCB
-                                  charge exactement le même
+                                  charge exactement le même. C'est le socle :
+                                  les familles suivent, dans cet ordre,
+                                  simulation-em-si.js, -crosstalk.js, -pi.js,
+                                  -rf.js, -oeil.js, -audit.js, et
+                                  simulation-em-panneau.js en dernier
 ../commun/simulation-em.css       habillage de ce panneau
 ../commun/simulation-rapport.css, simulation-rapport.js
                                   le rapport d'une simulation (copier, imprimer, enregistrer)
