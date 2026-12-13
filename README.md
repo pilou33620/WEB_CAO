@@ -180,6 +180,7 @@ Côté navigateur, JavaScript standard, sans dépendance. Côté serveur, Rust (
 
 ```bash
 cargo run -p outils --bin build-monofichier -- editeur-pcb && node editeur-pcb/test/harness.js
+node editeur-pcb/test/harness.js paires   # une seule famille d'essais (editeur-pcb/test/essais-*.js)
 cargo run -p outils --bin build-monofichier -- editeur-schematique && node editeur-schematique/test/harness.js
 cargo test -p outils --test banc_ruban -- --ignored --nocapture   # le ruban des deux éditeurs, dans Chromium s'il est installé
 node visionneuse-ipc2581/test/harness-sim.js

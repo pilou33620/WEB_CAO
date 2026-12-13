@@ -151,7 +151,11 @@ js/51-bus.js             routage de plusieurs pistes à la fois (bus)
 ../rust/outils           les outils de construction, en Rust : build-monofichier
                          assemble le tout dans dist/, fonte-plans réduit
                          Liberation Sans à la fonte des plans
-test/harness.js          banc d'essai sans navigateur
+test/harness.js          banc d'essai sans navigateur : lance les familles
+                         dans l'ordre (ou celles nommées en argument)
+test/commun.js           ce qu'elles partagent : bundle chargé, T/TA,
+                         décors communs, bilan final
+test/essais-*.js         les familles d'essais, une par thème
 ../rust/outils/tests/banc_ipc2581_export.rs  relit les exports IPC-2581 écrits
                          par le banc d'essai par la chaîne de la visionneuse
                          (le lecteur IPC-2581, caisse ipc2581),
@@ -3748,7 +3752,15 @@ n'est écrit à la fermeture : une requête partie de `pagehide` est bornée à
 
 ```
 cargo run -p outils --bin build-monofichier -- editeur-pcb && node test/harness.js
+node test/harness.js paires          # une famille (essais-paires.js) ; « sim » : toutes les sim-…
+node test/essais-paires.js           # la même, lancée directement
 ```
+
+Le banc est découpé en familles (`test/essais-<famille>.js`, liste dans
+`test/harness.js`) ; ce qu'elles partagent est dans `test/commun.js`. Le banc
+complet les lance dans l'ordre : certaines reprennent la carte laissée par la
+précédente (`fabrication` et `import` ont besoin de `base`), et c'est lui qui
+fait foi.
 
 Le banc s'appuie sur le DOM minimal partagé (`../commun/test/dom-stub.js`),
 exécute `dist/pcb.js` et couvre : import de netlist, boîtiers nommés

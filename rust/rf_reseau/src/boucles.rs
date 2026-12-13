@@ -144,7 +144,7 @@ mod essais {
         assert!((l / attendu - 1.0).abs() < 0.02, "carré : {l} au lieu de {attendu}");
     }
 
-    /// La piste de référence (aussi dans editeur-pcb/test/harness.js) : 10 mm à 0,2 mm du plan,
+    /// La piste de référence (aussi dans editeur-pcb/test/essais-controles.js) : 10 mm à 0,2 mm du plan,
     /// largeur 0,3, deux vias de rayon 0,15 aux bouts. Proche du microruban, 0,35 nH/mm.
     #[test]
     fn la_piste_de_reference_sur_son_plan() {

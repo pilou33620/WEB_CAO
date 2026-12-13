@@ -5,7 +5,8 @@
 //!
 //! Utile pour distribuer l'éditeur : un seul fichier à envoyer, à archiver ou à
 //! ouvrir en double-clic. Le développement, lui, se fait sur les fichiers séparés.
-//! dist/pcb.js et dist/schema.js sont les bundles JavaScript seuls, chargés par test/harness.js.
+//! dist/pcb.js et dist/schema.js sont les bundles JavaScript seuls, chargés par test/harness.js
+//! (pour le PCB, par test/commun.js, que harness.js et chaque famille essais-*.js chargent).
 //!
 //! La mécanique est dans outils::monofichier, partagée par les deux éditeurs.
 

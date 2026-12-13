@@ -19,7 +19,7 @@
    CE QUI N'EST PAS ICI : le solveur, qui a son propre banc
    (rust/ligne_mom/tests/banc) et ses étalons extérieurs.
 
-   Le style est celui du banc de l'éditeur PCB (editeur-pcb/test/harness.js) :
+   Le style est celui du banc de l'éditeur PCB (editeur-pcb/test/harness.js et commun.js) :
    pas de framework, un décompte à la fin, un code de retour.
    ============================================================================= */
 "use strict";

@@ -27,7 +27,7 @@
    relance l'analyse de carte pour le verdict « decouplage » (résonance, λ/40).
 
    LA COPIE JS EST TENUE AU CHIFFRE PRÈS : la piste de référence vaut
-   3,3667 nH dans `boucles::essais` (Rust) et dans harness.js. Toucher l'une
+   3,3667 nH dans `boucles::essais` (Rust) et dans test/essais-controles.js. Toucher l'une
    sans l'autre fait tomber un des deux essais.
    ========================================================================== */
 const BCL={vias:true, pistes:true, anim:true, serveurL:null, diag:null,
