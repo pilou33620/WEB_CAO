@@ -1180,7 +1180,7 @@ function simOeilAmiTexte(am){
   for(const [cle,nom] of [["emetteur","émetteur"],["recepteur","récepteur"]]){
     const e=ex[cle];
     if(!e)continue;
-    const outs=Object.keys(e.parametres_out||{}).map(k=>k+" = "+esc(String(e.parametres_out[k]))).join(", ");
+    const outs=Object.keys(e.parametres_out||{}).map(k=>esc(k)+" = "+esc(String(e.parametres_out[k]))).join(", ");
     t+="<br><small>"+nom+" : "+esc(e.bibliotheque)+" — "+
        (!e.chargee?"non chargée":e.init===false?"AMI_Init en échec":e.init?"AMI_Init ok"+
          (e.init_returns_impulse===false?" (impulsion non modifiée)":"")+(e.getwave?", AMI_GetWave par blocs":", sans GetWave"):"non exécutée")+

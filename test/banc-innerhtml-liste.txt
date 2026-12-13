@@ -29,9 +29,9 @@ commun/regles-controle.js | document.getElementById("reglesCtlListe").innerHTML 
 
 commun/reperage.js | box.innerHTML=RP.q.res.map((t,i)=>
 
-commun/simulation-em.js | sel.innerHTML='<option value="">'+invite+'</option>'+comps.map(c=>
-commun/simulation-em.js | lect.innerHTML = '<b>f = ' + simPDNFormatFreq(fCur) + '</b> · <b>|Z| = ' + simPDNFormatZ(zCur) + '</b> (' + margeHtml + ')';
-commun/simulation-em.js | cavLect.innerHTML = '<b>X = ' + xMm.toFixed(1) + ' mm, Y = ' + yMm.toFixed(1) + ' mm</b> · |V| = <b>' + vPct + '%</b> (' + qualif + ')';
+commun/simulation-em-si.js | sel.innerHTML='<option value="">'+invite+'</option>'+comps.map(c=>
+commun/simulation-em-pi.js | lect.innerHTML = '<b>f = ' + simPDNFormatFreq(fCur) + '</b> · <b>|Z| = ' + simPDNFormatZ(zCur) + '</b> (' + margeHtml + ')';
+commun/simulation-em-pi.js | cavLect.innerHTML = '<b>X = ' + xMm.toFixed(1) + ' mm, Y = ' + yMm.toFixed(1) + ' mm</b> · |V| = <b>' + vPct + '%</b> (' + qualif + ')';
 
 commun/simulation-rapport.js | mod.innerHTML= '<div class="rap-box" role="dialog" aria-modal="true" aria-label="Rapport de simulation">'+
 
