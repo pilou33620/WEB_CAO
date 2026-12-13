@@ -58,6 +58,13 @@ const FICHIERS=[
   /* les panneaux : rien n'y tourne au chargement (que des déclarations) ; le détail d'un composant s'y éprouve */
   path.join(RACINE,"js","05-panneaux.js"),
   path.join(RACINE,"..","commun","simulation-em.js"),
+  path.join(RACINE,"..","commun","simulation-em-si.js"),
+  path.join(RACINE,"..","commun","simulation-em-crosstalk.js"),
+  path.join(RACINE,"..","commun","simulation-em-pi.js"),
+  path.join(RACINE,"..","commun","simulation-em-rf.js"),
+  path.join(RACINE,"..","commun","simulation-em-oeil.js"),
+  path.join(RACINE,"..","commun","simulation-em-audit.js"),
+  path.join(RACINE,"..","commun","simulation-em-panneau.js"),
   path.join(RACINE,"..","commun","simulation-datasheet.js"),
   path.join(RACINE,"js","07-simulation.js"),
   /* dossier méca : la visionneuse emprunte le PDF des plans de l'éditeur

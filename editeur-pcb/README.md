@@ -180,7 +180,10 @@ Ces fichiers viennent du dossier partagé, à la racine du dépôt :
 ../commun/simulation-em.js   le panneau lui-même : saisie, envoi au serveur,
                          courbe, exports — paramétré par l'adaptateur de
                          js/19-simulation.js. La visionneuse IPC-2581 charge
-                         exactement le même
+                         exactement le même. C'est le socle : les familles
+                         suivent, dans cet ordre, simulation-em-si.js,
+                         -crosstalk.js, -pi.js, -rf.js, -oeil.js, -audit.js,
+                         et simulation-em-panneau.js en dernier
 ../commun/dossier-meca.js  dossier mécanique : le calcul et la feuille « Plan
                          mécanique », communs avec la visionneuse
 ../commun/export-step.js la carte en STEP (assemblage 3D), commune avec la

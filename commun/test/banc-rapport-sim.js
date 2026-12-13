@@ -14,7 +14,9 @@ const fs=require("fs"), path=require("path");
 require(path.join(__dirname,"dom-stub.js")).install({panels:{}, canvasId:"cv"});
 
 const C=path.join(__dirname,"..");
-const code=["echappe.js","classes-interface.js","simulation-em.js","simulation-rapport.js"]
+const code=["echappe.js","classes-interface.js",
+            "simulation-em.js","simulation-em-si.js","simulation-em-crosstalk.js","simulation-em-pi.js","simulation-em-rf.js","simulation-em-oeil.js","simulation-em-audit.js","simulation-em-panneau.js",
+            "simulation-rapport.js"]
   .map(f=>fs.readFileSync(path.join(C,f),"utf8").replace(/^"use strict";\s*$/m,""))
   .join("\n;\n");
 /* Le "use strict" de chaque fichier est retiré, et ce banc n'en a pas : en
