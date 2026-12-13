@@ -10,8 +10,8 @@ doctest = false # les schémas indentés des commentaires ne sont pas du code
 [dependencies]
 em = { path = "../em" }
 ligne_mom = { path = "../ligne_mom" }
-# son module `pyth` : int(), repr() et l'iteration de Python sur un document, deja portes
-dc_solver = { path = "../dc_solver" }
+# int(), repr() et l'iteration de Python sur un document, deja portes
+commun_json = { path = "../commun_json" }
 faer = "0.24"          # LU denses et creuse (numpy.linalg, scipy.sparse.linalg.splu), comme em et ligne_mom
 
 # python/test/banc-rf.py et ce que les autres bancs attendaient de rf_reseau : comme eux, pas

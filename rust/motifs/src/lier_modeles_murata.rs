@@ -739,19 +739,5 @@ fn lisible(valeur: Option<f64>, reference: &str) -> String {
 
 /// "%g" % x : six chiffres significatifs, zéros de fin ôtés, exposant hors de 1e-4 .. 1e6.
 pub fn format_g(x: f64) -> String {
-    if x.is_nan() {
-        return "nan".into();
-    }
-    if x.is_infinite() {
-        return if x > 0.0 { "inf" } else { "-inf" }.into();
-    }
-    let e = format!("{x:.5e}");
-    let (mantisse, exposant) = e.split_once('e').unwrap_or((&e, "0"));
-    let exposant: i32 = exposant.parse().unwrap_or(0);
-    let sans_zeros = |t: String| if t.contains('.') { t.trim_end_matches('0').trim_end_matches('.').to_string() } else { t };
-    if (-4..6).contains(&exposant) {
-        sans_zeros(format!("{:.*}", (5 - exposant) as usize, x))
-    } else {
-        format!("{}e{}{:02}", sans_zeros(mantisse.to_string()), if exposant < 0 { '-' } else { '+' }, exposant.abs())
-    }
+    commun_json::fmt_g(x, 6)
 }

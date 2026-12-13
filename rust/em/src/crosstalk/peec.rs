@@ -781,7 +781,7 @@ pub fn chaine_piste(segments: &[Piece], tol: f64) -> Vec<Piece> {
 /// retenues, notes) ou (None, [], raison).
 pub fn scene_fente(maillage: &Json, couches: &[Json], agresseur: &[Trc], victimes: &[(String, Vec<Trc>)]) -> (Option<Scene>, Vec<String>, String) {
     let incomplete = || (None, Vec::new(), "image du plan incomplète".to_string());
-    let lire = |cle: &str| dc_solver::pyth::float_py(&maillage[cle]).ok();
+    let lire = |cle: &str| commun_json::float_py(&maillage[cle]).ok();
     let (Some(cx), Some(cy), Some(ux), Some(uy), Some(u_max), Some(v_max), Some(v0), Some(pas)) =
         (lire("x"), lire("y"), lire("ux"), lire("uy"), lire("U"), lire("V"), lire("v0"), lire("pas")) else { return incomplete() };
     let n = py::hypot(ux, uy);
@@ -794,7 +794,7 @@ pub fn scene_fente(maillage: &Json, couches: &[Json], agresseur: &[Trc], victime
         .collect();
     let mut vias = Vec::new();
     for v in els(&maillage["vias"]) {
-        let (Ok(vu), Ok(vv)) = (dc_solver::pyth::float_py(&v["u"]), dc_solver::pyth::float_py(&v["v"])) else { continue };
+        let (Ok(vu), Ok(vv)) = (commun_json::float_py(&v["u"]), commun_json::float_py(&v["v"])) else { continue };
         // shortcut: `couches` en texte est lu comme un seul nom (Python y cherchait une
         // sous-chaine) ; la page envoie une liste ou rien.
         let sur = match &v["couches"] {

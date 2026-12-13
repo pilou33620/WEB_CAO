@@ -2,7 +2,7 @@
 
 use crate::alg::*;
 use crate::{ErreurRF, Res};
-use dc_solver::pyth::repr_py;
+use commun_json::repr_py;
 use em::simulation_em::base::*;
 
 fn unite_f(j: &str) -> Option<f64> {

@@ -142,7 +142,7 @@ pub fn angles(pistes: &[Json], arcs: &[Json], pastilles: &[Json], unite_mm: f64,
         let t = dict(t)?;
         // max(r, eps) : « eps > r » ne se compare pas à un texte
         let r = maxf(&[nombre_ou0(&t["r"]).map_err(|_| {
-            Exc::MalForme(format!("'>' not supported between instances of 'float' and '{}'", dc_solver::pyth::type_py(&t["r"])))
+            Exc::MalForme(format!("'>' not supported between instances of 'float' and '{}'", commun_json::type_py(&t["r"])))
         })?, eps]);
         let (x, y) = (coordonnee(req(t, "x")?)?, coordonnee(req(t, "y")?)?);
         for ij in _cases(case, x, y, x, y, r)? {

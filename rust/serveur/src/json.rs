@@ -3,7 +3,7 @@
 
 use std::fmt::Write as _;
 
-pub use dc_solver::pyth::{float_py, fmt_g, repr_py, str_py};
+pub use commun_json::{de_serde, float_py, fmt_g, repr_py, str_py};
 pub use ipc2581::py::{blanc, dumps, strip, Json, Objet};
 
 /// Un dict de Python, clé par clé dans l'ordre.
@@ -136,7 +136,7 @@ pub fn loads(texte: &str) -> Result<Json, String> {
     if let Some(c) = trop_profond(texte) {
         return Err(format!("maximum recursion depth exceeded while decoding a JSON {} from a unicode string", if c == b'[' { "array" } else { "object" }));
     }
-    dc_solver::pyth::loads(texte).map_err(|e| {
+    commun_json::loads(texte).map_err(|e| {
         let Some((message, octet)) = e.rsplit_once(": char ").and_then(|(m, n)| Some((m, n.parse::<usize>().ok()?))) else { return e };
         let Some(avant) = texte.get(..octet) else { return e };
         let ligne = avant.matches('\n').count() + 1;
@@ -187,23 +187,6 @@ pub fn substitut_seul(texte: &str) -> bool {
         }
     }
     false
-}
-
-/// Ce que rend la passerelle MCP (serde_json), dans le JSON des réponses.
-pub fn de_serde(v: serde_json::Value) -> Json {
-    use serde_json::Value;
-    match v {
-        Value::Null => Json::Nul,
-        Value::Bool(b) => Json::Bool(b),
-        Value::Number(n) => match (n.as_i64(), n.as_f64()) {
-            (Some(i), _) => Json::Entier(i),
-            (None, Some(f)) if n.is_f64() => Json::Flottant(f),
-            _ => Json::GrandEntier(n.to_string()),
-        },
-        Value::String(s) => Json::Texte(s),
-        Value::Array(l) => Json::Liste(l.into_iter().map(de_serde).collect()),
-        Value::Object(o) => Json::Objet(o.into_iter().map(|(k, v)| (k, de_serde(v))).collect()),
-    }
 }
 
 #[cfg(test)]

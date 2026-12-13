@@ -12,7 +12,7 @@ em = { path = "../em" }
 ligne_mom = { path = "../ligne_mom" }
 ibis = { path = "../ibis" }
 # float() et l'iteration de Python sur ce que le navigateur envoie
-dc_solver = { path = "../dc_solver" }
+commun_json = { path = "../commun_json" }
 # np.fft.rfft / irfft, de toute longueur (une periode PRBS n'est pas une puissance de deux)
 rustfft = "6"
 

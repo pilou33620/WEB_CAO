@@ -57,7 +57,7 @@ impl<'a> Doc<'a> {
             if !v.vrai() {
                 return Ok(HashSet::new());
             }
-            Ok(dc_solver::pyth::elements(v)?.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+            Ok(commun_json::elements(v)?.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
         };
         let natures = &d["natures"];
         if natures.vrai() {
@@ -93,7 +93,7 @@ impl<'a> Doc<'a> {
 
 /// Le front d'un net : celui de sa techno, borné par 10 % de la période de sa cadence.
 pub fn tr_effectif(tr_classe: f64, cadence: f64) -> f64 {
-    dc_solver::pyth::min_py(tr_classe, 0.1 / cadence)
+    commun_json::min_py(tr_classe, 0.1 / cadence)
 }
 
 pub fn _pire<'b>(verdicts: impl IntoIterator<Item = &'b str>) -> &'static str {

@@ -613,7 +613,7 @@ pub fn y_section(couches: &[Json], section: &Section, objs: &[Json], freqs: &[f6
         for j in i + 1..n {
             let kc = -c_m[i][j] / (c_m[i][i] * c_m[j][j]).sqrt();
             let kl = l_m[i][j] / (l_m[i][i] * l_m[j][j]).sqrt();
-            kb = dc_solver::pyth::max_py(kb, 0.25 * (kl + kc));
+            kb = commun_json::max_py(kb, 0.25 * (kl + kc));
         }
     }
     Ok(Some((ys, FicheSection { kb, z0: lignes.iter().map(|li| li.z0).collect() })))

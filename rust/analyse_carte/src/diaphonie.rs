@@ -185,7 +185,7 @@ pub fn diaphonie(doc: &Doc, couches: &[Json], reg: &Json, unite: f64, notes: &mu
     }
     let mut paires: HashSet<(String, String)> = HashSet::new();
     for pr in doc.liste("paires") {
-        if dc_solver::pyth::len_py(pr)? == 2 {
+        if commun_json::len_py(pr)? == 2 {
             paires.insert(duo(&str_py(&pr[0]), &str_py(&pr[1])));
         }
     }

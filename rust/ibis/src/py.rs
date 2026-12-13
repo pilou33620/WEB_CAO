@@ -3,6 +3,9 @@
 
 use ipc2581::py::blanc;
 
+/// max(a, b) et min(a, b) de Python, « %.Ng » (« %g » : n = 6)
+pub use commun_json::{fmt_g as pct_g, max_py as max, min_py as min};
+
 /// str.splitlines() : les fins de ligne d'Unicode, pas seulement « \n ».
 pub fn splitlines(t: &str) -> Vec<&str> {
     let mut lignes = Vec::new();
@@ -38,55 +41,12 @@ pub fn chiffre(c: char) -> Option<u32> {
     ipc2581::py::float(c.encode_utf8(&mut [0; 4])).map(|v| v as u32)
 }
 
-/// max(a, b) de Python : le premier, sauf si le second est plus grand (un NaN ne l'est pas).
-pub fn max(a: f64, b: f64) -> f64 {
-    if b > a {
-        b
-    } else {
-        a
-    }
-}
-
-/// min(a, b) de Python.
-pub fn min(a: f64, b: f64) -> f64 {
-    if b < a {
-        b
-    } else {
-        a
-    }
-}
-
 /// « %.Nf » : l'ecriture de Rust, sauf « nan ».
 pub fn pct_f(x: f64, n: usize) -> String {
     if x.is_nan() {
         return "nan".into();
     }
     format!("{:.*}", n, x)
-}
-
-/// « %.Ng » (« %g » : n = 6).
-pub fn pct_g(x: f64, n: usize) -> String {
-    if x.is_nan() {
-        return "nan".into();
-    }
-    if x.is_infinite() {
-        return if x > 0.0 { "inf" } else { "-inf" }.into();
-    }
-    let n = n.max(1);
-    let e = format!("{:.*e}", n - 1, x); // « 1.23457e-5 »
-    let (mantisse, exposant) = e.split_once('e').unwrap_or((&e, "0"));
-    let exposant: i32 = exposant.parse().unwrap_or(0);
-    let sans_zeros = |t: &str| -> String {
-        if t.contains('.') {
-            t.trim_end_matches('0').trim_end_matches('.').to_string()
-        } else {
-            t.to_string()
-        }
-    };
-    if exposant >= -4 && exposant < n as i32 {
-        return sans_zeros(&format!("{:.*}", (n as i32 - 1 - exposant) as usize, x));
-    }
-    format!("{}e{}{:02}", sans_zeros(mantisse), if exposant < 0 { '-' } else { '+' }, exposant.abs())
 }
 
 /// int(x) d'un flottant fini, borne a i64 ; None pour un infini (OverflowError) ou un NaN.

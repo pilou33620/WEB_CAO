@@ -1,6 +1,6 @@
 //! Les reglages du document, completes par ceux du gabarit.
 
-use dc_solver::pyth::{elements, float_py};
+use commun_json::{elements, float_py};
 use em::obj;
 use em::simulation_em::base::*;
 

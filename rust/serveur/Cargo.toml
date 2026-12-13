@@ -13,7 +13,8 @@ web_tools_commun = { git = "https://github.com/pilou33620/web_suite", rev = "76e
 # Le lecteur IPC-2581, et `py` (le JSON de Python) : la même révision que les caisses de calcul
 ipc2581 = { git = "https://github.com/pilou33620/web_suite", rev = "76e59aa824fbb826d98c8e7c532d54bc82824e53" }
 em = { path = "../em" }                # /api/simulation, /api/crosstalk
-dc_solver = { path = "../dc_solver" }  # /api/simulation-dc, /api/thermique-composants, et `pyth` (str(), float(), json.loads)
+dc_solver = { path = "../dc_solver" }  # /api/simulation-dc, /api/thermique-composants
+commun_json = { path = "../commun_json" } # str(), float(), json.loads de Python
 rf_reseau = { path = "../rf_reseau" }  # /api/simulation-rf
 oeil = { path = "../oeil" }            # /api/oeil
 motifs = { path = "../motifs" }        # /api/pcb/score-placement, /api/schema/patterns

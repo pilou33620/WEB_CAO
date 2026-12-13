@@ -3,7 +3,7 @@
 use crate::alg::*;
 use crate::touchstone::*;
 use crate::{ErreurRF, Res, MASSE, MAX_ELEMENTS, Y_COURT};
-use dc_solver::pyth::str_py;
+use commun_json::str_py;
 use em::simulation_em::base::*;
 use std::collections::HashMap;
 use std::f64::consts::PI;

@@ -3,7 +3,7 @@
 
 use crate::alg::*;
 use crate::{se, tl, ErreurRF, Res};
-use dc_solver::pyth::{elements, float_py, int_py, str_py};
+use commun_json::{elements, float_py, int_py, str_py};
 use em::simulation_em::base::*;
 use std::collections::HashMap;
 use std::f64::consts::PI;
@@ -187,7 +187,7 @@ pub fn _plaque_3d(w: f64, l: f64, h1: f64, h2: Option<f64>, n: usize, er: f64) -
     // LE PAS SUIT AUSSI LA HAUTEUR AU PLAN : au milieu d'une plaque longue,
     // un panneau plus grand que h ne resout plus l'image. Au moins n panneaux
     // par cote, et un pas median sous h/2.
-    let h_min = h2.map_or(h1, |h2| dc_solver::pyth::min_py(h1, h2));
+    let h_min = h2.map_or(h1, |h2| commun_json::min_py(h1, h2));
 
     let bords = |a: f64| -> Res<Vec<f64>> {
         let q = (PI * a / h_min).ceil();
@@ -312,7 +312,7 @@ pub fn capacite_pastille(couches: &[Json], couche: i64, w_mm: f64, l_mm: f64, ep
     let (h1, h2, er, h_min);
     if geo["kind"].as_str() == Some("strip") {
         (h1, h2, er) = (num(&geo, "y0"), Some(num(&geo, "b") - num(&geo, "y0")), 1.0);
-        h_min = dc_solver::pyth::min_py(h1, h2.unwrap_or(h1));
+        h_min = commun_json::min_py(h1, h2.unwrap_or(h1));
     } else {
         (h1, h2, er) = (num(&info, "h"), None, num(&info, "er"));
         h_min = h1;
@@ -361,7 +361,7 @@ pub fn capacite_surface(couches: &[Json], s: &Json, cache: &mut Cache) -> Res<(f
 /// shortcut: une seule face conduit (celle du plan), pas de rugosite
 pub fn r_peau(f: f64, ep_mm: f64) -> f64 {
     let delta = 1.0 / (PI * f * MU_0 * SIGMA_CU).sqrt();
-    1.0 / (SIGMA_CU * dc_solver::pyth::min_py(ep_mm * 1e-3, delta))
+    1.0 / (SIGMA_CU * commun_json::min_py(ep_mm * 1e-3, delta))
 }
 
 /// Point dans polygone (parite).
@@ -510,7 +510,7 @@ pub fn maillage_zone(couches: &[Json], z: &Json, f_max: f64, cache: &mut Cache) 
     let h = 1e3 * li.h;
     let lam = 1e3 * tl::C_0 / (f_max * li.eps.sqrt());
     let mut s_max = lam / 40.0;
-    let mut s_min = dc_solver::pyth::min_py(s_max, maxf(&[0.02, h / 2.0]));
+    let mut s_min = commun_json::min_py(s_max, maxf(&[0.02, h / 2.0]));
     let acces: Vec<(String, f64, f64)> = els(&z["acces"]).iter().map(|a| (str_py(&a["noeud"]), nb(&a["x"]), nb(&a["y"]))).collect();
 
     let cuivre = |x: f64, y: f64| -> bool {
@@ -538,7 +538,7 @@ pub fn maillage_zone(couches: &[Json], z: &Json, f_max: f64, cache: &mut Cache) 
     let mut niv_max = 0i64;
     let ech: Vec<f64> = (0..5).map(|k| (k as f64 + 0.5) / 5.0).collect();
     for _essai in 0..8 {
-        cote = dc_solver::pyth::max_py(x1 - x0, y1 - y0) * 1.0001;
+        cote = commun_json::max_py(x1 - x0, y1 - y0) * 1.0001;
         if !(cote / s_min > 0.0) {
             // `math.log2` d'un cote nul
             return Err(ErreurRF::interne("ValueError : math domain error"));
@@ -795,8 +795,8 @@ pub fn domaine_validite(couches: &[Json], doc: &Json, cache: &mut Cache, f_fin: 
     for s in els(&doc["pastilles"]) {
         let couche = ent(&s["couche"], 0);
         let (la, lo) = (nb(&s["largeur"]), nb(&s["longueur"]));
-        let cote = dc_solver::pyth::max_py(la, lo);
-        let li = _ligne(couches, couche, maxf(&[dc_solver::pyth::min_py(la, lo), 0.01]), _nombre(&s["cuivre"], 0.035), cache);
+        let cote = commun_json::max_py(la, lo);
+        let li = _ligne(couches, couche, maxf(&[commun_json::min_py(la, lo), 0.01]), _nombre(&s["cuivre"], 0.035), cache);
         if let Some(li) = li.filter(|_| cote > 0.0) {
             let l_eff = cote * 1e-3 + 2.0 * 0.4 * li.h;
             limites.push(obj! {"cause" => "résonance de pastille",
