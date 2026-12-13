@@ -1167,4 +1167,20 @@ T("Assistant ΔI : décoché par défaut, le panneau reste simple (ΔI saisi, un
   } finally { Object.assign(SIM_PDN,{assistantActif:memo.a,evenements:memo.e,fiche:memo.f,result:memo.r,deltaIA:memo.d,deltaIManuel:memo.m,condensateurs:memo.c,chargeInfo:memo.ch,vdd:memo.v,ripplePct:memo.o}); }
 });
 
+/* reFact échappe sa valeur : un nom déjà passé par esc() s'affichait « A&amp;B »,
+   et le lien de la documentation usine en balises brutes. */
+T("Capabilités fabricant : nom du profil échappé une seule fois, lien usine cliquable", () => {
+  const memo = S.rule.mfgProfile;
+  PCB_MFG_PROFILES.essai_esc = Object.assign(JSON.parse(JSON.stringify(PCB_MFG_PROFILES.jlcpcb)),
+    {id:"essai_esc", name:"A&B <zz>", vendorUrl:"https://exemple.test/?a=1&b=2", _custom:true});
+  S.rule.mfgProfile = "essai_esc";
+  try {
+    const h = RE_PAGE.mfg();
+    if(/&amp;amp;|&amp;lt;/.test(h)) throw new Error("nom échappé deux fois");
+    if(h.includes("<zz>")) throw new Error("nom non échappé");
+    if(!h.includes('<a href="https://exemple.test/?a=1&amp;b=2"')) throw new Error("lien usine absent ou affiché en texte");
+    if(h.includes("&lt;a href")) throw new Error("lien usine échappé en texte");
+  } finally { delete PCB_MFG_PROFILES.essai_esc; S.rule.mfgProfile = memo; }
+});
+
 if(require.main===module)require("./commun.js").fin();

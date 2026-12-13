@@ -1311,8 +1311,8 @@ mfg(){
     ? '<div class="mfg-banner ok">✔ Carte 100% conforme aux capabilités technologiques de ' + esc(prof.name) + '</div>'
     : '<div class="mfg-banner warn">⚠ ' + badCount + ' non-conformité(s) détectée(s) pour la fabrication chez ' + esc(prof.name) + ' — le tracé ou les règles dépassent les limites physiques de l\'usine.</div>';
 
-  return reHead("mfg", "Profil fabricant & Capabilités machine (" + esc(prof.name) + ")") +
-    reScope("mfg", "Projet & Fabricant", esc(prof.name)) +
+  return reHead("mfg", "Profil fabricant & Capabilités machine (" + prof.name + ")") +
+    reScope("mfg", "Projet & Fabricant", prof.name) +
     reMfgTabs("caps") +
     '<div class="mfg-rules-banner" style="margin:6px 14px 10px 14px">' +
       '<span>🏭 <b>Rôle des capabilités fabricant :</b> Les capabilités industrielles imposent les <strong>bornes technologiques infranchissables [Min .. Max]</strong> de l\'usine <strong>' + esc(prof.name) + '</strong>. Elles <strong>ne modifient pas vos règles par défaut</strong> de conception (qui définissent votre tracé nominal de travail), mais garantissent que votre PCB ne descendra jamais sous les limites réelles de la machine.</span>' +
@@ -1336,7 +1336,7 @@ mfg(){
       '</div>' +
     '</div>' +
     '<input type="file" id="reMfgFileInput" accept=".json" style="display:none">' +
-    (/^https?:\/\//i.test(prof.vendorUrl||"") ? '<div class="prop">' + reFact("Documentation usine", '<a href="' + esc(prof.vendorUrl) + '" target="_blank" style="color:var(--yellow);text-decoration:underline">' + esc(prof.vendorUrl) + '</a>') + '</div>' : '') +
+    (/^https?:\/\//i.test(prof.vendorUrl||"") ? '<div class="prop"><div><label>Documentation usine</label><div class="reval"><a href="' + esc(prof.vendorUrl) + '" target="_blank" rel="noopener" style="color:var(--yellow);text-decoration:underline">' + esc(prof.vendorUrl) + '</a></div></div></div>' : '') +
     '<div class="cat">Comparatif : Bornes Usine vs Règles par Défaut du Projet</div>' +
     '<div class="mxwrap" style="max-height:220px;overflow-y:auto;margin:6px 0 10px 0">' +
       '<table class="mfg-table">' +
@@ -1406,8 +1406,8 @@ mfg_rules(){
       '<span>Fabricant de référence : <strong>' + esc(prof.name) + '</strong> · Les capabilités de l\'usine imposent les <strong>bornes infranchissables Min et Max</strong>. Les règles de conception ci-dessous définissent vos objectifs cibles pour le projet. La valeur <strong>Typique</strong> est la cote nominale utilisée par le routeur.</span>' +
     '</div>' +
     '<div class="prop two">' +
-      reFact("Fabricant actif", esc(prof.name), "Défini dans l'onglet Capabilités Fabricant") +
-      reFact("Statut des règles", "Min / Typique / Max bornés par " + esc(prof.name)) +
+      reFact("Fabricant actif", prof.name, "Défini dans l'onglet Capabilités Fabricant") +
+      reFact("Statut des règles", "Min / Typique / Max bornés par " + prof.name) +
     '</div>' +
     '<div class="prop">' +
       '<label>Actions sur les règles du projet</label>' +
