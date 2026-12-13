@@ -188,7 +188,7 @@ cargo test --workspace      # solveurs, serveur, outils ; `cargo test -p ligne_m
 cargo test -p outils --test banc_synoptique -- --ignored --nocapture   # (SYNOPTIQUE_CAPTURES=1 : captures) synoptique de chaque schématique de PROJETS/CAO (Chromium)
 ```
 
-Les bancs lisent la LIB à son emplacement par défaut (`../PROJETS/LIB_CAO`). WEB_SUITE_PROJETS étant privé, l'intégration continue ne l'a pas : `rust/serveur/tests/bancs/lib_routes.rs`, `rust/rf_reseau/tests/banc` et `gestion-lib/test/banc-catalogue.js` y sont sautés (avertissement dans le journal) et les routes du serveur tournent sur une LIB factice. Ces trois bancs se lancent sur un poste qui a la LIB (clone fait avec votre compte GitHub, ou `WEB_CAO_LIB=<dossier>`). Un secret `PROJETS_TOKEN` (token en lecture seule sur WEB_SUITE_PROJETS) les remettrait dans l'intégration continue.
+Les bancs lisent la LIB à son emplacement par défaut (`../PROJETS/LIB_CAO`). WEB_SUITE_PROJETS étant privé, l'intégration continue ne l'a pas : sans elle, `rust/serveur/tests/bancs/lib_routes.rs`, `rust/rf_reseau/tests/banc` et `gestion-lib/test/banc-catalogue.js` tournent sur le jeu synthétique versionné `test/fixtures/lib` (composants fabriqués, avec leurs propres valeurs attendues ; avertissement dans le journal). Les valeurs propres aux vrais composants Murata ne s'éprouvent que sur un poste qui a la LIB (clone fait avec votre compte GitHub, ou `WEB_CAO_LIB=<dossier>`), ou avec un secret `PROJETS_TOKEN` (token en lecture seule sur WEB_SUITE_PROJETS) dans l'intégration continue.
 
 </details>
 

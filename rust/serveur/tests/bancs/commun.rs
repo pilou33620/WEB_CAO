@@ -1,5 +1,6 @@
 //! Le socle des bancs du serveur : un serveur lancé dans le processus sur un port libre de
-//! 127.0.0.1, un client HTTP d'une requête, et la LIB des bancs (python/test/lib_essai.py).
+//! 127.0.0.1, un client HTTP d'une requête, et la LIB des bancs (python/test/lib_essai.py),
+//! la vraie ou le jeu synthetique test/fixtures/lib.
 #![allow(dead_code)]
 use std::io::{self, Read, Write};
 use std::net::TcpStream;
@@ -162,27 +163,13 @@ pub fn ecrire(chemin: impl AsRef<Path>, contenu: impl AsRef<[u8]>) {
 // (WEB_SUITE/PROJETS/LIB_CAO), et c'est celle-la que l'outil prend par defaut. Les bancs
 // lisent la meme, ou celle que designe la variable WEB_CAO_LIB ; ils travaillent tous sur
 // une copie jetable, jamais sur la vraie bibliotheque. Sans elle (integration continue sans
-// le depot prive), une LIB factice minimale : les cas qui eprouvent le CONTENU de la vraie
-// sont alors sautes, avec un avertissement.
+// le depot prive), le jeu synthetique versionne test/fixtures/lib : les cas qui eprouvent
+// le CONTENU de la LIB y tournent avec les valeurs attendues de ce jeu-la.
 
 /// Le dossier de la vraie LIB, si ce poste l'a.
 pub fn lib_source() -> Option<PathBuf> {
     let chemin = std::env::var("WEB_CAO_LIB").ok().filter(|c| !c.is_empty()).unwrap_or_else(|| Poste::new(&racine(), true).dossier_lib_defaut());
     Some(PathBuf::from(chemin)).filter(|c| c.join("LIB_composants.csv").is_file())
-}
-
-/// Une LIB factice : de quoi demarrer le serveur et eprouver ses routes et ses securites
-/// sans la vraie bibliotheque.
-fn lib_minimale(cible: &Path) {
-    let colonnes = "Part Name;Part Type;Description;Value;Empreinte PCB;Empreinte Schématique;Modèle Simulation";
-    let mut csv = format!("{colonnes}\r\n");
-    for i in 1..=6 {
-        csv += &format!("R{i};resistor;resistance {i};{i}k;0603;resistor;resistor\r\n");
-    }
-    ecrire(cible.join("LIB_composants.csv"), csv);
-    ecrire(cible.join("lib_empreinte_pcb/0603.json"), r#"{"format": "pcbfp-1", "name": "0603", "pins": 2, "pads": []}"#);
-    ecrire(cible.join("lib_empreinte_schematique/resistor.json"), r#"{"id": "resistor", "prefix": "R"}"#);
-    ecrire(cible.join("lib_simulation/resistor.sub"), ".SUBCKT RESISTOR 1 2\nR1 1 2 {R}\n.ENDS\n");
 }
 
 fn copier(source: &Path, cible: &Path) {
@@ -202,21 +189,16 @@ fn copier(source: &Path, cible: &Path) {
     }
 }
 
-/// Une copie jetable de la LIB dans `dossier`/LIB ; le booléen dit si c'est la vraie.
+/// Une copie jetable de la LIB dans `dossier`/LIB (la vraie, sinon le jeu synthetique) ; le
+/// booléen dit si c'est la vraie.
 pub fn lib_copie(dossier: &str) -> (String, bool) {
     let cible = Path::new(dossier).join("LIB");
-    let reelle = match lib_source() {
-        Some(source) => {
-            copier(&source, &cible);
-            true
-        }
-        None => {
-            println!("[!] LIB introuvable (clonez WEB_SUITE_PROJETS en ../PROJETS, ou indiquez-la par WEB_CAO_LIB) : LIB factice, les cas qui eprouvent son contenu sont sautes.");
-            lib_minimale(&cible);
-            false
-        }
-    };
-    (cible.to_string_lossy().into_owned(), reelle)
+    let source = lib_source();
+    if source.is_none() {
+        println!("[!] LIB reelle absente (clonez WEB_SUITE_PROJETS en ../PROJETS, ou indiquez-la par WEB_CAO_LIB) : jeu synthetique test/fixtures/lib utilise.");
+    }
+    copier(source.as_deref().unwrap_or(Path::new(&format!("{}/test/fixtures/lib", racine()))), &cible);
+    (cible.to_string_lossy().into_owned(), source.is_some())
 }
 
 /// Un poste d'essai en écoute locale : la racine du dépôt, une LIB jetable par défaut et une

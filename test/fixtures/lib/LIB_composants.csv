@@ -1,0 +1,10 @@
+Part Name;Part Type;Description;Par class;Reference designator Prefix;Number Of pins;Maximun Height;Standoof Height;Value;Device type;Part Number;Manufacturer;manufacturer part Number;Vendor;Dielectrique;vendor reference;Source alternative;2nd source P/N;2nd source Manufacturer;3nd source P/N;3nd source Manufacturer;4nd source P/N;4nd source Manufacturer;tolerance;wattage;fréquency;PPM;Voltage Rating;current Rating;Maximum operating temperature;Minimum operating temperature;Package type;Dimenssions;terminal pitch;mounting type;gender;Empreinte PCB;Empreinte Schématique;Modèle Simulation
+RES_ESSAI_10K;Resistor;Résistance d'essai 10k 1% 0603;;R;2;;;10k;;ESR0603-103F;Atelier Fictif;ESR0603-103F;;;;;ESR0603-103G;Atelier Fictif;;;;;1%;0.1W;;;50V;;;;0603;;;SMD;;0603.json;resistor.json;resistor.sub
+CAPA_ESSAI_10P;Capacitor;Condensateur d'essai 10pF C0G 0402;;C;2;;;10pF;;ESC0402C100J;Atelier Fictif;ESC0402C100J;;C0G;;;;;;;;;5%;;;;50V;;;;0402;;;SMD;;0402.json;capacitor.json;ESC0402C100J.sub
+SELF_ESSAI_10N;Inductor;Self bobinée d'essai 10nH 0402;;L;2;;;10nH;;ESL0402N10;Atelier Fictif;ESL0402N10;;;;;;;;;;;2%;;;;;0.5A;;;0402;;;SMD;;0402.json;inductor.json;ESL0402N10.sub
+COMMUT_ESSAI_SPDT;RF Switch;Commutateur RF SPDT d'essai;;U;6;;;;;ESW-SPDT6;Atelier Fictif;ESW-SPDT6;;;;;;;;;;;;;0.1-2.5GHz;;;;;;SC-70-6;;;SMD;;SC-70-6.json;ic.json;ESSAI_SPDT_J1-J2.s3p
+TRAN_NPN_ESSAI;Transistor;Transistor NPN d'essai SOT-23;;Q;3;;;;;ETN100;Atelier Fictif;ETN100;;;;;;;;;;;;;;;;;;;SOT-23;;;SMD;;SOT-23.json;npn.json;bjt_npn.sub
+TRAN_MOS_ESSAI;Transistor;MOSFET canal N d'essai SOT-23;;Q;3;;;;;ETM200;Atelier Fictif;ETM200;;;;;;;;;;;;;;;;;;;SOT-23;;;SMD;;SOT-23.json;nmos.json;
+TRAN_DNPN_ESSAI;Transistor;Transistor numérique d'essai SOT-23;;Q;3;;;;;DTC100ESSAI;Atelier Fictif;DTC100ESSAI;;;;;;;;;;;;;;;;;;;SOT-23;;;SMD;;SOT-23.json;npn.json;
+REG_ESSAI_LDO;Regulator;Régulateur LDO 3.3V d'essai SOT-23-5;;U;5;;;3.3V;;LP2980AIM5X-3.3;;LP2980AIM5X-3.3;;;;;;;;;;;;;;;;;;;SOT-23-5;;;SMD;;SOT-23-5.json;regulator.json;
+REG_ESSAI_DFN;Regulator;Régulateur LDO d'essai DFN-8;;U;8;;;;;ELD800;Atelier Fictif;ELD800;;;;;;;;;;;;;;;;;;;DFN-8;;;SMD;;DFN-8.json;regulator.json;

@@ -2,7 +2,8 @@
 /* =============================================================================
    gestion-lib/test/banc-catalogue.js
    Banc d'essai du catalogue de Gestion LIB : lecture du CSV réel et barre de
-   recherche (obtenirComposantsFiltres), sans navigateur.
+   recherche (obtenirComposantsFiltres), sans navigateur. Sans la LIB réelle,
+   sur le jeu synthétique test/fixtures/lib, avec les valeurs de ce jeu.
 
        node gestion-lib/test/banc-catalogue.js
    ============================================================================= */
@@ -47,12 +48,35 @@ vm.runInContext(
 
 /* La LIB réelle, comme web_CAO.dossier_lib_defaut() la trouve : WEB_CAO_LIB,
    sinon LIB/ à côté de l'outil, sinon celle de WEB_SUITE (../PROJETS/LIB_CAO,
-   clonée à cet endroit par ci.yml). Lecture seule. */
+   clonée à cet endroit par ci.yml). Sans elle, le jeu synthétique versionné
+   test/fixtures/lib. Lecture seule. */
 const RACINE = path.join(__dirname, "..", "..");
-const LIB = [process.env.WEB_CAO_LIB, path.join(RACINE, "LIB"),
-             path.join(RACINE, "..", "PROJETS", "LIB_CAO")]
+const REELLE = [process.env.WEB_CAO_LIB, path.join(RACINE, "LIB"),
+                path.join(RACINE, "..", "PROJETS", "LIB_CAO")]
   .find(d => d && fs.existsSync(path.join(d, "LIB_composants.csv")));
-if (!LIB) throw new Error("LIB introuvable : clonez WEB_SUITE_PROJETS en ../PROJETS");
+if (!REELLE) console.warn("[!] LIB réelle absente : jeu synthétique test/fixtures/lib utilisé");
+const LIB = REELLE || path.join(RACINE, "test", "fixtures", "lib");
+/* Ce que chaque LIB doit rendre : les références Murata et les brochages
+   relevés de la vraie, ou les composants fabriqués du jeu synthétique. */
+const ATTENDU = REELLE ? {
+  minimum: 501, famille: "GCM155", complete: "gcm1555c1hr70wa16d", fabricant: "murata", remplis: 15,
+  brochages: [["TRAN_NPN_BC847B_185", "B=1,E=2,C=3", "BC847B en SOT-23 : B=1,E=2,C=3"],
+              ["TRAN_PNP_BC857C", "B=1,E=2,C=3", "BC857C en SOT-23 : B=1,E=2,C=3"],
+              ["TRAN_MOS-BSS123", "G=1,S=2,D=3", "BSS123 en SOT-23 : G=1,S=2,D=3"],
+              ["AOP_OPA369AIDCKT", "IN+=1,V-=2,IN-=3,OUT=4,V+=5", "OPA369 SC70-5 : brochage de la datasheet (OUT=4)"],
+              ["AOP_LMC7215IM5", "OUT=1,V+=2,IN+=3,IN-=4,V-=5", "LMC7215 SOT-23-5 : V+ en 2, V- en 5"],
+              ["REG_LM78L05ACMX", "OUT=1,GND=2/3/6/7,IN=8,NC=4/5", "LM78L05 en SO-8 : masses multiples"],
+              ["REG_LP2980AIM5X-3.3", "IN=1/3,GND=2,OUT=5,NC=4", "LP2980 : ON/OFF relié à l'entrée"],
+              ["TRAN_DNPN_DTC144EKAT146", "", "Transistor numérique : brochage laissé à la main"],
+              ["REG_LD39050PU25R", "", "Boîtier sans règle de famille ni référence connue : rien"]]
+} : {
+  minimum: 9, famille: "ESC0402", complete: "esc0402c100j", fabricant: "atelier fictif", remplis: 3,
+  brochages: [["TRAN_NPN_ESSAI", "B=1,E=2,C=3", "NPN d'essai en SOT-23 : B=1,E=2,C=3"],
+              ["TRAN_MOS_ESSAI", "G=1,S=2,D=3", "MOSFET d'essai en SOT-23 : G=1,S=2,D=3"],
+              ["REG_ESSAI_LDO", "IN=1/3,GND=2,OUT=5,NC=4", "LP2980 (référence relevée) : ON/OFF relié à l'entrée"],
+              ["TRAN_DNPN_ESSAI", "", "Transistor numérique : brochage laissé à la main"],
+              ["REG_ESSAI_DFN", "", "Boîtier sans règle de famille ni référence connue : rien"]]
+};
 const csv = fs.readFileSync(path.join(LIB, "LIB_composants.csv"), "utf8");
 vm.runInContext("parserCsvBrut", sandbox)(csv);
 
@@ -67,8 +91,8 @@ function chercher(q) {
 
 console.log("— Démarrage des tests banc-catalogue.js —");
 
-assert(etat.composants.length > 500,
-  "Le catalogue réel se lit (" + etat.composants.length + " composants)");
+assert(REELLE ? etat.composants.length >= ATTENDU.minimum : etat.composants.length === ATTENDU.minimum,
+  "Le catalogue se lit (" + etat.composants.length + " composants)");
 assert(etat.colonnes.includes("Part Number"),
   "La colonne « Part Number » existe sous ce nom exact");
 
@@ -77,11 +101,11 @@ assert(tous === etat.composants.length, "Recherche vide : tout le catalogue");
 
 /* Le défaut corrigé : la recherche lisait une colonne « Part Number » suivie
    d'une espace, qui n'existe pas. Aucune référence fabricant ne sortait. */
-const attenduGcm = etat.composants.filter(c => /GCM155/i.test(c["Part Number"] || "")).length;
-assert(attenduGcm > 0, "Le catalogue contient des références GCM155 (" + attenduGcm + ")");
-assert(chercher("GCM155").length >= attenduGcm,
-  "« GCM155 » trouve les références fabricant Murata (" + chercher("GCM155").length + ")");
-assert(chercher("gcm1555c1hr70wa16d").length === 1,
+const attenduGcm = etat.composants.filter(c => new RegExp(ATTENDU.famille, "i").test(c["Part Number"] || "")).length;
+assert(attenduGcm > 0, "Le catalogue contient des références " + ATTENDU.famille + " (" + attenduGcm + ")");
+assert(chercher(ATTENDU.famille).length >= attenduGcm,
+  "« " + ATTENDU.famille + " » trouve les références fabricant (" + chercher(ATTENDU.famille).length + ")");
+assert(chercher(ATTENDU.complete).length === 1,
   "Une référence fabricant complète, en minuscules, trouve son composant");
 
 const avec2nde = etat.composants.find(c => (c["2nd source P/N"] || "").trim().length > 3);
@@ -94,7 +118,7 @@ if (avec2nde) {
 
 // Les recherches qui marchaient déjà marchent toujours
 assert(chercher("0402").length > 0, "Recherche par boîtier (0402)");
-assert(chercher("murata").length > 0, "Recherche par fabricant (Murata)");
+assert(chercher(ATTENDU.fabricant).length > 0, "Recherche par fabricant (" + ATTENDU.fabricant + ")");
 assert(chercher("zzzz_introuvable").length === 0, "Une recherche sans réponse ne rend rien");
 
 /* Auto-association : l'ordre des tests de boîtier. « TSSOP8 » et « MSOP8 »
@@ -141,21 +165,13 @@ for (const c of reels) delete c["Brochage"];
 const parNom = n => reels.find(c => c["Part Name"] === n);
 vm.runInContext("autoAssocierCatalogue", sandbox)(reels);
 const br = n => (parNom(n) || {})["Brochage"] || "";
-assert(br("TRAN_NPN_BC847B_185") === "B=1,E=2,C=3", "BC847B en SOT-23 : B=1,E=2,C=3");
-assert(br("TRAN_PNP_BC857C") === "B=1,E=2,C=3", "BC857C en SOT-23 : B=1,E=2,C=3");
-assert(br("TRAN_MOS-BSS123") === "G=1,S=2,D=3", "BSS123 en SOT-23 : G=1,S=2,D=3");
-assert(br("AOP_OPA369AIDCKT") === "IN+=1,V-=2,IN-=3,OUT=4,V+=5", "OPA369 SC70-5 : brochage de la datasheet (OUT=4)");
-assert(br("AOP_LMC7215IM5") === "OUT=1,V+=2,IN+=3,IN-=4,V-=5", "LMC7215 SOT-23-5 : V+ en 2, V- en 5");
-assert(br("REG_LM78L05ACMX") === "OUT=1,GND=2/3/6/7,IN=8,NC=4/5", "LM78L05 en SO-8 : masses multiples");
-assert(br("REG_LP2980AIM5X-3.3") === "IN=1/3,GND=2,OUT=5,NC=4", "LP2980 : ON/OFF relié à l'entrée");
-assert(!br("TRAN_DNPN_DTC144EKAT146"), "Transistor numérique : brochage laissé à la main");
-assert(!br("REG_LD39050PU25R"), "Boîtier sans règle de famille ni référence connue : rien");
+for (const [nom, attendu, message] of ATTENDU.brochages) assert(br(nom) === attendu, message);
 const mosNpn = { "Part Name": "TRAN_MOS-X", "Description": "P-MOS SOT-23", "Reference designator Prefix": "Q",
   "Number Of pins": "3", "Package type": "SOT23-3", "Empreinte Schématique": "lib/symbole/npn.json" };
 vm.runInContext("autoAssocierCatalogue", sandbox)([mosNpn]);
 assert(!mosNpn["Brochage"], "MOSFET rangé sous le symbole NPN : symbole à revoir, pas de brochage");
 const remplis = reels.filter(c => c["Brochage"]);
-assert(remplis.length >= 15, "Au moins quinze références complétées (" + remplis.length + ")");
+assert(remplis.length >= ATTENDU.remplis, "Au moins " + ATTENDU.remplis + " références complétées (" + remplis.length + ")");
 assert(remplis.every(c => { const l = lire(c["Brochage"]); return l && !l.erreurs.length; }),
   "Chaque brochage proposé se relit sans erreur");
 assert(etat.colonnes.includes("Brochage"), "La colonne Brochage rejoint le catalogue");

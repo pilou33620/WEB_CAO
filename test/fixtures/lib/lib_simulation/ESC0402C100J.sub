@@ -1,0 +1,18 @@
+* Condensateur d'essai 10 pF 0402 (ESC0402C100J) -- MODELE SYNTHETIQUE.
+* Valeurs fabriquees pour les bancs (test/fixtures/lib), aucune mesure de
+* fabricant : la meme forme d'echelle que les modeles MLCC de la vraie LIB,
+* (C01|R01) + L02 + R03 + (L04|R04) + (C05|L05|R05) + (C06|L06|R06).
+.SUBCKT ESC0402C100J Port1 Port2
+C01 Port1 N01 1.0e-11
+R01 Port1 N01 1.0e+11
+L02 N01 N02 2.0e-10
+R03 N02 N03 0.2
+L04 N03 N04 2.0e-11
+R04 N03 N04 0.5
+C05 N04 N05 3.0e-11
+L05 N04 N05 1.0e-11
+R05 N04 N05 1.0
+C06 N05 Port2 5.0e-12
+L06 N05 Port2 4.0e-11
+R06 N05 Port2 1.0e+05
+.ENDS ESC0402C100J
