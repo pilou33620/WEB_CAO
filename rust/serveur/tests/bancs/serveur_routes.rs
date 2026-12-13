@@ -254,6 +254,8 @@ fn securites() {
     let r = get(p, "/api/datasheet/ouvrir?fichier=fiche.pdf");
     assert!(r.code == 200 && r.entete("Content-Type") == Some("application/pdf") && r.corps == b"%PDF-1.4 essai");
     assert_eq!(r.entete("Content-Disposition"), Some("inline; filename=\"fiche.pdf\""));
+    // le visionneur PDF intégré est un plugin : object-src 'none' l'empêcherait d'afficher la fiche
+    assert_eq!(r.entete("Content-Security-Policy"), Some("frame-ancestors 'self'"));
 
     // 9. Protection contre la fuite de fichiers sensibles
     for secret in ["/LIB_composants.csv", "/mom_solver.log", "/web_CAO.py", "/python/ipc2581_parser.py", "/Cargo.toml", "/rust/serveur/src/poste.rs"] {
@@ -366,7 +368,9 @@ fn securites() {
     // 42. Pas d'affichage dans le cadre d'un autre site (clic piégé sur « Appliquer » du panneau Claude)
     let r = get(p, "/index.html");
     assert_eq!(r.entete("X-Frame-Options"), Some("SAMEORIGIN"));
-    assert!(r.entete("Content-Security-Policy").unwrap_or("").contains("frame-ancestors 'self'"));
+    // et un XSS y trouve moins de prise : ni plugin, ni <base>, ni formulaire vers un autre site
+    assert_eq!(r.entete("Content-Security-Policy"),
+               Some("frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"));
     assert_eq!(r.entete("Cache-Control"), Some("no-cache, no-store, must-revalidate"));
 
     // 51. Corps que le serveur ne sait pas lire ou ecrire : 400, pas 500.

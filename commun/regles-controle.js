@@ -49,7 +49,6 @@ function reglesTexte(r) {
 /* La fenêtre : `controler` est relancé par ⟳ ; `resume(r)`, s'il est donné,
    remplace la phrase d'en-tête propre aux règles. */
 function reglesFenetre(titre, controler, resume) {
-  const echap = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   let d = document.getElementById("reglesCtl");
   if (!d) {
     d = document.createElement("div");
@@ -81,9 +80,9 @@ function reglesFenetre(titre, controler, resume) {
     document.getElementById("reglesCtlListe").innerHTML = r.controles.map(c =>
       '<div style="padding:6px 0;border-bottom:1px solid var(--border)">' +
         '<span style="color:' + (c.ok ? "#3fb950" : "#f59e0b") + '">' + (c.ok ? "✓" : "✗") + '</span> ' +
-        '<b>' + echap(c.regle) + '</b> — ' + echap(c.nom) + (c.ok ? "" : ' <span style="color:var(--txt-dim)">(' + c.ecarts.length + ')</span>') +
+        '<b>' + esc(c.regle) + '</b> — ' + esc(c.nom) + (c.ok ? "" : ' <span style="color:var(--txt-dim)">(' + c.ecarts.length + ')</span>') +
         (c.ok ? "" : '<ul style="margin:4px 0 0 18px;padding:0">' +
-          c.ecarts.slice(0, REGLES_MAX_ECARTS).map(e => "<li>" + echap(e) + "</li>").join("") +
+          c.ecarts.slice(0, REGLES_MAX_ECARTS).map(e => "<li>" + esc(e) + "</li>").join("") +
           (c.ecarts.length > REGLES_MAX_ECARTS ? "<li>… et " + (c.ecarts.length - REGLES_MAX_ECARTS) + " de plus</li>" : "") + "</ul>") +
       '</div>').join("");
     return r;

@@ -1,0 +1,179 @@
+# Liste blanche de test/banc-innerhtml.js : les sites d'innerHTML assemblé relus à la
+# main (audit du 2026-12-13) et jugés sûrs. Ce qui n'y passe pas par esc() y est :
+#   - un nombre (fmt, toFixed, compteurs, index) ou une constante du code (libellé,
+#     classe CSS, icône, couleur calculée, texte des tutoriels) ;
+#   - le HTML rendu par une fonction qui échappe elle-même ses données (numProp,
+#     mpSection, ltSection, reFact, ficheHTML, simRapHtml, champ, ligne, opt…) ;
+#   - une variable HTML assemblée plus haut, ses données passées par esc().
+# Une ligne : « fichier | texte de la ligne » (espaces réduits ; la ligne suivante
+# s'y ajoute quand l'affectation finit la sienne par « = »). Un site changé ou
+# nouveau doit être relu : échapper ses données par esc() (commun/echappe.js), puis
+# seulement s'il reste sûr sans, le justifier ici ou par « // html-sûr : raison ».
+# Le banc signale aussi une entrée dont le site a disparu : la retirer.
+
+commun/animation-3d.js | m.innerHTML='<div class="'+o.boite+'" style="max-width:460px">'+
+
+commun/cartouche.js | m.innerHTML='<div class="box" style="max-width:620px;max-height:90vh;overflow:auto">'+
+
+commun/export-step.js | m.innerHTML='<div class="'+K.boite+'" style="max-width:460px">'+
+
+commun/fiche-mesure.js | ol.innerHTML=liste.map((m,i)=>{
+commun/fiche-mesure.js | ol.innerHTML=liste.map((l,i)=>{
+
+commun/menus.js | chip.innerHTML="<small>OUTIL</small> "+html;
+
+commun/projet-disque.js | a.innerHTML = '<span class="pa-ico">' + ico + '</span><span class="pa-txt"><b></b><small></small></span>';
+
+commun/regles-controle.js | d.innerHTML = '<div class="modal-box" style="width:min(760px,94vw);height:auto;max-height:84vh">' +
+commun/regles-controle.js | document.getElementById("reglesCtlListe").innerHTML = r.controles.map(c =>
+
+commun/reperage.js | box.innerHTML=RP.q.res.map((t,i)=>
+
+commun/simulation-em.js | sel.innerHTML='<option value="">'+invite+'</option>'+comps.map(c=>
+commun/simulation-em.js | lect.innerHTML = '<b>f = ' + simPDNFormatFreq(fCur) + '</b> · <b>|Z| = ' + simPDNFormatZ(zCur) + '</b> (' + margeHtml + ')';
+commun/simulation-em.js | cavLect.innerHTML = '<b>X = ' + xMm.toFixed(1) + ' mm, Y = ' + yMm.toFixed(1) + ' mm</b> · |V| = <b>' + vPct + '%</b> (' + qualif + ')';
+
+commun/simulation-rapport.js | mod.innerHTML= '<div class="rap-box" role="dialog" aria-modal="true" aria-label="Rapport de simulation">'+
+
+commun/tactile.js | p.innerHTML = trSvg("multi",16)+"<span>Sélection multiple</span><b>✕</b>";
+commun/tactile.js | b.innerHTML = trSvg("roue", 15)+"<span>Roulette</span>";
+commun/tactile.js | ev.innerHTML = items.length ? items.map(id=>{ const c = trCmd(id);
+commun/tactile.js | d.innerHTML = '<div class="tr-boite">'+
+commun/tactile.js | sd.innerHTML = '<option value="roue">la roulette</option>' +
+commun/tactile.js | q(".tr-catalogue").innerHTML = dispo.length
+
+commun/tuto.js | bulle.innerHTML='<div class="tuto-num">'+(libre||PARCOURS[rang].titre)+' · étape '+(i+1)+' / '+etapes.length+'</div>'+
+commun/tuto.js | bulle.innerHTML='<div class="tuto-num">Mode tuto · '+(rang+1)+' / '+PARCOURS.length+'</div>'+
+commun/tuto.js | p.onmouseenter=()=>{info.innerHTML="<h4>"+e.titre+"</h4><p>"+e.texte+"</p>";info.hidden=false;placer(info,p.getBoundingClientRect());};
+
+editeur-pcb/js/04-fabrication.js | m.innerHTML='<div class="box" style="max-width:460px">'+
+
+editeur-pcb/js/05-tools.js | sel.innerHTML=GRID_STEPS.map(g=>
+editeur-pcb/js/05-tools.js | $("bFaceOpp").innerHTML="Face opposée : "+["normale","atténuée","masquée"][v];
+editeur-pcb/js/05-tools.js | $("bContrast").innerHTML="Contraste : "+n+' <kbd>H</kbd>';
+
+editeur-pcb/js/06-panels.js | box.innerHTML= '<div class="prop"><label>Nom de la couche</label>'+
+editeur-pcb/js/06-panels.js | m.innerHTML= '<div class="mtitle">Couche active · '+cuId(S.active,S.cu)+' · '+esc(L.name)+'</div>'+
+editeur-pcb/js/06-panels.js | pre.innerHTML='<option value="">— choisir —</option>'+
+editeur-pcb/js/06-panels.js | box.innerHTML='<div class="empty">Rien de sélectionné.<br><br>'+
+editeur-pcb/js/06-panels.js | box.innerHTML= '<div class="prop"><label>Trou NPTH</label>'+
+editeur-pcb/js/06-panels.js | box.innerHTML= '<div class="cat">Aplat de sérigraphie</div>'+
+editeur-pcb/js/06-panels.js | box.innerHTML= '<div class="prop"><label>Forme</label>'+
+editeur-pcb/js/06-panels.js | box.innerHTML = '<div class="prop"><label>Forme</label>' +
+editeur-pcb/js/06-panels.js | m.innerHTML= '<div class="mtitle">Réglages du Serpentin</div>'+
+editeur-pcb/js/06-panels.js | box.innerHTML= '<div class="cat">Découpe de carte</div>'+
+editeur-pcb/js/06-panels.js | box.innerHTML= '<div class="cat">Repère sérigraphie — '+esc(fp.ref)+'</div>'+
+editeur-pcb/js/06-panels.js | box.innerHTML= // sans numéro (nom vide, KiCad) : le numéro s'affiche vide ; en saisir un la numérote
+editeur-pcb/js/06-panels.js | box.innerHTML= '<div class="prop two">'+numProp("bpW","Largeur (mm)",fmt(S.board.w,2),0.5,5)+
+editeur-pcb/js/06-panels.js | box.innerHTML= '<div class="prop"><label>Couche</label><select id="zL">'+
+editeur-pcb/js/06-panels.js | box.innerHTML= '<div class="prop"><label>Couche</label><select id="tL">'+
+editeur-pcb/js/06-panels.js | box.innerHTML= '<div class="empty">'+list.length+' segment'+(list.length>1?"s":"")+
+editeur-pcb/js/06-panels.js | box.innerHTML= '<div class="prop two">'+numProp("vX","X (mm)",ux(v.x),0.1,-1e4)+numProp("vY","Y (mm)",uy(v.y),0.1,-1e4)+'</div>'+
+editeur-pcb/js/06-panels.js | box.innerHTML='<div class="empty">Sélection : '+
+editeur-pcb/js/06-panels.js | box.innerHTML=h+'</tbody></table>';
+
+editeur-pcb/js/07-app.js | m.innerHTML='<div class="box" style="max-width:540px">'+
+editeur-pcb/js/07-app.js | btn.innerHTML = "⚠️ Pinout : " + res.nbAnomalies + " anomalie(s)";
+editeur-pcb/js/07-app.js | toast.innerHTML = '<div class="pcb-toast-icon">' + icon + '</div>' +
+editeur-pcb/js/07-app.js | m.innerHTML = '<div class="box" style="max-width:760px;max-height:85vh;display:flex;flex-direction:column">' +
+
+editeur-pcb/js/17-exemples.js | m.innerHTML='<div class="box ex"><h3>Exemples de routage</h3>'+
+
+editeur-pcb/js/21-lib-sync.js | toast.innerHTML = '<div style="font-size:18px; color:#f59e0b;">⚠️</div>' +
+
+editeur-pcb/js/23-eco-sync.js | m.innerHTML = '<div class="box" style="width:720px; max-width:95vw; max-height:88vh; display:flex; flex-direction:column; font-family:var(--sans, sans-serif);">' +
+
+editeur-pcb/js/26-variantes.js | m.innerHTML='<div class="box"><h3>Variante de montage</h3>'+
+
+editeur-pcb/js/29-draftsman.js | m.innerHTML='<div class="modal-box df-box">'+
+editeur-pcb/js/29-draftsman.js | r.innerHTML='<div class="df-h">Résultats</div>'+(DF.hits.length?"":'<p class="df-vide">Rien ne correspond dans les plans.</p>')+
+editeur-pcb/js/29-draftsman.js | o.innerHTML=F.map((x,i)=>'<button type="button" class="df-onglet'+(i===DF.page?" on":"")+'" data-a="page" data-p="'+i+'">'+
+
+editeur-pcb/js/30-contraintes.js | m.innerHTML='<div class="modal-box cm-box">'+
+editeur-pcb/js/30-contraintes.js | if(r)r.innerHTML=lignes.length+" nets · <b class='cm-ok'>"+ok+" tenus</b> · <b class='"+(err?"cm-err":"cm-ok")+"'>"+err+" en faute</b>";
+
+editeur-pcb/js/34-draftsman-vues.js | el.innerHTML=DF_OUTILS.map(([k,ic,lib,aide])=>'<button type="button" class="df-outil'+(o===k?" on":"")+
+editeur-pcb/js/34-draftsman-vues.js | el.innerHTML='<p class="df-vide">'+cfg.cotes.length+' cote(s), '+cfg.details.length+' détail(s)'+
+
+editeur-pcb/js/36-dossier-meca.js | z.innerHTML='<div class="df-h">Dossier méca : hauteurs (mm) et ouvertures</div>'+
+
+editeur-pcb/js/38-interdits.js | box.innerHTML= '<div class="cat">Zone interdite</div>'+
+
+editeur-pcb/js/43-verif-bom.js | $m("vbRes").innerHTML='<table style="width:100%;border-collapse:collapse;font-size:12px">'+
+
+editeur-pcb/js/45-drc-gestion.js | d.innerHTML='<div class="mtitle">Gravité des contrôles DRC</div>'+
+
+editeur-pcb/js/46-edition.js | d.innerHTML='<div class="mtitle">Collage en réseau</div>'+
+editeur-pcb/js/46-edition.js | b.innerHTML="Unité : "+S.unite+" <kbd>Q</kbd>";}
+editeur-pcb/js/46-edition.js | box.insertAdjacentHTML("afterbegin",'<div class="prop verrou-info">🔒 '+n+' objet(s) verrouillé(s) — '+
+
+editeur-pcb/js/47-zones.js | box.insertAdjacentHTML("beforeend", '<div class="prop"><label>Nom</label><input id="zNom" maxlength="60" value="'+esc(z.nom||"")+'" placeholder="'+esc((z.net||"zone")+" "+cuId(z.l,S.cu))+'"></div>'+
+editeur-pcb/js/47-zones.js | d.innerHTML='<div class="mtitle">Gestionnaire de zones · '+zs.length+' zone(s)</div>'+
+
+editeur-pcb/js/48-vias.js | d.innerHTML='<div class="mtitle">'+esc(titre)+'</div>'+champs.map(c=>
+
+editeur-pcb/js/50-couches.js | d.innerHTML='<div class="mtitle">Couches mécaniques</div>'+cles.map(k=>{
+editeur-pcb/js/50-couches.js | box.innerHTML= '<div class="cat">Keep-out cuivre</div>'+
+
+editeur-pcb/js/56-accrochage.js | m.innerHTML='<div class="box" style="max-width:460px"><h3>Accrochage aux objets</h3>'+
+
+editeur-pcb/js/59-boucles.js | if(mode!=="dec")el.innerHTML='<div class="pnl-bar"><span class="pnl-lbl">Retour sur la carte</span>'+
+editeur-pcb/js/59-boucles.js | el.innerHTML='<div class="simMeta"><span>'+dec.length+" boucle(s) de découplage</span>"+
+
+editeur-schematique/js/05-feuilles.js | t.innerHTML='<span class="num">'+String(i).padStart(2,"0")+'</span><span>'+esc(p.name)+'</span>';
+
+editeur-schematique/js/09-interaction.js | m.innerHTML = '<div class="modal-box" style="background:#161920; border:1px solid #00c4df; border-radius:8px; width:460px; max-width:92vw; padding:18px; box-shadow:0 12px 36px rgba(0,0,0,0.85); display:flex; flex-direction:column; gap:14px;">'+
+
+editeur-schematique/js/10-actions.js | sel.innerHTML=GRID_STEPS.map(w=>
+
+editeur-schematique/js/12-panneaux.js | box.innerHTML= '<div class="prop"><label>Forme</label>'+
+editeur-schematique/js/12-panneaux.js | box.innerHTML='<div class="empty">'+(parts.length?esc(parts.join(" et "))+" sélectionnés.":"Aucune sélection.")+
+editeur-schematique/js/12-panneaux.js | box.innerHTML=html+"</tbody></table>";
+
+editeur-schematique/js/13-fichiers.js | b.innerHTML="Nets : "+["aucun","nommés","tous"][S.netLabels]+' <kbd>N</kbd>';
+
+editeur-schematique/js/16-demo.js | m.innerHTML = '<div class="box ex"><h3>Exemples de schémas</h3>' +
+
+editeur-schematique/js/19-broches.js | tr.innerHTML = '<td style="text-align:center; font-family:var(--mono); color:var(--txt-dim); font-size:11px;">' + (i + 1) + '</td>' +
+
+editeur-schematique/js/22-recherche-composants.js | batchWrap.innerHTML = '<label class="cr-batch-label">' +
+
+editeur-schematique/js/24-lib-sync.js | toast.innerHTML = '<div style="font-size:18px; color:#f59e0b;">⚠️</div>' +
+
+editeur-schematique/js/26-variantes.js | document.getElementById("varListe").innerHTML= ligne("","Carte complète",false)+m.liste.map(e=>ligne(e.id,e.nom,true)).join("");
+editeur-schematique/js/26-variantes.js | box.innerHTML=h+'</tbody></table>';
+
+editeur-schematique/js/30-export-pdf.js | m.innerHTML='<div class="box" style="max-width:420px"><h3>📄 Exporter en PDF</h3>'+
+
+editeur-schematique/js/31-erc.js | document.getElementById("ercListe").innerHTML = ERC_DERNIER.map((r, i) =>
+
+editeur-schematique/js/32-blocs.js | document.getElementById("blocsListe").innerHTML = l.length ? l.map((b, i) =>
+
+gestion-lib/js/04-ui.js | thead.innerHTML = `<tr>${thsHtml}</tr>`;
+gestion-lib/js/04-ui.js | sel.innerHTML = `<option value="">${vide}</option>` + liste.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join("");
+gestion-lib/js/04-ui.js | box.innerHTML = LIB_STATE.colonnes.filter(c => c && !COLONNES_HORS_FICHE.includes(c)).map(col => {
+gestion-lib/js/04-ui.js | box.innerHTML = liste.length ? liste.map((nom, i) =>
+gestion-lib/js/04-ui.js | form.innerHTML = "<div><b>" + esc(nom) + "</b> : " + n + " port" + (n > 1 ? "s" : "") +
+
+gestion-lib/js/05-editeur-lib.js | document.getElementById("editeurModalTitre").innerHTML = `<span>${icon} ${typeLabel}</span> — <small style="color:var(--txt-dim);">${esc(titre)}</small>`;
+gestion-lib/js/05-editeur-lib.js | cont.innerHTML = (COMPOSANTS_LIB.CHAMPS[f] || []).map(([cle, lib, genre, liste]) =>
+gestion-lib/js/05-editeur-lib.js | res.innerHTML = erreurs.map(e => `<div style="color:var(--err,#e8564a);">✗ ${esc(e)}</div>`).join("") +
+
+gestion-lib/js/09-audit.js | document.getElementById("auditListe").innerHTML = vues.map(r =>
+
+index.html | el.innerHTML = ennui ? "<i style='color:var(--red);'>" + txt + "</i>" : "<span style='color:var(--txt);'>" + txt + "</span>";
+index.html | box.innerHTML = projets.map(function(p, i) {
+index.html | el.innerHTML = ennui ? "<i style='color:var(--red);'>" + esc(txt) + "</i>" : "<span style='color:var(--txt);'>" + txt + "</span>";
+index.html | elCur.innerHTML = detailChemin + "<br><div style='margin-top:6px; display:flex; flex-wrap:wrap; gap:6px;'>" + statsHtml + "</div>";
+
+recherche-composants/js/04-resultats.js | zone.innerHTML='<div class="fiche">'+ficheHTML(data)+"</div>";
+
+visionneuse-ipc2581/js/05-panneaux.js | box.innerHTML=ELEMENTS.map(function(e){
+visionneuse-ipc2581/js/05-panneaux.js | box.innerHTML=vus.map(function(n){
+visionneuse-ipc2581/js/05-panneaux.js | el.innerHTML='<span>🟢 <b>Plans de masse SI :</b> '+(gndNets.length?gndNets.length+' net(s) configuré(s) comme référence de retour RF ('+gndNets.map(n=>esc(n.nom)).slice(0,3).join(", ")+(gndNets.length>3?'…':'')+')':'aucun net de masse')+'.</span>'
+visionneuse-ipc2581/js/05-panneaux.js | tbody.innerHTML=liste.slice(0,300).map(function(n){
+visionneuse-ipc2581/js/05-panneaux.js | box.innerHTML=vus.map(function(c){
+
+visionneuse-ipc2581/js/08-dossier-meca.js | document.getElementById("mecaTable").innerHTML= '<tr><th>Repère</th><th>Hauteur (mm)</th><th title="Ouverture dans le boîtier">Ouv.</th></tr>'+
+
+visionneuse-ipc2581/js/10-plans.js | m.innerHTML='<div class="modal-box meca-box"><header class="modal-head"><div>'+

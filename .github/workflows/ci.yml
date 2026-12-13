@@ -93,6 +93,11 @@ jobs:
       - name: Canal de pilotage (MCP de web_suite) — commandes des pages
         run: node commun/test/banc-pilote-cao.js
 
+      # Un fichier importé (KiCad, IPC-2581, JLCPCB) ne doit pas pouvoir injecter de HTML :
+      # tout innerHTML assemblé passe par esc() ou est justifié (test/banc-innerhtml-liste.txt)
+      - name: Échappement avant innerHTML — aucun site nouveau sans esc()
+        run: node test/banc-innerhtml.js
+
       - name: Menus déroulants — restent dans l'écran
         run: |
           node commun/test/banc-menus.js

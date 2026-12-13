@@ -764,7 +764,7 @@ function stepFenetre(exporter,desactives,classes){
     '<p style="font-size:12.5px;margin:6px 0 10px">Assemblage pour la mécanique, en mm, repère des Gerber. À mettre dans le fichier :</p>'+
     STEP_CHOIX.map(([k,t])=>'<label style="display:flex;align-items:center;gap:8px;padding:3px 0;font-size:12.5px;cursor:pointer">'+
       '<input type="checkbox" data-step="'+k+'"'+(sans.includes(k)?" disabled":STEP_COCHES[k]?" checked":"")+'> '+
-      t.replace(/&/g,"&amp;").replace(/</g,"&lt;")+(sans.includes(k)?" (non disponible ici)":"")+'</label>').join("")+
+      esc(t)+(sans.includes(k)?" (non disponible ici)":"")+'</label>').join("")+
     '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">'+
     '<button class="tb" type="button" data-a="annuler">Annuler</button>'+
     '<button class="tb on" type="button" data-a="exporter">Exporter le .step</button></div></div>';
