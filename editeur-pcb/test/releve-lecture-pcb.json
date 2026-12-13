@@ -118,7 +118,7 @@
   "famille": "sim",
   "quoi": "simulations",
   "args": {},
-  "sortie": "- impedance (Impédance) [affichée] : pas de résultat\n- diff (Z différentielle) : pas de résultat\n- retour (Current Return Path) : pas de résultat\n- crosstalk (Crosstalk) : pas de résultat\n- oeil (Diagramme de l'œil) : pas de résultat\n- dc (Chute DC) : pas de résultat\n- pdn (Z(ω) PDN) : pas de résultat\n- bus (Bus synchrone) : pas de résultat\n- s21 (S21) : pas de résultat\n- verif (Vérification) : pas de résultat"
+  "sortie": "- impedance (Impédance) [affichée] : pas de résultat\n- diff (Z différentielle) : pas de résultat\n- retour (Current Return Path) : pas de résultat\n- crosstalk (Crosstalk) : pas de résultat\n- oeil (Diagramme de l'œil) : pas de résultat\n- dc (Chute DC) : pas de résultat\n- pdn (Z(ω) PDN) : pas de résultat\n- bus (Bus synchrone) : pas de résultat\n- s21 (S21) : pas de résultat\n- verif (Vérification) : pas de résultat\n- decouplage (Boucles de découplage) : pas de résultat"
  },
  {
   "ex": 0,
@@ -137,7 +137,7 @@
   "args": {
    "analyse": "rien"
   },
-  "sortie": "Analyse « rien » inconnue. Analyses : impedance, diff, retour, crosstalk, oeil, dc, pdn, bus, s21, verif."
+  "sortie": "Analyse « rien » inconnue. Analyses : impedance, diff, retour, crosstalk, oeil, dc, pdn, bus, s21, verif, decouplage."
  },
  {
   "ex": 1,
@@ -258,7 +258,7 @@
   "famille": "sim",
   "quoi": "simulations",
   "args": {},
-  "sortie": "- impedance (Impédance) [affichée] : pas de résultat\n- diff (Z différentielle) : pas de résultat\n- retour (Current Return Path) : pas de résultat\n- crosstalk (Crosstalk) : pas de résultat\n- oeil (Diagramme de l'œil) : pas de résultat\n- dc (Chute DC) : pas de résultat\n- pdn (Z(ω) PDN) : pas de résultat\n- bus (Bus synchrone) : pas de résultat\n- s21 (S21) : pas de résultat\n- verif (Vérification) : pas de résultat"
+  "sortie": "- impedance (Impédance) [affichée] : pas de résultat\n- diff (Z différentielle) : pas de résultat\n- retour (Current Return Path) : pas de résultat\n- crosstalk (Crosstalk) : pas de résultat\n- oeil (Diagramme de l'œil) : pas de résultat\n- dc (Chute DC) : pas de résultat\n- pdn (Z(ω) PDN) : pas de résultat\n- bus (Bus synchrone) : pas de résultat\n- s21 (S21) : pas de résultat\n- verif (Vérification) : pas de résultat\n- decouplage (Boucles de découplage) : pas de résultat"
  },
  {
   "ex": 1,
@@ -277,7 +277,7 @@
   "args": {
    "analyse": "rien"
   },
-  "sortie": "Analyse « rien » inconnue. Analyses : impedance, diff, retour, crosstalk, oeil, dc, pdn, bus, s21, verif."
+  "sortie": "Analyse « rien » inconnue. Analyses : impedance, diff, retour, crosstalk, oeil, dc, pdn, bus, s21, verif, decouplage."
  },
  {
   "ex": "abimee",
