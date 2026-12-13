@@ -192,3 +192,14 @@ jobs:
           target/debug/build-monofichier
           diff -q /tmp/pcb-1.js editeur-pcb/dist/pcb.js
           diff -q /tmp/schema-1.js editeur-schematique/dist/schema.js
+
+      # Chaque page de l'application (accueil, éditeurs et leurs monofichiers, visionneuse,
+      # Gestion LIB, recherche, manuel, règles), servie par web_cao et ouverte dans le Chrome
+      # préinstallé de ubuntu-latest : une erreur JavaScript non rattrapée au chargement,
+      # dans les secondes qui suivent ou au clic d'un bouton de la liste du banc fait échouer
+      # l'étape. Chrome se pilote par le protocole DevTools, sans Node ni Playwright.
+      - name: Pages — aucune erreur JavaScript non rattrapée (Chrome sans fenêtre)
+        run: |
+          # sans Chrome, le banc se dirait « non exécuté » et passerait : ici c'est un échec
+          command -v google-chrome
+          cargo test -p web_cao --test bancs pages -- --ignored --nocapture
