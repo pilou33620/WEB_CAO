@@ -52,7 +52,11 @@ const SIM_RAP_ETAT={
   bus:      ()=>({res:SIM_BUS.result, doc:null, regl:simRapSauf(SIM_BUS,["result","erreur"])}),
   s21:      ()=>({res:SIM_RF.res, doc:null,
                   regl:{composants:SIM_RF.composants, surcharges:SIM_RF.surcharges}}),
-  verif:    ()=>({res:SIM_CARTE.res, doc:null, regl:SIM_CARTE.reglages})
+  verif:    ()=>({res:SIM_CARTE.res, doc:null, regl:SIM_CARTE.reglages}),
+  /* BCL vit dans l'éditeur PCB (59-boucles.js) : ailleurs l'onglet n'existe pas */
+  decouplage:()=>typeof BCL==="undefined"?{}:
+             ({res:BCL.res&&BCL.res.dec.length?BCL.res.dec:null, doc:null,
+               regl:{vias:BCL.vias, pistes:BCL.pistes}})
 };
 
 /* =============================================================================
