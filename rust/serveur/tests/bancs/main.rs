@@ -8,10 +8,12 @@
 //!   github_relai    : banc-github-relai.py (Enregistrer + GitHub)
 //!   projets_reseau  : banc-projets-reseau.py (--projets-reseau), et les cas qui lancent l'exécutable
 //!   pages           : chaque page dans Chromium, sans erreur JS non rattrapée (ignoré : demande Chromium)
+//!   ami_isole       : les modèles IBIS-AMI dans leur processus isolé (web_cao --ami-worker)
 //!
 //! banc-maj-github.py et banc-detection-plateforme.py sont dans les essais de src/
 //! (maj.rs, plateforme.rs, demarrage.rs) ; le cas de l'appareil non appairé, qui règle
 //! l'environnement du processus, a son exécutable : tests/banc_appairage.
+mod ami_isole;
 mod commun;
 mod github_relai;
 mod lib_routes;

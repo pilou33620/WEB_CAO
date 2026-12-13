@@ -353,7 +353,12 @@ impl Poste {
         // c'est ici que le serveur dit lesquelles.
         let racines = self.racines_ami(self.client_local(r));
         let racines: Vec<&str> = racines.iter().map(String::as_str).collect();
-        sur_un_fil(|| oeil::analyser(&doc, Some(&mut terminal), Some(&racines)).map_err(|exc| refus_solveur(exc.message, exc.conseil, exc.interne)))
+        // et elle s'execute dans un processus a part (`ami_isole`) : un modele qui plante ou
+        // boucle ne fait pas tomber le serveur.
+        let isole = crate::ami_isole::Isole::courant();
+        sur_un_fil(|| {
+            oeil::analyser_avec(&doc, Some(&mut terminal), Some(&racines), &isole).map_err(|exc| refus_solveur(exc.message, exc.conseil, exc.interne))
+        })
     }
 
     /// POST /api/pcb/score-placement : calcule les metriques de placement.

@@ -2152,6 +2152,7 @@ dependencies = [
  "dc_solver",
  "em",
  "flate2",
+ "ibis",
  "ipc2581",
  "libc",
  "motifs",

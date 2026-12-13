@@ -16,6 +16,7 @@ em = { path = "../em" }                # /api/simulation, /api/crosstalk
 dc_solver = { path = "../dc_solver" }  # /api/simulation-dc, /api/thermique-composants, et `pyth` (str(), float(), json.loads)
 rf_reseau = { path = "../rf_reseau" }  # /api/simulation-rf
 oeil = { path = "../oeil" }            # /api/oeil
+ibis = { path = "../ibis" }            # la bibliothèque AMI, chargée par le processus isolé (web_cao --ami-worker)
 motifs = { path = "../motifs" }        # /api/pcb/score-placement, /api/schema/patterns
 analyse_carte = { path = "../analyse_carte" } # /api/analyse-carte
 outils = { path = "../outils" }        # la passerelle MCP (/api/tools, /api/tool), la racine du dépôt

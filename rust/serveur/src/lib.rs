@@ -9,6 +9,7 @@
 //! affiche dans la console (caisse web_tools_commun : meme jeton et meme cookie que
 //! WEB_SUITE et les autres outils du poste). --local coupe cet acces.
 
+pub mod ami_isole;
 pub mod calculs;
 pub mod chemins;
 pub mod csv;
