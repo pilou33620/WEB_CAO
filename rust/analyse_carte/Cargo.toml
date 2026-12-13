@@ -11,7 +11,9 @@ doctest = false # les schémas indentés des commentaires ne sont pas du code
 em = { path = "../em" }                # simulation_em et crosstalk
 ligne_mom = { path = "../ligne_mom" }
 rf_reseau = { path = "../rf_reseau" }  # z_fente
-# son module `pyth` (float(), int(), str() de Python) et les constantes IPC-2221
+# float(), int(), str() de Python, sur un document
+commun_json = { path = "../commun_json" }
+# les constantes IPC-2221
 dc_solver = { path = "../dc_solver" }
 # Json (les dict de Python, ordre des clés compris), et le lecteur IPC-2581 d'`analyser_modele`
 ipc2581 = { git = "https://github.com/pilou33620/web_suite", rev = "76e59aa824fbb826d98c8e7c532d54bc82824e53" }

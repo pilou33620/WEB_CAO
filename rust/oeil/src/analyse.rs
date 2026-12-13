@@ -75,10 +75,10 @@ pub fn agresseurs_du_couplage(couplage: &Json, p: &Params, o: &Json, partenaire:
             continue;
         }
         // float(f["z_impair"])... : KeyError, TypeError et ValueError passent au longement suivant
-        let fl = |cle: &str| f.get(cle).and_then(|v| dc_solver::pyth::float_py(v).ok());
+        let fl = |cle: &str| f.get(cle).and_then(|v| commun_json::float_py(v).ok());
         let (Some(zo), Some(ze), Some(eo), Some(ee)) = (fl("z_impair"), fl("z_pair"), fl("eps_eff_impair"), fl("eps_eff_pair")) else { continue };
         let lg = if f["longueur"].vrai() {
-            match dc_solver::pyth::float_py(&f["longueur"]) {
+            match commun_json::float_py(&f["longueur"]) {
                 Ok(x) => x,
                 Err(_) => continue,
             }

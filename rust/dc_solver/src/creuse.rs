@@ -105,7 +105,7 @@ pub fn gradient_conjugue(a: &Csr, b: &[f64], rtol: f64, atol: f64, maxiter: usiz
     // Le préconditionneur de Jacobi : v / diagonale, une diagonale nulle prise pour 1.
     let diagonale: Vec<f64> = a.diagonale().iter().map(|d| if d.abs() > 0.0 { *d } else { 1.0 }).collect();
     let bnrm2 = dot(b, b).sqrt();
-    let atol = crate::pyth::max_py(atol, rtol * bnrm2);
+    let atol = commun_json::max_py(atol, rtol * bnrm2);
     if bnrm2 == 0.0 {
         return Ok(b.to_vec());
     }

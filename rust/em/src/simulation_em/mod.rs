@@ -738,7 +738,7 @@ pub fn simuler(doc: &mut Json, mut journal: Option<&mut dyn FnMut(&str)>, garder
 
     // (`analyse` est celle que `doc_valide` a rendue : elle ne porte pas « z_ref_diff »)
     let cible = ou(ou(&analyse["z_ref_diff"], &doc["cible_diff"]), &Json::Flottant(100.0));
-    let mut z_ref_diff = dc_solver::pyth::float_py(cible).map_err(|e| ErreurSimulation { message: e.0, conseil: String::new(), interne: true })?;
+    let mut z_ref_diff = commun_json::float_py(cible).map_err(|e| ErreurSimulation { message: e.0, conseil: String::new(), interne: true })?;
     if z_ref_diff <= 0.0 {
         z_ref_diff = 100.0;
     }

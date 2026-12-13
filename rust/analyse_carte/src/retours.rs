@@ -262,7 +262,7 @@ pub fn retours(doc: &Doc, couches: &[Json], reg: &Json, unite: f64) -> R<(Vec<Js
 fn _note_paire(doc: &Doc, net: &str, x: f64, y: f64, unite: f64) -> R<String> {
     let mut jumeau = None;
     for pr in doc.liste("paires") {
-        if dc_solver::pyth::len_py(pr)? != 2 {
+        if commun_json::len_py(pr)? != 2 {
             continue;
         }
         let (a, b) = (str_py(&pr[0]), str_py(&pr[1]));

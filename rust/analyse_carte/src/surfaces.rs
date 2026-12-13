@@ -56,7 +56,7 @@ impl Surfaces {
             }
             let mut trous = Vec::new();
             for t in els(&p["t"]) {
-                if dc_solver::pyth::len_py(t)? >= 6 {
+                if commun_json::len_py(t)? >= 6 {
                     trous.push(anneau(t, unite)?);
                 }
             }

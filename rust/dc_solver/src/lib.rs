@@ -23,15 +23,14 @@
 
 mod bessel;
 mod creuse;
-pub mod pyth;
 
 pub use bessel::{k0e, k1e};
 pub use ipc2581::py::{dumps, Json, Objet};
-pub use pyth::loads;
+pub use commun_json::loads;
 
 use creuse::{gradient_conjugue, Csr, PlusProche};
 use ipc2581::py;
-use pyth::{elements, float_py, fmt_g, int_py, len_py, max_py, min_py, objet, str_py, ErreurPy, Py};
+use commun_json::{elements, float_py, fmt_g, int_py, len_py, max_py, min_py, objet, str_py, ErreurPy, Py};
 use std::collections::BTreeSet;
 use std::f64::consts::PI;
 use std::fmt;

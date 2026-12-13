@@ -1,6 +1,7 @@
-//! Ce que Python faisait tout seul sur les valeurs d'un document : float(), int(), str(), len(),
-//! l'itération, `.get` -- avec le texte de l'exception quand la valeur n'a pas le type attendu,
-//! puisque `resoudre_document` le rend dans son refus --, le format « %g », et json.loads.
+//! Ce que Python faisait tout seul sur les valeurs d'un document, commun aux caisses de calcul
+//! et au serveur : float(), int(), str(), repr(), len(), l'itération, `.get` -- avec le texte de
+//! l'exception quand la valeur n'a pas le type attendu, puisque les refus le rendent --, min et
+//! max, le format « %g », json.loads, et une valeur serde remise en `Json`.
 
 use ipc2581::py::{self, Json, Objet};
 use std::borrow::Cow;
@@ -47,6 +48,9 @@ fn repr_texte(t: &str) -> String {
 }
 
 /// repr(v)
+/// shortcut: dans une chaîne, seuls les caractères de contrôle ASCII sont échappés (Python
+/// échappe aussi les non imprimables d'Unicode) ; à compléter si une valeur de composant en
+/// forme de liste de tels textes devait un jour être affichée.
 pub fn repr_py(v: &Json) -> String {
     match v {
         Json::Texte(t) => repr_texte(t),
@@ -333,6 +337,24 @@ impl Lecteur<'_> {
                 c => s.push(c),
             }
         }
+    }
+}
+
+/// Une valeur serde (la passerelle MCP, les résultats de `ligne_mom`) remise en `Json` : un
+/// entier au-delà de i64 reste un entier (GrandEntier).
+pub fn de_serde(v: serde_json::Value) -> Json {
+    use serde_json::Value;
+    match v {
+        Value::Null => Json::Nul,
+        Value::Bool(b) => Json::Bool(b),
+        Value::Number(n) => match (n.as_i64(), n.as_f64()) {
+            (Some(i), _) => Json::Entier(i),
+            (None, Some(f)) if n.is_f64() => Json::Flottant(f),
+            _ => Json::GrandEntier(n.to_string()),
+        },
+        Value::String(s) => Json::Texte(s),
+        Value::Array(l) => Json::Liste(l.into_iter().map(de_serde).collect()),
+        Value::Object(o) => Json::Objet(o.into_iter().map(|(k, v)| (k, de_serde(v))).collect()),
     }
 }
 

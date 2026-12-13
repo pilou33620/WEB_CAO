@@ -739,7 +739,7 @@ pub fn courants(k: &Carte) -> Regle {
     cu.sort_unstable();
     let mut donnes: HashMap<&str, f64> = HashMap::new();
     if doc.d["courants"].vrai() {
-        for (n, v) in dc_solver::pyth::objet(&doc.d["courants"]).map_err(|e| Exc::Interne(e.0.replace("'get'", "'items'")))? {
+        for (n, v) in commun_json::objet(&doc.d["courants"]).map_err(|e| Exc::Interne(e.0.replace("'get'", "'items'")))? {
             if !nul(v) && fl(v)? > 0.0 {
                 donnes.insert(n, fl(v)?);
             }

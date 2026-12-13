@@ -542,7 +542,7 @@ pub fn coutures(k: &Carte, surf: &Surfaces) -> Regle {
         let mut dedans = vec![0i32; h * w];
         surf.peindre(&mut dedans, &anneau(&ct["o"], unite)?, 1);
         for t in els(&ct["t"]) {
-            if dc_solver::pyth::len_py(t)? >= 6 {
+            if commun_json::len_py(t)? >= 6 {
                 surf.peindre(&mut dedans, &anneau(t, unite)?, 0);
             }
         }
@@ -1230,7 +1230,7 @@ pub fn bords(k: &Carte, notes: &mut Vec<String>) -> Regle {
     let ct = contour(doc)?;
     let mut anneaux = Vec::new();
     for a in std::iter::once(&ct["o"]).chain(els(&ct["t"])) {
-        if a.vrai() && dc_solver::pyth::len_py(a)? >= 6 {
+        if a.vrai() && commun_json::len_py(a)? >= 6 {
             anneaux.push(anneau(a, unite)?);
         }
     }
@@ -1407,7 +1407,7 @@ pub fn paires_diff(k: &Carte) -> Regle {
     let (doc, couches, reg, unite, surf) = (k.doc, k.couches, k.reg, k.unite, k.surf);
     let mut paires = Vec::new();
     for pr in doc.liste("paires") {
-        if dc_solver::pyth::len_py(pr)? == 2 {
+        if commun_json::len_py(pr)? == 2 {
             paires.push((str_py(&pr[0]), str_py(&pr[1])));
         }
     }

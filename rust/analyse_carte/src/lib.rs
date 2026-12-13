@@ -113,7 +113,7 @@ pub fn analyser_document_avec(doc: &Json, mut journal: Option<&mut dyn FnMut(&st
         return Err(ErreurAnalyse { message: "Document mal formé : pistes, arcs et pastilles sont des listes, unite_mm un nombre positif.".into(), interne: false });
     }
     if doc["natures"].vrai() && doc["natures"].as_objet().is_none() {
-        return Err(ErreurAnalyse { message: format!("'{}' object has no attribute 'items'", dc_solver::pyth::type_py(&doc["natures"])), interne: true });
+        return Err(ErreurAnalyse { message: format!("'{}' object has no attribute 'items'", commun_json::type_py(&doc["natures"])), interne: true });
     }
     let mut notes: Vec<String> = Vec::new();
     let mut bilan = obj! {};
@@ -133,7 +133,7 @@ pub fn analyser_document_avec(doc: &Json, mut journal: Option<&mut dyn FnMut(&st
     // n'y met que « diaphonie » : la carte entière, sous son front global, sans attendre les
     // angles, les impédances ni les retours.
     let regles: HashSet<String> = match &doc["regles"] {
-        v if v.vrai() => dc_solver::pyth::elements(v).map_err(Exc::from)?.iter().filter(|x| x.vrai()).map(str_py).collect(),
+        v if v.vrai() => commun_json::elements(v).map_err(Exc::from)?.iter().filter(|x| x.vrai()).map(str_py).collect(),
         _ => HashSet::new(),
     };
     let voulue = |r: &str| regles.is_empty() || regles.contains(r);
@@ -184,7 +184,7 @@ pub fn analyser_document_avec(doc: &Json, mut journal: Option<&mut dyn FnMut(&st
     // une liste de couches qui n'en est pas une : Python y itérait (les lettres d'un texte,
     // les clés d'un objet), et butait sur leur `.get`
     if couches_j.vrai() && couches_j.as_liste().is_none() {
-        dc_solver::pyth::elements(couches_j).map_err(Exc::from)?;
+        commun_json::elements(couches_j).map_err(Exc::from)?;
         return Err(Exc::Interne("'str' object has no attribute 'get'".into()).into());
     }
     let couches = els(couches_j);

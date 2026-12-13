@@ -7,7 +7,7 @@ use crate::modeles::*;
 use crate::surfaces::*;
 use crate::touchstone::_interpoler;
 use crate::{se, tl, ErreurRF, Res, FORMAT, FORMAT_RESULTAT, MASSE, MAX_BRANCHES, MAX_COMPOSANTS, VERSION};
-use dc_solver::pyth::str_py;
+use commun_json::str_py;
 use em::simulation_em::base::*;
 use std::collections::{BTreeMap, HashMap};
 use std::f64::consts::PI;
@@ -692,7 +692,7 @@ pub fn analyser(doc: &Json, mut journal: Option<&mut dyn FnMut(&str)>) -> Res<Js
                 avert.push(format!("Net {} : le plan de référence est coupé de bord à bord sous la piste ; le retour y passe par les \
                                     condensateurs ou les coutures, que ce calcul ne voit pas. Le détour est plafonné à {} mm.",
                                    if br["net"].vrai() { str_py(&br["net"]) } else { "?".to_string() },
-                                   fmt_g(dc_solver::pyth::max_py(nb(&fe["d1"]), nb(&fe["d2"])), 6)).j());
+                                   fmt_g(commun_json::max_py(nb(&fe["d1"]), nb(&fe["d2"])), 6)).j());
             }
         }
     }

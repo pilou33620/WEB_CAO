@@ -2,7 +2,7 @@
 //! l'écriture d'un dict littéral. Les documents échangés avec les pages restent des `Json`
 //! (les dict de Python, ordre des clés compris) d'un bout à l'autre.
 
-pub use dc_solver::pyth::{fmt_g, loads, str_py};
+pub use commun_json::{fmt_g, loads, str_py};
 pub use ipc2581::py::{self, dumps, Json, Objet};
 pub use ligne_mom::Complex64;
 
@@ -145,7 +145,7 @@ pub fn ou<'a>(x: &'a Json, y: &'a Json) -> &'a Json {
 
 /// float(valeur), ou `defaut` quand ce n'est pas un nombre fini.
 pub fn _nombre(valeur: &Json, defaut: f64) -> f64 {
-    match dc_solver::pyth::float_py(valeur) {
+    match commun_json::float_py(valeur) {
         Ok(v) if v.is_finite() => v,
         _ => defaut,
     }
@@ -196,7 +196,7 @@ pub type Noms = std::collections::BTreeSet<String>;
 
 /// `_nombre(v, None)`
 pub fn nb_opt(valeur: &Json) -> Option<f64> {
-    dc_solver::pyth::float_py(valeur).ok().filter(|v| v.is_finite())
+    commun_json::float_py(valeur).ok().filter(|v| v.is_finite())
 }
 
 /// round(x) de Python : a l'entier, les moities au pair.
@@ -220,20 +220,7 @@ pub fn zb(z: &[f64], i: i64, defaut: f64) -> f64 {
 /// shortcut: un flottant non fini devient null (serde_json), la ou Python ecrivait NaN ;
 /// les resultats de ligne_mom sont finis.
 pub fn en_json<T: serde::Serialize>(v: &T) -> Json {
-    fn conv(v: serde_json::Value) -> Json {
-        match v {
-            serde_json::Value::Null => Json::Nul,
-            serde_json::Value::Bool(b) => Json::Bool(b),
-            serde_json::Value::Number(n) => match n.as_i64() {
-                Some(i) if !n.is_f64() => Json::Entier(i),
-                _ => Json::Flottant(n.as_f64().unwrap_or(f64::NAN)),
-            },
-            serde_json::Value::String(s) => Json::Texte(s),
-            serde_json::Value::Array(l) => Json::Liste(l.into_iter().map(conv).collect()),
-            serde_json::Value::Object(o) => Json::Objet(o.into_iter().map(|(k, v)| (k, conv(v))).collect()),
-        }
-    }
-    conv(serde_json::to_value(v).unwrap_or(serde_json::Value::Null))
+    commun_json::de_serde(serde_json::to_value(v).unwrap_or(serde_json::Value::Null))
 }
 
 /// dict.update

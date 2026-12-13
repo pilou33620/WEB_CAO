@@ -21,6 +21,7 @@ dependencies = [
 name = "analyse_carte"
 version = "0.1.0"
 dependencies = [
+ "commun_json",
  "dc_solver",
  "em",
  "indexmap",
@@ -154,6 +155,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "commun_json"
+version = "0.1.0"
+dependencies = [
+ "ipc2581",
+ "serde_json",
+]
+
+[[package]]
 name = "core-foundation"
 version = "0.9.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -263,6 +272,7 @@ dependencies = [
 name = "dc_solver"
 version = "0.1.0"
 dependencies = [
+ "commun_json",
  "ipc2581",
 ]
 
@@ -330,7 +340,7 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 name = "em"
 version = "0.1.0"
 dependencies = [
- "dc_solver",
+ "commun_json",
  "faer",
  "ipc2581",
  "ligne_mom",
@@ -762,6 +772,7 @@ dependencies = [
 name = "ibis"
 version = "0.1.0"
 dependencies = [
+ "commun_json",
  "indexmap",
  "ipc2581",
  "libloading",
@@ -1019,6 +1030,7 @@ dependencies = [
 name = "motifs"
 version = "0.1.0"
 dependencies = [
+ "commun_json",
  "ipc2581",
  "regex",
  "zip",
@@ -1177,7 +1189,7 @@ dependencies = [
 name = "oeil"
 version = "0.1.0"
 dependencies = [
- "dc_solver",
+ "commun_json",
  "em",
  "ibis",
  "ligne_mom",
@@ -1527,7 +1539,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 name = "rf_reseau"
 version = "0.1.0"
 dependencies = [
- "dc_solver",
+ "commun_json",
  "em",
  "faer",
  "ligne_mom",
@@ -2149,6 +2161,7 @@ version = "0.1.0"
 dependencies = [
  "analyse_carte",
  "chrono",
+ "commun_json",
  "dc_solver",
  "em",
  "flate2",

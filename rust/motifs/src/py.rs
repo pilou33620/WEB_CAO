@@ -1,6 +1,6 @@
-//! Ce que Python faisait tout seul et que les trois modules laissent voir : json.loads, str()
-//! d'une valeur quelconque, `a or b`, le nom des types dans les messages d'exception. Le reste
-//! (json.dumps, float(), round(), sum(), math.hypot) vient de `ipc2581::py`.
+//! Ce que Python faisait tout seul et que les trois modules laissent voir : json.loads, `a or b`,
+//! `.get`, float() d'une valeur. str(), repr() et le nom des types dans les messages d'exception
+//! viennent de `commun_json` ; json.dumps, float(), round(), sum(), math.hypot de `ipc2581::py`.
 
 pub use ipc2581::py::{dumps, float, hypot, repr_flottant, round, strip, sum};
 pub use ipc2581::{Json, Objet};
@@ -8,18 +8,8 @@ pub use ipc2581::{Json, Objet};
 pub static NUL: Json = Json::Nul;
 pub static VIDE: Json = Json::Texte(String::new());
 
-/// type(v).__name__, tel que les messages d'exception de Python le citent.
-pub fn nom_type(v: &Json) -> &'static str {
-    match v {
-        Json::Nul => "NoneType",
-        Json::Bool(_) => "bool",
-        Json::Entier(_) | Json::GrandEntier(_) => "int",
-        Json::Flottant(_) => "float",
-        Json::Texte(_) => "str",
-        Json::Liste(_) => "list",
-        Json::Objet(_) => "dict",
-    }
-}
+/// type(v).__name__ ; str(v) ; repr(v)
+pub use commun_json::{repr_py as repr, str_py as str, type_py as nom_type};
 
 /// AttributeError d'une méthode appelée sur autre chose que ce qui la porte.
 pub fn sans_attribut(v: &Json, attribut: &str) -> String {
@@ -62,65 +52,15 @@ pub fn elements(v: &Json) -> Result<&[Json], String> {
     }
 }
 
-/// str(v)
-pub fn str(v: &Json) -> String {
-    match v {
-        Json::Texte(t) => t.clone(),
-        _ => repr(v),
-    }
-}
-
-/// repr(v)
-/// shortcut: dans une chaîne, seuls les caractères de contrôle ASCII sont échappés (Python
-/// échappe aussi les non imprimables d'Unicode) ; à compléter si une valeur de composant en
-/// forme de liste de tels textes devait un jour être affichée.
-pub fn repr(v: &Json) -> String {
-    match v {
-        Json::Nul => "None".into(),
-        Json::Bool(b) => if *b { "True" } else { "False" }.into(),
-        Json::Entier(i) => i.to_string(),
-        Json::GrandEntier(t) => t.clone(),
-        Json::Flottant(f) => repr_flottant(*f),
-        Json::Texte(t) => {
-            let guillemet = if t.contains('\'') && !t.contains('"') { '"' } else { '\'' };
-            let mut s = String::from(guillemet);
-            for c in t.chars() {
-                match c {
-                    '\\' => s.push_str("\\\\"),
-                    '\n' => s.push_str("\\n"),
-                    '\r' => s.push_str("\\r"),
-                    '\t' => s.push_str("\\t"),
-                    c if c == guillemet => {
-                        s.push('\\');
-                        s.push(c);
-                    }
-                    c if (c as u32) < 0x20 || c as u32 == 0x7f => s.push_str(&format!("\\x{:02x}", c as u32)),
-                    c => s.push(c),
-                }
-            }
-            s.push(guillemet);
-            s
-        }
-        Json::Liste(l) => format!("[{}]", l.iter().map(repr).collect::<Vec<_>>().join(", ")),
-        Json::Objet(o) => {
-            let paires: Vec<String> = o.iter().map(|(k, e)| format!("{}: {}", repr(&Json::Texte(k.clone())), repr(e))).collect();
-            format!("{{{}}}", paires.join(", "))
-        }
-    }
-}
-
 /// float(v) d'une valeur JSON : un nombre, un booléen, ou un texte que float() sait lire.
 pub fn flottant(v: &Json) -> Result<f64, String> {
     match v {
-        Json::Bool(b) => Ok(*b as u8 as f64),
-        Json::Entier(i) => Ok(*i as f64),
-        Json::Flottant(f) => Ok(*f),
+        // l'OverflowError de Python, que commun_json::float_py remplace par l'infini
         Json::GrandEntier(t) => match t.parse::<f64>() {
             Ok(f) if f.is_finite() => Ok(f),
             _ => Err("int too large to convert to float".into()),
         },
-        Json::Texte(t) => float(t).ok_or_else(|| format!("could not convert string to float: {}", repr(v))),
-        _ => Err(format!("float() argument must be a string or a real number, not '{}'", nom_type(v))),
+        _ => commun_json::float_py(v).map_err(|e| e.0),
     }
 }
 

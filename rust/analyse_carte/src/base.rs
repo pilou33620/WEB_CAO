@@ -2,7 +2,7 @@
 //! sur une valeur d'un autre type, les clés opaques (couche, net : un rang ou un nom), le
 //! modulo et les formats.
 
-pub use dc_solver::pyth::{float_py, int_py, ErreurPy};
+pub use commun_json::{float_py, int_py, ErreurPy};
 pub use em::crosstalk as xt;
 pub use em::simulation_em as se;
 pub use em::simulation_em::base::*;
@@ -68,7 +68,7 @@ pub fn flr(d: &Json, cle: &str) -> R<f64> {
 pub fn dict(v: &Json) -> R<&Json> {
     match v {
         Json::Objet(_) => Ok(v),
-        _ => Err(Exc::Interne(format!("'{}' object has no attribute 'get'", dc_solver::pyth::type_py(v)))),
+        _ => Err(Exc::Interne(format!("'{}' object has no attribute 'get'", commun_json::type_py(v)))),
     }
 }
 
@@ -77,14 +77,14 @@ pub fn nombre(v: &Json) -> R<f64> {
     match v {
         Json::Bool(b) => Ok(*b as u8 as f64),
         Json::Entier(_) | Json::Flottant(_) | Json::GrandEntier(_) => Ok(v.as_f64().unwrap_or(f64::NAN)),
-        _ => Err(Exc::MalForme(format!("unsupported operand type(s): '{}'", dc_solver::pyth::type_py(v)))),
+        _ => Err(Exc::MalForme(format!("unsupported operand type(s): '{}'", commun_json::type_py(v)))),
     }
 }
 
 /// Le TypeError d'une opération de Python entre deux valeurs du document, dont une n'est pas
 /// un nombre (`b` : le type du second opérande quand il n'est pas dans le document).
 fn operande(op: &str, a: &Json, b: Result<&Json, &str>) -> Exc {
-    let nom = |v: &Json| dc_solver::pyth::type_py(v);
+    let nom = |v: &Json| commun_json::type_py(v);
     Exc::MalForme(format!("unsupported operand type(s) for {op}: '{}' and '{}'", nom(a), b.map_or_else(|t| t, nom)))
 }
 
@@ -124,14 +124,14 @@ pub fn deux(v: &Json) -> R<(&Json, &Json)> {
         Some(l) if l.len() == 2 => Ok((&l[0], &l[1])),
         Some(l) if l.len() < 2 => Err(Exc::MalForme(format!("not enough values to unpack (expected 2, got {})", l.len()))),
         Some(_) => Err(Exc::MalForme("too many values to unpack (expected 2)".into())),
-        None => Err(Exc::MalForme(format!("cannot unpack non-iterable {} object", dc_solver::pyth::type_py(v)))),
+        None => Err(Exc::MalForme(format!("cannot unpack non-iterable {} object", commun_json::type_py(v)))),
     }
 }
 
 /// Une clé de dict de Python : TypeError pour une liste ou un objet.
 pub fn hachable(v: &Json) -> R<()> {
     match v {
-        Json::Liste(_) | Json::Objet(_) => Err(Exc::MalForme(format!("unhashable type: '{}'", dc_solver::pyth::type_py(v)))),
+        Json::Liste(_) | Json::Objet(_) => Err(Exc::MalForme(format!("unhashable type: '{}'", commun_json::type_py(v)))),
         _ => Ok(()),
     }
 }
