@@ -1,0 +1,9 @@
+* Self d'essai 10 nH 0402 (ESL0402N10) -- MODELE SYNTHETIQUE.
+* Valeurs fabriquees pour les bancs (test/fixtures/lib), aucune mesure de
+* fabricant : la branche principale L2 + R2 (L et DCR, lues par le calcul
+* PDN), la capacite entre spires C3 en parallele.
+.SUBCKT ESL0402N10 Port1 Port2
+L2 Port1 N1 1.0e-08
+R2 N1 Port2 0.15
+C3 Port1 Port2 8.0e-14
+.ENDS ESL0402N10

@@ -2,9 +2,9 @@
 //! python/test/banc-lib-routes.py, cas pour cas (les noms sont les siens).
 //!
 //! Les essais travaillent sur une copie jetable de la LIB. Sans la vraie (dépôt privé
-//! WEB_SUITE_PROJETS absent), une LIB factice la remplace : les cas qui éprouvent le
-//! CONTENU de la vraie -- le catalogue de plus de 500 composants, ses 39 colonnes, les
-//! modèles Murata -- sont sautés avec un avertissement, les autres tournent quand même.
+//! WEB_SUITE_PROJETS absent), le jeu synthétique test/fixtures/lib la remplace : les cas
+//! qui éprouvent le CONTENU de la LIB -- le catalogue et ses 39 colonnes, les parasites
+//! des modèles fabricant -- y suivent les mêmes chemins, avec les valeurs de ce jeu.
 
 use crate::commun::*;
 use web_cao::chemins::realpath;
@@ -22,10 +22,6 @@ fn serveur(nom: &str, regler: impl FnOnce(&mut Poste)) -> (String, Lance, bool) 
     (d, lancer(poste), reelle)
 }
 
-fn saute(quoi: &str) {
-    println!("[!] sauté : {quoi} (la vraie LIB n'est pas sur ce poste)");
-}
-
 #[test]
 fn test_00_a_11_lecture_et_configuration() {
     let (d, s, reelle) = serveur("webcao-lib-lecture", |_| {});
@@ -35,13 +31,15 @@ fn test_00_a_11_lecture_et_configuration() {
     // figure, un modele generique ({C}, {L}) non (les cas de parasites_spice : src/lib_cao.rs)
     let data = get(p, "/api/lib/parasites").json();
     assert!(data.get("CAPACITOR").is_none() && data.get("RESISTOR").is_none());
-    if reelle {
-        // ESL = somme des selfs de l'echelle, ESR = Re Z a f0 (avant : L02 / R03 du seul premier etage)
-        assert_eq!(dumps(&data["GCM155R71C104KA55"]), r#"{"c": 1.02e-07, "esl": 3.86e-10, "esr": 0.0195}"#);
-        assert_eq!(dumps(&data["LQW15AN10NG00"]), r#"{"l": 1.2e-08, "dcr": 0.12}"#);
+    // ESL = somme des selfs de l'echelle, ESR = Re Z a f0 (avant : L02 / R03 du seul premier etage)
+    let (capa, self_) = if reelle {
+        (("GCM155R71C104KA55", r#"{"c": 1.02e-07, "esl": 3.86e-10, "esr": 0.0195}"#), ("LQW15AN10NG00", r#"{"l": 1.2e-08, "dcr": 0.12}"#))
     } else {
-        saute("test_00, les parasites des modeles Murata");
-    }
+        // le jeu synthetique : ESL = L02 + L04 + L05 + L06 = 0,27 nH ; ESR = Re Z de l'echelle a f0
+        (("ESC0402C100J", r#"{"c": 1e-11, "esl": 2.7e-10, "esr": 0.431}"#), ("ESL0402N10", r#"{"l": 1e-08, "dcr": 0.15}"#))
+    };
+    assert_eq!(dumps(&data[capa.0]), capa.1);
+    assert_eq!(dumps(&data[self_.0]), self_.1);
 
     // test_01_lib_fichiers
     let r = get(p, "/api/lib/fichiers");
@@ -75,9 +73,10 @@ fn test_00_a_11_lecture_et_configuration() {
     for col in ["Empreinte PCB", "Empreinte Schématique", "Modèle Simulation"] {
         assert!(colonnes.contains(&col), "{col}");
     }
-    // test_09_exact_39_colonnes_catalogue
-    if reelle {
-        assert!(data["total"].as_i64().unwrap() > 500);
+    // test_09_exact_39_colonnes_catalogue : plus de 500 composants dans la vraie, les 9 du jeu synthetique
+    let total = data["total"].as_i64().unwrap();
+    assert!(if reelle { total > 500 } else { total == 9 }, "{total} composants");
+    {
         let attendues = [
             "Part Name", "Part Type", "Description", "Par class", "Reference designator Prefix", "Number Of pins", "Maximun Height", "Standoof Height", "Value",
             "Device type", "Part Number", "Manufacturer", "manufacturer part Number", "Vendor", "Dielectrique", "vendor reference", "Source alternative",
@@ -92,8 +91,6 @@ fn test_00_a_11_lecture_et_configuration() {
         // ligne ; une LIB plus ancienne ne les a pas encore
         let fin = ["Brochage", "Modèle 3D", "Position 3D"];
         assert!(colonnes.len() <= 42 && colonnes[39..] == fin[..colonnes.len() - 39], "{:?}", &colonnes[39..]);
-    } else {
-        saute("test_05 et test_09, le catalogue de plus de 500 composants et ses 39 colonnes");
     }
 
     // test_06_traversal_rejet

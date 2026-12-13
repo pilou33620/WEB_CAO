@@ -1,7 +1,9 @@
 //! python/test/banc-rf.py, cas pour cas et dans le meme ordre.
 
 use crate::*;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::LazyLock;
 
 // LE BANC PYTHON ECRIT DANS SES PROPRES EMPILAGES : « le couplage ne cree pas de puissance »
 // met tan delta a zero dans les dictionnaires de QUATRE, et tous les cas suivants tournent
@@ -290,21 +292,38 @@ fn une_derivation_en_t_passe() {
 // Les modeles de composants
 // ==========================================================================
 
-/// Lecture seule : les modeles Murata de la vraie LIB (voir python/test/lib_essai.py).
-fn _murata(nom: &str) -> String {
-    let racine = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+/// La LIB des cas des modeles, en lecture seule (voir python/test/lib_essai.py) : WEB_CAO_LIB,
+/// sinon LIB/ du depot, sinon ../PROJETS/LIB_CAO ; et « c'est la vraie ». Sans elle, le jeu
+/// synthetique test/fixtures/lib : memes cas, memes chemins, avec ses modeles et ses valeurs.
+static LIB: LazyLock<(PathBuf, bool)> = LazyLock::new(|| {
+    let racine = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let lib = match std::env::var("WEB_CAO_LIB") {
-        Ok(chemin) if !chemin.is_empty() => std::path::PathBuf::from(chemin),
+        Ok(chemin) if !chemin.is_empty() => PathBuf::from(chemin),
         _ => {
             let propre = racine.join("LIB");
             if propre.is_dir() { propre } else { racine.join("../PROJETS/LIB_CAO") }
         }
     };
-    if !lib.join("LIB_composants.csv").is_file() {
-        panic!("{SANS_LIB} ({})", lib.display());
+    if lib.join("LIB_composants.csv").is_file() {
+        return (lib, true);
     }
-    let octets = std::fs::read(lib.join("lib_simulation").join(nom)).unwrap_or_else(|e| panic!("{nom} : {e}"));
+    println!("  [!] LIB reelle absente ({}) : jeu synthetique test/fixtures/lib utilise", lib.display());
+    (racine.join("test/fixtures/lib"), false)
+});
+
+fn lib_reelle() -> bool {
+    LIB.1
+}
+
+/// Un fichier de lib_simulation.
+fn _modele(nom: &str) -> String {
+    let octets = std::fs::read(LIB.0.join("lib_simulation").join(nom)).unwrap_or_else(|e| panic!("{nom} : {e}"));
     String::from_utf8_lossy(&octets).into_owned()
+}
+
+/// La capa et la self de 10 nH : Murata dans la vraie LIB, synthetiques sinon.
+fn capa_et_self() -> (&'static str, &'static str) {
+    if lib_reelle() { ("GCM0335C1E120FA16.sub", "LQW15AN10NG00.sub") } else { ("ESC0402C100J.sub", "ESL0402N10.sub") }
 }
 
 fn spice(texte: &str, nom: &str) -> ModeleSpice {
@@ -319,33 +338,38 @@ fn par(zs: &[Complex64]) -> Complex64 {
     1.0 / zs.iter().map(|z| 1.0 / z).sum::<Complex64>()
 }
 
-/// Le GCM0335C1E120FA16 est une echelle serie de cellules paralleles :
-/// (C01|R01) + L02 + R03 + (L04|R04) + (C05|L05|R05) + (C06|L06|R06).
+/// Le GCM0335C1E120FA16 (12 pF ; l'ESC0402C100J synthetique, 10 pF) est une echelle serie
+/// de cellules paralleles : (C01|R01) + L02 + R03 + (L04|R04) + (C05|L05|R05) + (C06|L06|R06).
 /// On la somme a la main, valeurs recopiees du fichier.
 fn un_condensateur_murata_vaut_son_reseau_calcule_a_la_main() {
-    let m = spice(&_murata("GCM0335C1E120FA16.sub"), "GCM");
+    let [c01, r01, l02, r03, l04, r04, c05, l05, r05, c06, l06, r06] = if lib_reelle() {
+        [1.20e-11, 1.00e+11, 1.97e-10, 1.88e-01, 2.04e-11, 5.14e-01, 3.25e-11, 9.75e-12, 1.15, 5.48e-12, 3.75e-11, 1.00e+05]
+    } else {
+        [1.0e-11, 1.0e+11, 2.0e-10, 0.2, 2.0e-11, 0.5, 3.0e-11, 1.0e-11, 1.0, 5.0e-12, 4.0e-11, 1.0e+05]
+    };
+    let m = spice(&_modele(capa_et_self().0), "GCM");
     for f in [100e6, 1e9, 2.84e9, 6e9] {
         let jw = cx(0.0, 2.0 * PI * f);
-        let z = par(&[1.0 / (jw * 1.20e-11), cx(1.00e+11, 0.0)]) + jw * 1.97e-10 + 1.88e-01
-            + par(&[jw * 2.04e-11, cx(5.14e-01, 0.0)])
-            + par(&[1.0 / (jw * 3.25e-11), jw * 9.75e-12, cx(1.15, 0.0)])
-            + par(&[1.0 / (jw * 5.48e-12), jw * 3.75e-11, cx(1.00e+05, 0.0)]);
+        let z = par(&[1.0 / (jw * c01), cx(r01, 0.0)]) + jw * l02 + r03
+            + par(&[jw * l04, cx(r04, 0.0)])
+            + par(&[1.0 / (jw * c05), jw * l05, cx(r05, 0.0)])
+            + par(&[1.0 / (jw * c06), jw * l06, cx(r06, 0.0)]);
         let zm = 1.0 / y00(&m, f);
         assert!((zm - z).norm() < 1e-9 * z.norm(), "{} GHz : {zm} contre {z}", fmt_g(f / 1e9, 3));
     }
-    // Et il se comporte en condensateur de 12 pF loin sous sa resonance.
+    // Et il se comporte en condensateur de C01 loin sous sa resonance.
     let zb = 1.0 / y00(&m, 100e6);
-    proche(zb.norm(), 1.0 / (2.0 * PI * 100e6 * 1.2e-11), 0.05, "|Z| a 100 MHz");
+    proche(zb.norm(), 1.0 / (2.0 * PI * 100e6 * c01), 0.05, "|Z| a 100 MHz");
 }
 
 fn une_self_murata_se_charge() {
-    let m = spice(&_murata("LQW15AN10NG00.sub"), "LQW");
+    let m = spice(&_modele(capa_et_self().1), "LQW");
     let z = 1.0 / y00(&m, 100e6);
     proche(z.im / (2.0 * PI * 100e6), 10e-9, 0.05, "L a 100 MHz");
 }
 
 fn le_modele_generique_prend_ses_parametres() {
-    let m = ModeleSpice::new(&_murata("capacitor.sub"), "cap", &Json::Nul, &j(r#"{"C": 1e-9, "ESR": 0.1, "ESL": 0.5e-9}"#)).unwrap();
+    let m = ModeleSpice::new(&_modele("capacitor.sub"), "cap", &Json::Nul, &j(r#"{"C": 1e-9, "ESR": 0.1, "ESL": 0.5e-9}"#)).unwrap();
     let f = 1e8;
     let w = 2.0 * PI * f;
     let attendu = cx(0.1, 0.0) + cx(0.0, w * 0.5e-9) + 1.0 / cx(0.0, w * 1e-9);
@@ -370,14 +394,15 @@ fn une_self_et_une_capa_en_parallele_comptent_toutes_les_deux() {
     // A 1,59 GHz, le bouchon coupe : seule la self, ou seule la capa, passent.
     let k = (0..13).fold(0, |m, k| if _s(&r, k, 1, 0).norm() < _s(&r, m, 1, 0).norm() { k } else { m });
     assert!(_s(&r, k, 1, 0).norm() < 0.1 && 1.4e9 < fr[k] && fr[k] < 1.8e9, "{} {}", fr[k], _s(&r, k, 1, 0).norm());
-    let ml = spice(&_murata("LQW15AN10NG00.sub"), "LQW");
-    let mc = spice(&_murata("GCM0335C1E120FA16.sub"), "GCM");
+    let (capa, self_) = capa_et_self();
+    let ml = spice(&_modele(self_), "LQW");
+    let mc = spice(&_modele(capa), "GCM");
     let mut doc = _doc_f(&[p("a", 50.0, 0.0), p("b", 50.0, 0.0)], vec![], vec![], vec![], 0.3e9, 1.0e9, 8);
     poser(&mut doc, "composants", vec![
         obj! {"ref" => "L1", "noeuds" => vec!["a", "b"], "modele" => obj! {
-            "type" => "spice", "texte" => _murata("LQW15AN10NG00.sub")}},
+            "type" => "spice", "texte" => _modele(self_)}},
         obj! {"ref" => "C1", "noeuds" => vec!["a", "b"], "modele" => obj! {
-            "type" => "spice", "texte" => _murata("GCM0335C1E120FA16.sub")}}]);
+            "type" => "spice", "texte" => _modele(capa)}}]);
     let r = an(&doc);
     for (k, f) in freqs_de(&r).iter().enumerate() {
         let y = y00(&ml, *f) + y00(&mc, *f);
@@ -386,7 +411,7 @@ fn une_self_et_une_capa_en_parallele_comptent_toutes_les_deux() {
 }
 
 fn un_actif_spice_est_refuse_avec_la_consigne() {
-    match ModeleSpice::new(&_murata("bjt_npn.sub"), "bjt_npn.sub", &Json::Nul, &Json::Nul) {
+    match ModeleSpice::new(&_modele("bjt_npn.sub"), "bjt_npn.sub", &Json::Nul, &Json::Nul) {
         Err(exc) if !exc.interne => assert!(exc.conseil.contains(".sNp"), "{}", exc.conseil),
         _ => panic!("un transistor SPICE a ete accepte"),
     }
@@ -441,13 +466,13 @@ fn un_snp_hors_de_sa_bande_est_refuse() {
     }
 }
 
-/// Le commutateur AS179 de la LIB, etat J1-J2 : J1 et J2 aux ports, J3
+/// Le commutateur AS179 de la LIB (le SPDT synthetique sans elle), etat J1-J2 : J1 et J2 aux ports, J3
 /// chargee par 50 ohms. Rapporte a la masse, S21 est celui du fichier ;
 /// rapporte a une broche tenue a la masse par 1 milliohm, aussi ; par
 /// 1 nH (des vias trop longs), il perd.
 fn un_s3p_se_rapporte_a_la_broche_de_masse() {
-    let nom = "AS179-92LF_Vdd_0mV_Vctrl_3000mV_J1-J2_25C.s3p";
-    let txt = _murata(nom);
+    let nom = if lib_reelle() { "AS179-92LF_Vdd_0mV_Vctrl_3000mV_J1-J2_25C.s3p" } else { "ESSAI_SPDT_J1-J2.s3p" };
+    let txt = _modele(nom);
     let (freqs, s, _) = lire_touchstone(&txt, nom, None).unwrap();
     let i = (0..freqs.len()).fold(0, |m, k| if (freqs[k] - 868e6).abs() < (freqs[m] - 868e6).abs() { k } else { m });
 

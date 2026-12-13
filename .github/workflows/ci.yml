@@ -23,27 +23,29 @@ jobs:
       # (../PROJETS/LIB_CAO) : web_cao et les bancs l'y trouvent seuls.
       #
       # WEB_SUITE_PROJETS EST PRIVE. Sans token, la vraie LIB n'est pas
-      # disponible ici : les cas qui eprouvent son CONTENU (ceux de
-      # rust/serveur/tests/bancs/lib_routes.rs, les cas Murata du banc de
-      # rf_reseau, le catalogue) sont sautes avec un avertissement, et les
-      # autres (routes et securites du serveur) tournent sur une LIB factice
-      # minimale, que les bancs se fabriquent seuls (rust/serveur/tests/bancs/
-      # commun.rs). Ces cas restent a lancer sur un poste qui a la LIB.
+      # disponible ici : les bancs prennent alors d'eux-memes le jeu
+      # SYNTHETIQUE versionne test/fixtures/lib (neuf composants fabriques :
+      # modeles SPICE et .s3p inventes, empreintes et symboles de
+      # outils/extraire_bibliotheques.js). Rien n'est saute : les cas qui
+      # eprouvent le CONTENU de la LIB (rust/serveur/tests/bancs/lib_routes.rs,
+      # les cas Murata du banc de rf_reseau, gestion-lib/test/banc-catalogue.js)
+      # suivent les memes chemins, avec les valeurs attendues de ce jeu. Les
+      # valeurs propres aux vrais composants Murata, elles, ne s'eprouvent que
+      # sur la vraie LIB.
       #
       # Avec un secret PROJETS_TOKEN (token en lecture seule sur
-      # WEB_SUITE_PROJETS), la LIB est clonee et tout tourne : le jeton est
-      # masque dans le journal et retire de l'adresse du clone.
+      # WEB_SUITE_PROJETS), la LIB est clonee et c'est elle que les bancs
+      # lisent : le jeton est masque dans le journal et retire de l'adresse du clone.
       - name: LIB — dépôt WEB_SUITE_PROJETS (privé)
         env:
           JETON: ${{ secrets.PROJETS_TOKEN }}
         run: |
           if [ -z "$JETON" ]; then
-            echo "::warning title=LIB privée non testée::WEB_SUITE_PROJETS est privé : les cas de la vraie LIB (routes LIB, modèles Murata de la simulation RF, catalogue de la Gestion LIB) sont sautés. Les routes et sécurités du serveur tournent sur une LIB factice."
+            echo "::warning title=LIB réelle absente::WEB_SUITE_PROJETS est privé : les bancs de la LIB (routes LIB, modèles de la simulation RF, catalogue de la Gestion LIB) tournent sur le jeu synthétique test/fixtures/lib."
             exit 0
           fi
           git clone --depth 1 "https://x-access-token:${JETON}@github.com/pilou33620/WEB_SUITE_PROJETS.git" ../PROJETS
           git -C ../PROJETS remote set-url origin https://github.com/pilou33620/WEB_SUITE_PROJETS.git
-          echo "LIB_REELLE=1" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
         with:
@@ -65,7 +67,7 @@ jobs:
       #   src/                 : ligne de commande, mise à jour git, détection de plateforme
       #   tests/bancs          : routes et sécurités, LIB, relai GitHub, --projets-reseau
       #   tests/banc_appairage : l'appareil non appairé
-      # Sans la LIB privée, les cas qui lisent son contenu se sautent seuls et le disent.
+      # Sans la LIB privée, les cas qui lisent son contenu tournent sur test/fixtures/lib et le disent.
       - name: Solveurs et serveur (Rust) — bancs d'essai
         run: cargo test --workspace
 
@@ -74,8 +76,7 @@ jobs:
 
       - name: Gestion LIB — catalogue et import JLCPCB
         run: |
-          if [ "$LIB_REELLE" = 1 ]; then node gestion-lib/test/banc-catalogue.js
-          else echo "::warning title=Banc sauté::banc-catalogue.js : la LIB privée n'est pas disponible ici (voir l'étape LIB)."; fi
+          node gestion-lib/test/banc-catalogue.js
           node gestion-lib/test/banc-import-jlc.js
           node gestion-lib/test/banc-composants.js
           node recherche-composants/test/banc-export-csv.js

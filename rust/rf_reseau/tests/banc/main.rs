@@ -25,8 +25,8 @@
 //! banc-entrees-malformees.py.
 //!
 //! LA LIB. Six cas lisent les modeles Murata et Skyworks de la vraie LIB (WEB_CAO_LIB, ou
-//! ../PROJETS/LIB_CAO a cote du depot) : sans elle ils sont SAUTES et comptes a part, comme
-//! ci.yml saute banc-rf.py sans la LIB.
+//! ../PROJETS/LIB_CAO a cote du depot) : sans elle ils tournent sur le jeu synthetique
+//! test/fixtures/lib (memes chemins, ses modeles et ses valeurs attendues).
 
 #![allow(non_snake_case, clippy::excessive_precision)]
 
@@ -41,10 +41,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 static OK: AtomicUsize = AtomicUsize::new(0);
 static KO: AtomicUsize = AtomicUsize::new(0);
-static SAUTES: AtomicUsize = AtomicUsize::new(0);
-
-/// Ce qu'un cas panique quand la LIB manque : il est saute, pas en echec.
-pub const SANS_LIB: &str = "LIB absente";
 
 /// Un cas : `fonction` passe, ou panique avec ce qui cloche (l'`assert` du Python).
 pub fn T(titre: &str, fonction: impl FnOnce()) {
@@ -55,13 +51,8 @@ pub fn T(titre: &str, fonction: impl FnOnce()) {
         }
         Err(e) => {
             let message = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
-            if message.starts_with(SANS_LIB) {
-                SAUTES.fetch_add(1, Ordering::Relaxed);
-                println!("  --  {titre} (sauté : {message})");
-            } else {
-                KO.fetch_add(1, Ordering::Relaxed);
-                println!("  KO  {titre}\n        {message}");
-            }
+            KO.fetch_add(1, Ordering::Relaxed);
+            println!("  KO  {titre}\n        {message}");
         }
     }
 }
@@ -109,9 +100,8 @@ fn main() {
     std::panic::set_hook(Box::new(|_| {}));
     rf::banc();
     restes::banc();
-    let (ok, ko, sautes) = (OK.load(Ordering::Relaxed), KO.load(Ordering::Relaxed), SAUTES.load(Ordering::Relaxed));
+    let (ok, ko) = (OK.load(Ordering::Relaxed), KO.load(Ordering::Relaxed));
     println!("\n{}", "-".repeat(62));
-    println!("  {} cas, {}{}", ok + ko, if ko == 0 { "tous passes".to_string() } else { format!("{ko} en echec") },
-             if sautes > 0 { format!(" ; {sautes} sautés faute de LIB") } else { String::new() });
+    println!("  {} cas, {}", ok + ko, if ko == 0 { "tous passes".to_string() } else { format!("{ko} en echec") });
     std::process::exit(if ko == 0 { 0 } else { 1 });
 }
