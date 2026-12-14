@@ -551,13 +551,13 @@ function ouvrirModalImportJlc(codeOptionnel) {
             <span class="jlc-sub">Catalogue mondial · Génération stricte des 39 colonnes normalisées</span>
           </div>
         </div>
-        <button class="tb mini" onclick="fermerModalImportJlc()">✕</button>
+        <button class="tb mini" data-act="fermerModalImportJlc">✕</button>
       </div>
 
       <!-- Barre de recherche -->
       <div class="jlc-search-bar">
         <input type="text" id="inpJlcQuery" placeholder="Ex: C6186, STM32F103, AMS1117-3.3, 100nF 0805..." value="${codeOptionnel ? esc(codeOptionnel) : ""}">
-        <button class="tb primary" id="btnJlcChercher" onclick="lancerRechercheJlc()">Rechercher</button>
+        <button class="tb primary" id="btnJlcChercher" data-act="lancerRechercheJlc">Rechercher</button>
       </div>
 
       <!-- Corps : Résultats ou Fiche de vérification -->
@@ -703,7 +703,7 @@ async function selectionnerCandidatJlc(lcsc) {
         <b>Impossible de récupérer les détails de ${esc(lcsc)} :</b><br>
         ${esc(err.message)}
       </div>
-      <button class="tb" onclick="lancerRechercheJlc()">Retour aux résultats</button>
+      <button class="tb" data-act="lancerRechercheJlc">Retour aux résultats</button>
     `;
   }
 }
@@ -725,7 +725,7 @@ function afficherFiche39Colonnes(part, pinout) {
   let h = `
     <div class="jlc-fiche-wrapper">
       <div class="jlc-fiche-topbar">
-        <button class="tb mini" onclick="lancerRechercheJlc()">← Retour aux résultats</button>
+        <button class="tb mini" data-act="lancerRechercheJlc">← Retour aux résultats</button>
         <span class="jlc-code-badge">${esc(part.lcsc)} · ${esc(part.model)}</span>
         ${pinoutResume}
       </div>
@@ -802,8 +802,8 @@ function afficherFiche39Colonnes(part, pinout) {
       </details>
 
       <div class="jlc-confirm-row">
-        <button class="tb" onclick="fermerModalImportJlc()">Annuler</button>
-        <button class="tb primary on" id="btnConfirmerImport" onclick="validerEtEnregistrerJlc()">
+        <button class="tb" data-act="fermerModalImportJlc">Annuler</button>
+        <button class="tb primary on" id="btnConfirmerImport" data-act="validerEtEnregistrerJlc">
           📥 Confirmer et Enregistrer dans la Bibliothèque (39 colonnes)
         </button>
       </div>

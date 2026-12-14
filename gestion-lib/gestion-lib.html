@@ -31,9 +31,9 @@
       <button class="tb" id="bNewPcb" title="Créer une nouvelle empreinte PCB">📐 Nouvelle empreinte</button>
       <button class="tb" id="bNewSch" title="Créer un nouveau symbole schématique">⚡ Nouveau symbole</button>
       <button class="tb" id="bNewComp">➕ Nouveau composant</button>
-      <button class="tb jlc-btn" id="bImportJlc" onclick="ouvrirModalImportJlc()" title="Importer directement un composant JLCPCB / LCSC">⚡ Importer JLCPCB / LCSC</button>
+      <button class="tb jlc-btn" id="bImportJlc" data-act="ouvrirModalImportJlc" title="Importer directement un composant JLCPCB / LCSC">⚡ Importer JLCPCB / LCSC</button>
       <button class="tb" id="bAutoAssoc" title="Associe automatiquement les empreintes PCB et symboles selon le préfixe et boîtier, et complète le Brochage des références au brochage certain (transistors SOT-23, références relevées sur datasheet)">🔄 Auto-associer</button>
-      <button class="tb" id="bAuditLib" onclick="auditOuvrir()" title="Audit de cohérence du catalogue : références sans empreinte, sans symbole, sans modèle ou sans datasheet, fichiers cités mais absents, broches du symbole face aux pastilles, brochage qui cite une patte absente. Rien n'est écrit.">🩺 Audit</button>
+      <button class="tb" id="bAuditLib" data-act="auditOuvrir" title="Audit de cohérence du catalogue : références sans empreinte, sans symbole, sans modèle ou sans datasheet, fichiers cités mais absents, broches du symbole face aux pastilles, brochage qui cite une patte absente. Rien n'est écrit.">🩺 Audit</button>
       <button class="tb" id="bExportCsv" title="Télécharger le fichier CSV mis à jour">📥 Exporter CSV</button>
       <button class="tb success" id="bSave" title="Enregistrer les modifications sur le serveur (LIB/LIB_composants.csv)">💾 Enregistrer</button>
     </div>
@@ -125,7 +125,7 @@
             <input type="search" id="searchPcb" placeholder="Filtrer les empreintes..." autocomplete="off">
           </div>
           <div id="pcbPaginationBar" class="pagination-bar"></div>
-          <button class="tb primary mini" onclick="creerNouvelleEmpreintePcb()">➕ Nouvelle empreinte</button>
+          <button class="tb primary mini" data-act="creerNouvelleEmpreintePcb">➕ Nouvelle empreinte</button>
         </div>
       </div>
       <div class="cards-grid" id="gridPcbCards"></div>
@@ -144,7 +144,7 @@
             <input type="search" id="searchSch" placeholder="Filtrer les symboles..." autocomplete="off">
           </div>
           <div id="schPaginationBar" class="pagination-bar"></div>
-          <button class="tb primary mini" onclick="creerNouveauSymboleSch()">➕ Nouveau symbole</button>
+          <button class="tb primary mini" data-act="creerNouveauSymboleSch">➕ Nouveau symbole</button>
         </div>
       </div>
       <div class="cards-grid" id="gridSchCards"></div>
@@ -216,7 +216,7 @@
           <div class="preview-canvas-wrap">
             <canvas id="canvasSchInsp"></canvas>
             <div class="preview-controls">
-              <button onclick="if(schRendererMain) schRendererMain.autoFit();" title="Recadrer">⊡</button>
+              <button data-act="recadrerSch" title="Recadrer">⊡</button>
             </div>
           </div>
         </div>
@@ -230,7 +230,7 @@
           <div class="preview-canvas-wrap">
             <canvas id="canvasPcbInsp"></canvas>
             <div class="preview-controls">
-              <button onclick="if(pcbRendererMain) pcbRendererMain.autoFit();" title="Recadrer">⊡</button>
+              <button data-act="recadrerPcb" title="Recadrer">⊡</button>
             </div>
           </div>
         </div>
@@ -264,11 +264,11 @@
   </div>
 
   <!-- Modale : Nouveau Composant -->
-  <div class="modal-overlay" id="modalNouveauComp" hidden style="display:none;" onclick="if(event.target===this)fermerModaleNouveauComposant()">
+  <div class="modal-overlay" id="modalNouveauComp" hidden style="display:none;" data-act="fermerModaleNouveauComposant" data-fond>
     <div class="modal-box">
       <div class="modal-head">
         <h3>Ajouter un composant à la bibliothèque</h3>
-        <button class="tb mini" onclick="fermerModaleNouveauComposant()">✕</button>
+        <button class="tb mini" data-act="fermerModaleNouveauComposant">✕</button>
       </div>
       <div class="modal-body">
         <div class="form-group">
@@ -301,18 +301,18 @@
         </div>
       </div>
       <div class="modal-foot">
-        <button class="tb" onclick="fermerModaleNouveauComposant()">Annuler</button>
-        <button class="tb primary" onclick="creerNouveauComposant()">Ajouter et auto-associer</button>
+        <button class="tb" data-act="fermerModaleNouveauComposant">Annuler</button>
+        <button class="tb primary" data-act="creerNouveauComposant">Ajouter et auto-associer</button>
       </div>
     </div>
   </div>
 
   <!-- Modale : Sélecteur de Colonnes (Catalogue CSV) -->
-  <div class="modal-overlay" id="modalColonnes" hidden style="display:none;" onclick="if(event.target===this)fermerModaleColonnes()">
+  <div class="modal-overlay" id="modalColonnes" hidden style="display:none;" data-act="fermerModaleColonnes" data-fond>
     <div class="modal-box cols-modal">
       <div class="modal-head">
         <h3>Colonnes du catalogue composants</h3>
-        <button class="tb mini" onclick="fermerModaleColonnes()">✕</button>
+        <button class="tb mini" data-act="fermerModaleColonnes">✕</button>
       </div>
       <div class="modal-body">
         <div class="cols-toolbar">
@@ -321,16 +321,16 @@
             <input type="search" id="searchColonnes" placeholder="Filtrer les colonnes..." autocomplete="off">
           </div>
           <div style="display:flex; gap:6px;">
-            <button class="tb mini" onclick="cocherToutesColonnes(true)">Tout cocher</button>
-            <button class="tb mini" onclick="reinitialiserColonnesDefaut()">Par défaut</button>
-            <button class="tb mini" onclick="cocherToutesColonnes(false)">Tout décocher</button>
+            <button class="tb mini" data-act="cocherToutesColonnes" data-arg="true">Tout cocher</button>
+            <button class="tb mini" data-act="reinitialiserColonnesDefaut">Par défaut</button>
+            <button class="tb mini" data-act="cocherToutesColonnes" data-arg="false">Tout décocher</button>
           </div>
         </div>
         <div class="cols-grid" id="gridColonnesPicker"></div>
       </div>
       <div class="modal-foot">
-        <button class="tb" onclick="fermerModaleColonnes()">Annuler</button>
-        <button class="tb primary" onclick="appliquerColonnesSelectionnees()">Appliquer (<span id="countSelectionCols">0</span>)</button>
+        <button class="tb" data-act="fermerModaleColonnes">Annuler</button>
+        <button class="tb primary" data-act="appliquerColonnesSelectionnees">Appliquer (<span id="countSelectionCols">0</span>)</button>
       </div>
     </div>
   </div>
@@ -343,14 +343,14 @@
         <div class="editor-head-tools">
           <input type="text" id="editeurNomFichier" placeholder="nom_fichier.json" style="width:200px; font-family:var(--mono); font-size:12px; background:var(--bg); color:var(--txt); border:1px solid var(--border); border-radius:4px; padding:4px 8px;">
           <div class="sep"></div>
-          <button class="tb mini" id="btnHeadUndo" onclick="editeurUndo()" title="Annuler (Ctrl+Z)" disabled>↩</button>
-          <button class="tb mini" id="btnHeadRedo" onclick="editeurRedo()" title="Rétablir (Ctrl+Y / Ctrl+Maj+Z)" disabled>↪</button>
+          <button class="tb mini" id="btnHeadUndo" data-act="editeurUndo" title="Annuler (Ctrl+Z)" disabled>↩</button>
+          <button class="tb mini" id="btnHeadRedo" data-act="editeurRedo" title="Rétablir (Ctrl+Y / Ctrl+Maj+Z)" disabled>↪</button>
           <div class="sep"></div>
-          <button class="tb mini active" id="btnEditeurVueVisuel" onclick="basculerVueEditeur('visuel')">🎨 Visuel & Paramètres</button>
-          <button class="tb mini" id="btnEditeurVueJson" onclick="basculerVueEditeur('json')">📝 Code JSON</button>
+          <button class="tb mini active" id="btnEditeurVueVisuel" data-act="basculerVueEditeur" data-arg="visuel">🎨 Visuel & Paramètres</button>
+          <button class="tb mini" id="btnEditeurVueJson" data-act="basculerVueEditeur" data-arg="json">📝 Code JSON</button>
           <div class="sep"></div>
-          <button class="tb success mini" onclick="editeurEnregistrer()">💾 Enregistrer</button>
-          <button class="tb mini" onclick="fermerEditeurLib()">✕ Fermer</button>
+          <button class="tb success mini" data-act="editeurEnregistrer">💾 Enregistrer</button>
+          <button class="tb mini" data-act="fermerEditeurLib">✕ Fermer</button>
         </div>
       </div>
 
@@ -359,21 +359,21 @@
         <!-- Canvas interactif -->
         <div class="editor-canvas-pane">
           <div class="editor-canvas-bar">
-            <button id="btnOutilPan" class="tb mini tool-btn" onclick="editeurChangerOutil('pan')" title="Déplacer la vue (Pan)">✋ Vue</button>
-            <button id="btnOutilDeplacer" class="tb mini tool-btn active" onclick="editeurChangerOutil('move')" title="Déplacer manuellement une broche / pastille">🖐️ Déplacer</button>
-            <button id="btnOutilLigne" class="tb mini tool-btn" onclick="editeurChangerOutil('line')" title="Ajouter un trait / ligne (sérigraphie ou corps)">📏 Tracer trait</button>
-            <button id="btnOutilTrou" class="tb mini tool-btn" onclick="editeurChangerOutil('trou')" title="Poser un trou non métallisé (centrage, fixation) — empreintes PCB">⊕ Trou</button>
+            <button id="btnOutilPan" class="tb mini tool-btn" data-act="editeurChangerOutil" data-arg="pan" title="Déplacer la vue (Pan)">✋ Vue</button>
+            <button id="btnOutilDeplacer" class="tb mini tool-btn active" data-act="editeurChangerOutil" data-arg="move" title="Déplacer manuellement une broche / pastille">🖐️ Déplacer</button>
+            <button id="btnOutilLigne" class="tb mini tool-btn" data-act="editeurChangerOutil" data-arg="line" title="Ajouter un trait / ligne (sérigraphie ou corps)">📏 Tracer trait</button>
+            <button id="btnOutilTrou" class="tb mini tool-btn" data-act="editeurChangerOutil" data-arg="trou" title="Poser un trou non métallisé (centrage, fixation) — empreintes PCB">⊕ Trou</button>
             <div class="sep" style="width:1px; height:18px; background:var(--border); margin:0 2px;"></div>
-            <button id="btnEditeurUndo" class="tb mini tool-btn" onclick="editeurUndo()" title="Annuler la dernière action (Ctrl+Z)" disabled>↩ Annuler</button>
-            <button id="btnEditeurRedo" class="tb mini tool-btn" onclick="editeurRedo()" title="Rétablir l'action (Ctrl+Y / Ctrl+Maj+Z)" disabled>↪ Rétablir</button>
+            <button id="btnEditeurUndo" class="tb mini tool-btn" data-act="editeurUndo" title="Annuler la dernière action (Ctrl+Z)" disabled>↩ Annuler</button>
+            <button id="btnEditeurRedo" class="tb mini tool-btn" data-act="editeurRedo" title="Rétablir l'action (Ctrl+Y / Ctrl+Maj+Z)" disabled>↪ Rétablir</button>
             <div class="sep" style="width:1px; height:18px; background:var(--border); margin:0 2px;"></div>
-            <select id="editeurSelGrille" onchange="editeurChangerPasGrille(this.value)" style="background:var(--panel); color:var(--txt); border:1px solid var(--border); border-radius:4px; font-size:11px; padding:2px 4px; font-family:var(--mono);" title="Pas de la grille magnétique">
+            <select id="editeurSelGrille" data-act="editeurChangerPasGrille" style="background:var(--panel); color:var(--txt); border:1px solid var(--border); border-radius:4px; font-size:11px; padding:2px 4px; font-family:var(--mono);" title="Pas de la grille magnétique">
               <option value="0.1">Pas: 0.1 mm</option>
             </select>
             <div class="sep" style="width:1px; height:18px; background:var(--border); margin:0 2px;"></div>
-            <button class="tb mini" onclick="if(EDITEUR_LIB.renderer) EDITEUR_LIB.renderer.autoFit();" title="Recadrer / Centrer">⊡ Centrer</button>
-            <button class="tb mini" onclick="if(EDITEUR_LIB.renderer){ EDITEUR_LIB.renderer.zoom *= 1.25; EDITEUR_LIB.renderer.render(); }" title="Zoom avant">➕</button>
-            <button class="tb mini" onclick="if(EDITEUR_LIB.renderer){ EDITEUR_LIB.renderer.zoom /= 1.25; EDITEUR_LIB.renderer.render(); }" title="Zoom arrière">➖</button>
+            <button class="tb mini" data-act="editeurRecadrer" title="Recadrer / Centrer">⊡ Centrer</button>
+            <button class="tb mini" data-act="editeurZoomAvant" title="Zoom avant">➕</button>
+            <button class="tb mini" data-act="editeurZoomArriere" title="Zoom arrière">➖</button>
           </div>
           <canvas id="canvasEditeurLib"></canvas>
           <div class="editor-canvas-info" id="editeurCanvasInfo">Glisser pour déplacer · Molette pour zoomer</div>
@@ -382,10 +382,10 @@
         <!-- Volet de configuration -->
         <div class="editor-sidebar-pane">
           <div class="editor-sidebar-tabs">
-            <button class="editor-subtab-btn active" data-subtab="general" onclick="basculerSousOngletEditeur('general')">Général</button>
-            <button class="editor-subtab-btn" data-subtab="elements" onclick="basculerSousOngletEditeur('elements')">Pastilles / Broches</button>
-            <button class="editor-subtab-btn" data-subtab="traits" onclick="basculerSousOngletEditeur('traits')">📏 Traits / Lignes</button>
-            <button class="editor-subtab-btn" data-subtab="generateur" onclick="basculerSousOngletEditeur('generateur')">⚡ Générateurs</button>
+            <button class="editor-subtab-btn active" data-subtab="general" data-act="basculerSousOngletEditeur" data-arg="general">Général</button>
+            <button class="editor-subtab-btn" data-subtab="elements" data-act="basculerSousOngletEditeur" data-arg="elements">Pastilles / Broches</button>
+            <button class="editor-subtab-btn" data-subtab="traits" data-act="basculerSousOngletEditeur" data-arg="traits">📏 Traits / Lignes</button>
+            <button class="editor-subtab-btn" data-subtab="generateur" data-act="basculerSousOngletEditeur" data-arg="generateur">⚡ Générateurs</button>
           </div>
           <div class="editor-sidebar-content">
             <div id="editeurTabGeneral"></div>
@@ -401,16 +401,16 @@
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
           <span style="color:var(--txt-dim); font-size:11px;">Éditeur JSON en direct — Toute modification syntaxiquement valide met à jour le modèle</span>
           <div style="display:flex; gap:6px;">
-            <button class="tb mini" id="bImportKicad" onclick="editeurKicadBasculer()" title="Remplir l'éditeur à partir d'un fichier KiCad .kicad_mod (rien n'est enregistré)">📥 Importer KiCad…</button>
-            <button class="tb mini" onclick="const ta=document.getElementById('editeurCodeJson'); try{ ta.value = JSON.stringify(JSON.parse(ta.value), null, 2); }catch(_){}">Formatage auto</button>
+            <button class="tb mini" id="bImportKicad" data-act="editeurKicadBasculer" title="Remplir l'éditeur à partir d'un fichier KiCad .kicad_mod (rien n'est enregistré)">📥 Importer KiCad…</button>
+            <button class="tb mini" data-act="formaterJson">Formatage auto</button>
           </div>
         </div>
         <div class="editor-kicad" id="kicadZone" hidden>
           <label for="kicadTexte">Texte du fichier .kicad_mod (200 Ko au plus)</label>
           <textarea id="kicadTexte" rows="5" spellcheck="false" placeholder="(footprint &quot;NOM&quot; …)" title="Colle ici le texte d'un fichier .kicad_mod, ou choisis le fichier"></textarea>
           <div class="editor-kicad-actions">
-            <input type="file" id="kicadFichier" accept=".kicad_mod" onchange="editeurKicadFichier(this)" title="Charger le texte d'un fichier .kicad_mod">
-            <button class="tb mini success" id="bKicadConvertir" onclick="editeurKicadConvertir()" title="Remplace le contenu de l'éditeur par la conversion, sans enregistrer. Si elle échoue, rien ne change.">Convertir dans l'éditeur</button>
+            <input type="file" id="kicadFichier" accept=".kicad_mod" data-act="editeurKicadFichier" title="Charger le texte d'un fichier .kicad_mod">
+            <button class="tb mini success" id="bKicadConvertir" data-act="editeurKicadConvertir" title="Remplace le contenu de l'éditeur par la conversion, sans enregistrer. Si elle échoue, rien ne change.">Convertir dans l'éditeur</button>
           </div>
           <div id="kicadMessage" class="insp-texte-message"></div>
         </div>
@@ -419,8 +419,8 @@
       </div>
 
       <div class="modal-foot">
-        <button class="tb" onclick="fermerEditeurLib()">Fermer</button>
-        <button class="tb success" onclick="editeurEnregistrer()">💾 Enregistrer le fichier</button>
+        <button class="tb" data-act="fermerEditeurLib">Fermer</button>
+        <button class="tb success" data-act="editeurEnregistrer">💾 Enregistrer le fichier</button>
       </div>
     </div>
   </div>
@@ -448,6 +448,6 @@
 <script src="../commun/pilote.js"></script>
 <script src="../commun/pilote-cao.js"></script>
 <script src="../commun/telephone.js"></script>
-<script>piloteCao("gestion-lib");</script>
+<script src="../commun/demarrage.js" data-pilote-cao="gestion-lib"></script>
 </body>
 </html>

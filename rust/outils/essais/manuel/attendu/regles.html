@@ -23,20 +23,4 @@ hr{border:0;border-top:1px solid var(--bord)}mark{background:var(--jaune);color:
 @media print{nav{display:none}main{max-width:none}}
 </style></head><body><nav><a class="acc" href="../../index.html">← Accueil WEB_CAO</a><input id="q" type="search" placeholder="Rechercher dans la page…" autocomplete="off"><a class="c" href="#index--règles-là" data-s="s-index-1">Règles &lt;ici&gt; &amp; "là"</a></nav><main><section id="s-index-0"><span id="index"></span><p>Texte avant tout titre, avec <a href="../manuel/manuel.html#x&amp;amp;y" target="_blank" rel="noopener">le manuel</a> et <b>gras sur deux</b> lignes.</p></section>
 <section id="s-index-1"><h1 id="index--règles-là">Règles &lt;ici&gt; &amp; "là"</h1>
-<ul><li><a href="#index--regles-ici-la">ancre</a></li></ul></section><p id="vide">Aucun passage ne contient tous ces mots.</p></main><script>
-// ouvert par double-clic, hors ligne : les fichiers du dépôt sont juste à côté
-if(location.protocol==='file:')[].forEach.call(document.querySelectorAll('a[data-local]'),function(a){a.href=a.getAttribute('data-local');});
-(function(){
- var q=document.getElementById('q'),secs=[].slice.call(document.querySelectorAll('main section')),
-     liens=[].slice.call(document.querySelectorAll('nav a[data-s]')),vide=document.getElementById('vide');
- function norme(s){return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
- secs.forEach(function(s){s._t=norme(s.textContent);});
- q.addEventListener('input',function(){
-  var mots=norme(q.value).split(/\s+/).filter(Boolean),reste=0;
-  secs.forEach(function(s){var ok=mots.every(function(m){return s._t.indexOf(m)>=0;});
-   s.classList.toggle('cache',!ok);if(ok)reste++;});
-  liens.forEach(function(a){var s=document.getElementById(a.dataset.s);a.classList.toggle('cache',s.classList.contains('cache'));});
-  vide.style.display=reste?'none':'block';
- });
-})();
-</script></body></html>
+<ul><li><a href="#index--regles-ici-la">ancre</a></li></ul></section><p id="vide">Aucun passage ne contient tous ces mots.</p></main><script src="../manuel/manuel.js"></script></body></html>

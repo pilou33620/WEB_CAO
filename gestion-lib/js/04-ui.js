@@ -1142,7 +1142,7 @@ function remplirGrilleColonnesPicker() {
     const isChecked = visibles.has(col);
     html += `
       <label class="col-item ${isChecked ? 'checked' : ''}">
-        <input type="checkbox" value="${esc(col)}" ${isChecked ? 'checked' : ''} onchange="this.parentElement.classList.toggle('checked', this.checked); majCompteurColsPicker();">
+        <input type="checkbox" value="${esc(col)}" ${isChecked ? 'checked' : ''} data-act="cocherColonne">
         <span title="${esc(col)}">${esc(col)}</span>
       </label>
     `;
@@ -1203,6 +1203,69 @@ function appliquerColonnesSelectionnees() {
   rafraichirTable();
   afficherToast(`${choisies.length} colonne(s) affichée(s) dans le catalogue`, "info");
 }
+
+/* Les boutons de la page et du HTML généré disent leur action par data-act (et data-arg) :
+   un seul écouteur les sert. Plus d'onclick="…" en ligne : la CSP du serveur (script-src
+   'self') les refuse. Un bouton suit « click », une case ou une liste « change » ;
+   data-fond : seulement un clic sur l'élément lui-même (le fond d'une fenêtre modale). */
+const ACTIONS_LIB = {
+  ouvrirModalImportJlc: () => ouvrirModalImportJlc(),
+  fermerModalImportJlc: () => fermerModalImportJlc(),
+  lancerRechercheJlc: () => lancerRechercheJlc(),
+  validerEtEnregistrerJlc: () => validerEtEnregistrerJlc(),
+  auditOuvrir: () => auditOuvrir(),
+  creerNouvelleEmpreintePcb: () => creerNouvelleEmpreintePcb(),
+  creerNouveauSymboleSch: () => creerNouveauSymboleSch(),
+  recadrerSch: () => { if (schRendererMain) schRendererMain.autoFit(); },
+  recadrerPcb: () => { if (pcbRendererMain) pcbRendererMain.autoFit(); },
+  fermerModaleNouveauComposant: () => fermerModaleNouveauComposant(),
+  creerNouveauComposant: () => creerNouveauComposant(),
+  fermerModaleColonnes: () => fermerModaleColonnes(),
+  cocherToutesColonnes: b => cocherToutesColonnes(b.dataset.arg === "true"),
+  reinitialiserColonnesDefaut: () => reinitialiserColonnesDefaut(),
+  appliquerColonnesSelectionnees: () => appliquerColonnesSelectionnees(),
+  cocherColonne: b => { b.parentElement.classList.toggle("checked", b.checked); majCompteurColsPicker(); },
+  editeurUndo: () => editeurUndo(),
+  editeurRedo: () => editeurRedo(),
+  basculerVueEditeur: b => basculerVueEditeur(b.dataset.arg),
+  editeurEnregistrer: () => editeurEnregistrer(),
+  fermerEditeurLib: () => fermerEditeurLib(),
+  editeurChangerOutil: b => editeurChangerOutil(b.dataset.arg),
+  editeurChangerPasGrille: b => editeurChangerPasGrille(b.value),
+  editeurRecadrer: () => { if (EDITEUR_LIB.renderer) EDITEUR_LIB.renderer.autoFit(); },
+  editeurZoomAvant: () => { if (EDITEUR_LIB.renderer) { EDITEUR_LIB.renderer.zoom *= 1.25; EDITEUR_LIB.renderer.render(); } },
+  editeurZoomArriere: () => { if (EDITEUR_LIB.renderer) { EDITEUR_LIB.renderer.zoom /= 1.25; EDITEUR_LIB.renderer.render(); } },
+  basculerSousOngletEditeur: b => basculerSousOngletEditeur(b.dataset.arg),
+  editeurKicadBasculer: () => editeurKicadBasculer(),
+  editeurKicadFichier: b => editeurKicadFichier(b),
+  editeurKicadConvertir: () => editeurKicadConvertir(),
+  formaterJson: () => {
+    const ta = document.getElementById("editeurCodeJson");
+    try { ta.value = JSON.stringify(JSON.parse(ta.value), null, 2); } catch (_) {}
+  },
+  editeurAjusterCorpsAuto: () => editeurAjusterCorpsAuto(),
+  editeurCourtyardAuto: () => editeurCourtyardAuto(),
+  editeurCourtyardRetirer: () => editeurCourtyardRetirer(),
+  editeurAjouterPad: () => editeurAjouterPad(),
+  editeurSupprimerPad: b => editeurSupprimerPad(+b.dataset.arg),
+  editeurSupprimerTrou: b => editeurSupprimerTrou(+b.dataset.arg),
+  editeurAjouterPin: () => editeurAjouterPin(),
+  editeurSupprimerPin: b => editeurSupprimerPin(+b.dataset.arg),
+  editeurAjouterLigne: () => editeurAjouterLigne(),
+  editeurSupprimerLigne: b => editeurSupprimerLigne(+b.dataset.arg),
+  editeurIpcChamps: () => editeurIpcChamps(),
+  editeurGenererIpc: () => editeurGenererIpc(),
+  editeurGenererCiSch: () => editeurGenererCiSch(),
+};
+function actionLib(e) {
+  const b = e.target.closest && e.target.closest("[data-act]");
+  if (!b || (b.hasAttribute("data-fond") && e.target !== b)) return;
+  if (e.type !== (b.matches("input, select") ? "change" : "click")) return;
+  const f = ACTIONS_LIB[b.dataset.act];
+  if (f) f(b);
+}
+document.addEventListener("click", actionLib);
+document.addEventListener("change", actionLib);
 
 // Export global
 window.ouvrirModaleColonnes = ouvrirModaleColonnes;

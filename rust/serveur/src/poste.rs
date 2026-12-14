@@ -19,8 +19,13 @@ use crate::obj;
 /// Taille maximale d'un corps POST : les arguments d'outil sont minuscules.
 pub const MAX_CORPS: usize = 64 * 1024;
 pub const DETAIL_INTERNE: &str = "Erreur interne (details dans le terminal du serveur)";
-/// La politique de contenu de toute réponse (un PDF ne garde que frame-ancestors).
-pub const CSP: &str = "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
+/// La politique de contenu de toute réponse : un PDF ne garde que frame-ancestors, un
+/// monofichier dist/ tout sauf script-src (CSP_MONOFICHIER).
+pub const CSP: &str = "script-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
+/// Le monofichier est autonome par conception (tous ses scripts en ligne, ouvrable en
+/// double-clic) : pas de script-src. Des empreintes sha256 seraient à recalculer à chaque
+/// assemblage, et le serveur à reconstruire avec : sans gain, la page servie reste l'éditeur.
+pub const CSP_MONOFICHIER: &str = "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
 
 // Fichiers statiques : liste blanche (REGLES-NOUVEAU-WEB-TOOL §3.1). Ne sort que
 // ce que les pages chargent : leur .html, leurs js/ et css/, commun/, le manuel, les regles,
@@ -36,16 +41,20 @@ pub static STATIQUE: LazyLock<Regex> = LazyLock::new(|| {
             r"^/(?:index\.html)?$",
             r"|^/{p}/?$", // dossier -> <dossier>.html
             r"|^/{p}/[\w-]+\.html$",
-            r"|^/editeur-(?:pcb|schematique)/dist/[\w-]+\.html$",
+            r"|{m}",
             r"|^/{p}/(?:js|css)(?:/[\w-]+)*/[\w-][\w.-]*\.(?:js|css|json|png|svg|gif|woff2?|ttf|wasm)$",
             r"|^/commun(?:/vendor)?/[\w-][\w.-]*\.(?:js|css|json)$",
-            r"|^/docs/(?:manuel/manuel|regles/regles)\.html$",
+            r"|^/docs/(?:manuel/manuel|regles/regles)\.html$|^/docs/manuel/manuel\.js$",
             r"|^/profils/fabricants/[\w-][\w.-]*\.json$"
         ),
-        p = pages
+        p = pages,
+        m = MONOFICHIER_MOTIF
     ))
     .unwrap()
 });
+// Les monofichiers dist/ des éditeurs : servis avec CSP_MONOFICHIER.
+const MONOFICHIER_MOTIF: &str = r"^/editeur-(?:pcb|schematique)/dist/[\w-]+\.html$";
+pub static MONOFICHIER: LazyLock<Regex> = LazyLock::new(|| Regex::new(MONOFICHIER_MOTIF).unwrap());
 // /LIB/ : les fichiers de donnees de la bibliotheque active (memes extensions que
 // l'API) ; son catalogue passe par /api/lib/composants.
 pub static STATIQUE_LIB: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^/LIB(?:/[^/.:\\][^/:\\]*)+$").unwrap());
@@ -312,12 +321,18 @@ impl Poste {
         let mut rendu = rendu;
         // un seul Cache-Control, le même pour tout : les réponses de la garde et du pilote en portent déjà un
         rendu.entetes.retain(|(k, _)| !k.eq_ignore_ascii_case("Cache-Control"));
-        /* Un XSS laisse moins de prise : ni plugin (<object>, <embed>), ni <base> qui
-           détourne les adresses relatives, ni formulaire qui poste ailleurs. Pas de
-           script-src : ~740 gestionnaires en ligne et les monofichiers (scripts en ligne)
-           ne passeraient plus. Pas sur un PDF : son visionneur intégré est un plugin. */
+        /* Un XSS laisse moins de prise : aucun script hors des fichiers servis ici (ni
+           <script> en ligne, ni onclick="…", ni javascript:), ni plugin (<object>,
+           <embed>), ni <base> qui détourne les adresses relatives, ni formulaire qui poste
+           ailleurs. Pas sur un PDF : son visionneur intégré est un plugin. */
         let pdf = rendu.entetes.iter().any(|(k, v)| k.eq_ignore_ascii_case("Content-Type") && v.starts_with("application/pdf"));
-        let csp = if pdf { "frame-ancestors 'self'" } else { CSP };
+        let csp = if pdf {
+            "frame-ancestors 'self'"
+        } else if MONOFICHIER.is_match(&decoder_chemin(r.chemin())) {
+            CSP_MONOFICHIER
+        } else {
+            CSP
+        };
         rendu
             .entete("Cache-Control", "no-cache, no-store, must-revalidate")
             .entete("Pragma", "no-cache")

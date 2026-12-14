@@ -368,10 +368,17 @@ fn securites() {
     // 42. Pas d'affichage dans le cadre d'un autre site (clic piégé sur « Appliquer » du panneau Claude)
     let r = get(p, "/index.html");
     assert_eq!(r.entete("X-Frame-Options"), Some("SAMEORIGIN"));
-    // et un XSS y trouve moins de prise : ni plugin, ni <base>, ni formulaire vers un autre site
+    // et un XSS y trouve moins de prise : aucun script en ligne, ni plugin, ni <base>, ni formulaire vers un autre site
     assert_eq!(r.entete("Content-Security-Policy"),
-               Some("frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"));
+               Some("script-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"));
     assert_eq!(r.entete("Cache-Control"), Some("no-cache, no-store, must-revalidate"));
+    // le monofichier, autonome (scripts en ligne), garde tout sauf script-src -- présent ou non
+    for page in ["/editeur-pcb/dist/editeur-pcb.html", "/editeur-schematique/dist/editeur-schematique.html"] {
+        assert_eq!(get(p, page).entete("Content-Security-Policy"),
+                   Some("frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"), "{page}");
+    }
+    // le script du manuel et des règles, sorti de leurs pages, est servi
+    assert_eq!(get(p, "/docs/manuel/manuel.js").code, 200);
 
     // 51. Corps que le serveur ne sait pas lire ou ecrire : 400, pas 500.
     let r = requete(p, "PUT", "/api/profil?nom=zz-banc", &[], br#"{"format":"cao-profil-1","x":"\ud800"}"#);

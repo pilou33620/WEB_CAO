@@ -19,6 +19,12 @@
    shortcut: une variable assemblée plus haut (h += …; el.innerHTML = h) passe sans
    contrôle ; seule l'expression affectée est relue — une analyse de flux viendrait
    si des oublis passent par là.
+
+   Second garde-fou, la CSP du serveur (script-src 'self', rust/serveur/src/poste.rs) :
+   aucun attribut gestionnaire en ligne (onclick="…", onchange=…) dans une page servie
+   ni dans une chaîne HTML d'un .js, aucun <script> sans src dans une page servie. Le
+   navigateur les refuserait en silence : un bouton mort. Le bouton dit son action par
+   data-act (ou un id) et le script le branche (addEventListener, el.onclick = f).
    ============================================================================= */
 const fs = require("fs"), path = require("path");
 const RACINE = path.join(__dirname, "..");
@@ -29,7 +35,7 @@ const ECHAPPEMENTS = ["esc", "histoEchap", "ipcEsc"];
 /* ---------- le texte du code, chaînes, gabarits, commentaires et regex blanchis ----------
    Même longueur, mêmes sauts de ligne : un index du masque est un index de la source.
    Les guillemets et les ${ } d'un gabarit restent : l'intérieur de ${ } est du code. */
-function masquer(s) {
+function masquer(s, comms) {                   // comms : reçoit les [début, fin) des commentaires
   const o = s.split(""), pile = [];
   let prof = 0, prec = "";
   const blanc = (a, b) => { for (let k = a; k < b; k++) if (o[k] !== "\n") o[k] = " "; };
@@ -50,8 +56,8 @@ function masquer(s) {
   };
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
-    if (c === "/" && s[i + 1] === "/") { const j = s.indexOf("\n", i); const f = j < 0 ? s.length : j; blanc(i, f); i = f - 1; continue; }
-    if (c === "/" && s[i + 1] === "*") { const j = s.indexOf("*/", i + 2); const f = j < 0 ? s.length : j + 2; blanc(i, f); i = f - 1; continue; }
+    if (c === "/" && s[i + 1] === "/") { const j = s.indexOf("\n", i); const f = j < 0 ? s.length : j; blanc(i, f); if (comms) comms.push([i, f]); i = f - 1; continue; }
+    if (c === "/" && s[i + 1] === "*") { const j = s.indexOf("*/", i + 2); const f = j < 0 ? s.length : j + 2; blanc(i, f); if (comms) comms.push([i, f]); i = f - 1; continue; }
     if (c === '"' || c === "'") {
       let j = i + 1;
       for (; j < s.length && s[j] !== c && s[j] !== "\n"; j++) if (s[j] === "\\") j++;
@@ -221,6 +227,33 @@ const fichiers = execFileSync("git", ["ls-files", "*.js", "*.html", "*.mjs"], { 
   .split("\n").filter(f => f && !/(^|\/)(test|dist|node_modules)\//.test(f) && fs.existsSync(path.join(RACINE, f)));
 const trouves = fichiers.flatMap(sites);
 
+/* ---------- CSP : gestionnaires et scripts en ligne ---------- */
+const GESTIONNAIRE = /<[a-z][^<>]*?\son[a-z]+\s*=/gi;          // <balise … onclick=
+function horsCsp(rel, brut) {
+  const out = [], ligne = i => brut.slice(0, i).split("\n").length;
+  if (rel.endsWith(".html")) {
+    let r;
+    for (GESTIONNAIRE.lastIndex = 0; (r = GESTIONNAIRE.exec(brut));)
+      out.push({ rel, n: ligne(r.index), quoi: "gestionnaire en ligne " + r[0].slice(r[0].search(/\son[a-z]+\s*=$/i)).trim() });
+    const sc = /<script\b(?![^>]*\ssrc\s*=)[^>]*>/gi;
+    while ((r = sc.exec(brut))) out.push({ rel, n: ligne(r.index), quoi: "<script> en ligne" });
+    return out;
+  }
+  /* un .js : seulement l'intérieur d'une chaîne ou d'un gabarit (ni le code, ni les commentaires) */
+  const comms = [], m = masquer(brut, comms);
+  let t = brut.split("");
+  for (const [a, b] of comms) for (let k = a; k < b; k++) if (t[k] !== "\n") t[k] = " ";
+  t = t.join("");
+  let r;
+  for (GESTIONNAIRE.lastIndex = 0; (r = GESTIONNAIRE.exec(t));) {
+    const k = r.index + r[0].search(/on[a-z]+\s*=$/i);
+    if (m[k] === " " && t[k] !== " ") out.push({ rel, n: ligne(k), quoi: "gestionnaire en ligne " + r[0].slice(k - r.index) });
+  }
+  return out;
+}
+const servis = fichiers.filter(f => !f.startsWith("rust/"));
+const cspKo = servis.flatMap(f => horsCsp(f, fs.readFileSync(path.join(RACINE, f), "utf8")));
+
 /* ---------- auto-contrôle du lecteur : quelques cas connus ---------- */
 const AUTO = [
   ["'<b>'+esc(n)+'</b>'", true], ["'<b>'+n+'</b>'", false], ["`<i>${esc(a)}</i>${x.toFixed(2)}`", true],
@@ -230,6 +263,14 @@ const AUTO = [
 ];
 const autoKo = AUTO.filter(([x, att]) => sur(masquer(x)) !== att);
 if (autoKo.length) { console.log("innerHTML : le lecteur se trompe sur " + autoKo.map(a => a[0]).join(" ; ")); process.exit(1); }
+const AUTO_CSP = [
+  ["a.js", "h='<b onclick=\"f()\">';", 1], ["a.js", "h=`<i class=x onchange='g()'>`;", 1], ["a.js", "b.onclick=f; // <b onclick=x>", 0],
+  ["a.js", "/* <img onerror=x> */ if(a<b && onglets=1){}", 0], ["a.js", "h='<b data-act=\"x\">';", 0],
+  ["p.html", "<button onclick=\"f()\">", 1], ["p.html", "<script>x()</script><script src=\"a.js\"></script>", 1],
+  ["p.html", "<script src=\"a.js\" data-outil=\"x\"></script><button data-act=\"y\">", 0],
+];
+const autoCsp = AUTO_CSP.filter(([f, x, n]) => horsCsp(f, x).length !== n);
+if (autoCsp.length) { console.log("CSP : le lecteur se trompe sur " + autoCsp.map(a => a[1]).join(" ; ")); process.exit(1); }
 
 if (process.argv.includes("--generer")) {
   for (const t of trouves) console.log(t.rel + " | " + t.texte);
@@ -262,4 +303,10 @@ if (oublis.length)
 console.log((oublis.length + perimees.length ? "innerHTML : ÉCHEC" : "innerHTML : ok") + " — " + trouves.length
   + " site(s) d'HTML assemblé hors esc(), " + (trouves.length - oublis.length) + " justifié(s) par la liste, "
   + fichiers.length + " fichiers relus");
-process.exit(oublis.length + perimees.length ? 1 : 0);
+for (const t of cspKo) console.log("  KO  " + t.rel + ":" + t.n + " — " + t.quoi + " : refusé par la CSP (script-src 'self')");
+if (cspKo.length)
+  console.log("Brancher le bouton depuis un script servi (data-act + écouteur, ou el.onclick = f) ; un <script> en ligne\n"
+    + "va dans un .js servi, à la même place (commun/demarrage.js pour un démarrage à paramètres).");
+console.log((cspKo.length ? "CSP : ÉCHEC" : "CSP : ok") + " — " + cspKo.length + " gestionnaire(s) ou <script> en ligne, "
+  + servis.length + " fichiers servis relus");
+process.exit(oublis.length + perimees.length + cspKo.length ? 1 : 0);
