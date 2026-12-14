@@ -2787,7 +2787,7 @@ function listNets(box){
     n++;
     const cl=classOf(r.name);
     h+='<tr data-net="'+esc(r.name)+'"'+(S.hlNet===r.name?' class="on"':"")+'>'+
-       '<td class="net"><span class="dot" style="background:'+r.color+'"></span>'+esc(r.name)+
+       '<td class="net"><span class="dot" style="background:'+esc(r.color)+'"></span>'+esc(r.name)+
        '<span class="pkgcell">'+(info?info.pads.length:r.nodes.length)+' broches · '+
        fmt(cl.w,2)+' mm</span></td>'+
        '<td><select class="netcls" data-net="'+esc(r.name)+'" title="Classe du net '+

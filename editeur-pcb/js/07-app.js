@@ -380,7 +380,7 @@ function pcbOuvrirDialoguePinout(res) {
           }
           pinsRows +=
             '<tr>' +
-              '<td style="text-align:center;font-weight:bold;color:#f0abfc">#' + p.pin + '</td>' +
+              '<td style="text-align:center;font-weight:bold;color:#f0abfc">#' + esc(p.pin) + '</td>' +
               '<td style="font-family:var(--mono);font-weight:bold">' + esc(p.schName || "—") + '</td>' +
               '<td style="color:#60a5fa;font-family:var(--mono)">' + esc(p.pcbNet || "—") + '</td>' +
               '<td>' + stBadge + '</td>' +
