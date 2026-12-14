@@ -1137,7 +1137,7 @@ function remplirFormulaireEditeur() {
             <div class="form-group"><label>X2</label><input type="number" step="0.05" id="edBodyX2" value="${+(data.body ? data.body.x2 : 1) || 0}"></div>
             <div class="form-group"><label>Y2</label><input type="number" step="0.05" id="edBodyY2" value="${+(data.body ? data.body.y2 : 1) || 0}"></div>
           </div>
-          <button class="tb mini" style="margin-top:6px;" onclick="editeurAjusterCorpsAuto()">⊡ Calculer d'après les pastilles</button>
+          <button class="tb mini" style="margin-top:6px;" data-act="editeurAjusterCorpsAuto">⊡ Calculer d'après les pastilles</button>
         </div>
         <div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px;">
           <label style="font-weight:600; font-size:11.5px; color:var(--txt);" title="Courtyard (IPC-7351B) : l'espace réservé au boîtier ; deux boîtiers posés ne doivent pas s'y chevaucher. Vide : pas de zone.">Zone d'encombrement — courtyard (mm)</label>
@@ -1149,8 +1149,8 @@ function remplirFormulaireEditeur() {
           </div>
           <div style="display:flex; gap:6px; align-items:center; margin-top:6px; flex-wrap:wrap;">
             <label style="font-size:11px;" title="Excédent IPC-7351B : 0,1 (densité L), 0,25 (N), 0,5 (M)">Marge <input type="number" step="0.05" min="0" max="5" id="edCrtMarge" value="0.25" style="width:60px"></label>
-            <button class="tb mini" type="button" onclick="editeurCourtyardAuto()">⊡ Générer (IPC-7351)</button>
-            <button class="tb mini" type="button" onclick="editeurCourtyardRetirer()">✕ Retirer</button>
+            <button class="tb mini" type="button" data-act="editeurCourtyardAuto">⊡ Générer (IPC-7351)</button>
+            <button class="tb mini" type="button" data-act="editeurCourtyardRetirer">✕ Retirer</button>
           </div>
           <div id="edCrtVerif" style="font-size:11px; margin-top:4px; white-space:pre-line;"></div>
         </div>
@@ -1364,7 +1364,7 @@ function remplirElementsEditeur() {
           <td><input type="number" step="0.1" data-field="drill" value="${+(p.drill || 0) || 0}"></td>
           <td><input type="number" step="0.1" data-field="slot" value="${+(p.slot || 0) || 0}" title="Fente : longueur hors tout du perçage oblong (0 = rond)"></td>
           <td style="width:30px; text-align:center;">
-            <button class="tb mini" style="color:var(--red); padding:1px 5px;" onclick="editeurSupprimerPad(${idx})" title="Supprimer">✕</button>
+            <button class="tb mini" style="color:var(--red); padding:1px 5px;" data-act="editeurSupprimerPad" data-arg="${idx}" title="Supprimer">✕</button>
           </td>
         </tr>
       `;
@@ -1373,7 +1373,7 @@ function remplirElementsEditeur() {
     cont.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
         <span style="font-weight:600; font-size:12px;">Pastilles (${pads.length})</span>
-        <button class="tb mini primary" onclick="editeurAjouterPad()">➕ Ajouter pastille</button>
+        <button class="tb mini primary" data-act="editeurAjouterPad">➕ Ajouter pastille</button>
       </div>
       <div style="overflow-x:auto;">
         <table class="editable-items-table">
@@ -1396,7 +1396,7 @@ function remplirElementsEditeur() {
       <div id="editeurPadDetail" style="margin-top:10px;"></div>
       <div style="display:flex; justify-content:space-between; align-items:center; margin:12px 0 8px;">
         <span style="font-weight:600; font-size:12px;">Trous non métallisés (${(data.holes || []).length})</span>
-        <button class="tb mini" onclick="editeurChangerOutil('trou')" title="Poser un trou au clic sur le plan">⊕ Poser un trou</button>
+        <button class="tb mini" data-act="editeurChangerOutil" data-arg="trou" title="Poser un trou au clic sur le plan">⊕ Poser un trou</button>
       </div>
       <table class="editable-items-table">
         <thead><tr><th>X</th><th>Y</th><th>Ø</th><th title="Longueur hors tout d'un trou oblong (0 = rond)">L</th><th title="Angle de la longueur, en degrés">Rot</th><th></th></tr></thead>
@@ -1408,7 +1408,7 @@ function remplirElementsEditeur() {
             <td><input type="number" step="0.05" min="0" data-field="w" value="${+t.w || 0}"></td>
             <td><input type="number" step="15" data-field="rot" value="${+t.rot || 0}"></td>
             <td style="width:30px; text-align:center;">
-              <button class="tb mini" style="color:var(--red); padding:1px 5px;" onclick="editeurSupprimerTrou(${idx})" title="Supprimer">✕</button>
+              <button class="tb mini" style="color:var(--red); padding:1px 5px;" data-act="editeurSupprimerTrou" data-arg="${idx}" title="Supprimer">✕</button>
             </td>
           </tr>`).join("")}</tbody>
       </table>
@@ -1485,7 +1485,7 @@ function remplirElementsEditeur() {
           <td><input type="number" step="5" data-field="x" value="${+(px) || 0}"></td>
           <td><input type="number" step="5" data-field="y" value="${+(py) || 0}"></td>
           <td style="width:30px; text-align:center;">
-            <button class="tb mini" style="color:var(--red); padding:1px 5px;" onclick="editeurSupprimerPin(${idx})" title="Supprimer">✕</button>
+            <button class="tb mini" style="color:var(--red); padding:1px 5px;" data-act="editeurSupprimerPin" data-arg="${idx}" title="Supprimer">✕</button>
           </td>
         </tr>
       `;
@@ -1494,7 +1494,7 @@ function remplirElementsEditeur() {
     cont.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
         <span style="font-weight:600; font-size:12px;">Broches (${pins.length})</span>
-        <button class="tb mini primary" onclick="editeurAjouterPin()">➕ Ajouter broche</button>
+        <button class="tb mini primary" data-act="editeurAjouterPin">➕ Ajouter broche</button>
       </div>
       <div style="overflow-x:auto;">
         <table class="editable-items-table">
@@ -1665,7 +1665,7 @@ function remplirTraitsEditeur() {
           <td><input type="number" step="0.05" data-field="y2" value="${+(l.y2 !== undefined ? l.y2 : 0) || 0}"></td>
           <td style="width:55px;"><input type="number" step="0.02" data-field="width" value="${+(l.width || 0.15) || 0}"></td>
           <td style="width:30px; text-align:center;">
-            <button class="tb mini" style="color:var(--red); padding:1px 5px;" onclick="editeurSupprimerLigne(${idx})" title="Supprimer">✕</button>
+            <button class="tb mini" style="color:var(--red); padding:1px 5px;" data-act="editeurSupprimerLigne" data-arg="${idx}" title="Supprimer">✕</button>
           </td>
         </tr>
       `;
@@ -1675,8 +1675,8 @@ function remplirTraitsEditeur() {
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
         <span style="font-weight:600; font-size:12px;">Traits sérigraphie (${lines.length})</span>
         <div style="display:flex; gap:6px;">
-          <button class="tb mini" onclick="editeurChangerOutil('line')">📏 Tracer au pointeur</button>
-          <button class="tb mini primary" onclick="editeurAjouterLigne()">➕ Ajouter ligne</button>
+          <button class="tb mini" data-act="editeurChangerOutil" data-arg="line">📏 Tracer au pointeur</button>
+          <button class="tb mini primary" data-act="editeurAjouterLigne">➕ Ajouter ligne</button>
         </div>
       </div>
       <div style="font-size:11px; color:var(--txt-dim); margin-bottom:8px; display:flex; align-items:center; gap:6px;">
@@ -1741,7 +1741,7 @@ function remplirTraitsEditeur() {
           <td><input type="number" step="5" data-field="y2" value="${+(p.y2 !== undefined ? p.y2 : 0) || 0}"></td>
           <td style="width:55px;"><input type="number" step="0.5" data-field="width" value="${+(p.width || 2.5) || 0}"></td>
           <td style="width:30px; text-align:center;">
-            <button class="tb mini" style="color:var(--red); padding:1px 5px;" onclick="editeurSupprimerLigne(${item.realIdx})" title="Supprimer">✕</button>
+            <button class="tb mini" style="color:var(--red); padding:1px 5px;" data-act="editeurSupprimerLigne" data-arg="${item.realIdx}" title="Supprimer">✕</button>
           </td>
         </tr>
       `;
@@ -1751,8 +1751,8 @@ function remplirTraitsEditeur() {
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
         <span style="font-weight:600; font-size:12px;">Traits schématiques (${linePrimitives.length})</span>
         <div style="display:flex; gap:6px;">
-          <button class="tb mini" onclick="editeurChangerOutil('line')">📏 Tracer au pointeur</button>
-          <button class="tb mini primary" onclick="editeurAjouterLigne()">➕ Ajouter ligne</button>
+          <button class="tb mini" data-act="editeurChangerOutil" data-arg="line">📏 Tracer au pointeur</button>
+          <button class="tb mini primary" data-act="editeurAjouterLigne">➕ Ajouter ligne</button>
         </div>
       </div>
       <div style="font-size:11px; color:var(--txt-dim); margin-bottom:8px; display:flex; align-items:center; gap:6px;">
@@ -1858,7 +1858,7 @@ function remplirGenerateurEditeur() {
       <div class="generator-card">
         <h4>📐 Empreinte IPC-7351B, depuis les cotes de la datasheet</h4>
         <div class="generator-grid">
-          <div class="form-group"><label>Famille</label><select id="genIpcFamille" onchange="editeurIpcChamps()">
+          <div class="form-group"><label>Famille</label><select id="genIpcFamille" data-act="editeurIpcChamps">
             ${familles.map(f => `<option value="${f}">${f.toUpperCase()}</option>`).join("")}</select></div>
           <div class="form-group"><label>Densité</label><select id="genIpcDensite">
             <option value="N">N — nominale</option><option value="M">M — large</option><option value="L">L — serrée</option></select></div>
@@ -1867,7 +1867,7 @@ function remplirGenerateurEditeur() {
         <div class="generator-grid" id="genIpcChamps"></div>
         <small style="color:var(--txt-dim);">Cotes en mm : « 5,8 6,2 » pour min et max, « 3,9 x 4,9 » pour largeur × longueur.
           Un champ vide prend la cote JEDEC courante, à vérifier.</small>
-        <button class="tb primary mini" style="align-self:flex-start;" onclick="editeurGenererIpc()">Générer</button>
+        <button class="tb primary mini" style="align-self:flex-start;" data-act="editeurGenererIpc">Générer</button>
         <div id="genIpcResultat"></div>
       </div>
     `;
@@ -1883,7 +1883,7 @@ function remplirGenerateurEditeur() {
           <div class="form-group"><label>Largeur corps (px)</label><input type="number" id="genSchWidth" value="50" step="5"></div>
           <div class="form-group"><label>Longueur broche (px)</label><input type="number" id="genSchPinLen" value="15" step="5"></div>
         </div>
-        <button class="tb primary mini" style="align-self:flex-start;" onclick="editeurGenererCiSch()">Générer Symbole CI</button>
+        <button class="tb primary mini" style="align-self:flex-start;" data-act="editeurGenererCiSch">Générer Symbole CI</button>
       </div>
     `;
   }

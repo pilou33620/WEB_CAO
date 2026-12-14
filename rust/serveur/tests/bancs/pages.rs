@@ -1,6 +1,6 @@
 //! Banc : chaque page de l'application, servie par web_cao, s'ouvre dans Chromium sans fenêtre
-//! sans erreur JavaScript non rattrapée -- au chargement, dans les secondes qui suivent, et
-//! sur les quelques clics de CLICS.
+//! sans erreur JavaScript non rattrapée ni violation de la CSP du serveur -- au chargement, dans
+//! les secondes qui suivent, et sur les quelques clics de CLICS.
 //!
 //!     cargo test -p web_cao --test bancs pages -- --ignored --nocapture
 //!
@@ -13,6 +13,11 @@
 //! catch. Les lignes de --dump-dom ne suffisaient pas : il faut cliquer, et lire l'erreur
 //! quand elle arrive. Chromium se pilote donc par --remote-debugging-pipe (JSON terminé par
 //! un octet nul, lu sur le descripteur 4, écrit sur le 3) : ni WebSocket ni Node.
+//!
+//! Une violation de la CSP (un onclick="…" ou un <script> en ligne refusé par script-src
+//! 'self') ne lève rien : la page perd un bouton en silence. Le script VIOLATION, posé avant
+//! tout chargement, la change en erreur non rattrapée, comptée comme les autres. Chromium
+//! signale l'attribut gestionnaire dès qu'il est posé (analyse de la page ou innerHTML), sans clic.
 
 use crate::commun::*;
 use serde_json::{json, Value};
@@ -49,6 +54,10 @@ const CLICS: [(&str, &str); 1] = [
 /// Erreurs connues, tolérées : (page, début du message). Garder cette liste la plus courte
 /// possible ; chaque entrée dit pourquoi elle est là.
 const TOLEREES: [(&str, &str); 0] = [];
+
+/// Posé dans chaque document avant ses scripts : une violation de CSP devient une exception.
+const VIOLATION: &str = "document.addEventListener('securitypolicyviolation', e => { \
+    throw new Error('CSP : ' + e.violatedDirective + ' refusé, ' + e.blockedURI + ' (' + (e.sourceFile || e.documentURI) + ':' + e.lineNumber + ')'); });";
 
 /// Le temps laissé à la page après l'événement « load », puis après chaque clic.
 const APRES_CHARGEMENT: Duration = Duration::from_millis(1500);
@@ -162,6 +171,7 @@ fn essayer(chrome: &mut Chrome, base: &str, page: &str) -> Vec<String> {
     let mut ev = Vec::new();
     chrome.commande(s, "Runtime.enable", json!({}), &mut ev);
     chrome.commande(s, "Page.enable", json!({}), &mut ev);
+    chrome.commande(s, "Page.addScriptToEvaluateOnNewDocument", json!({"source": VIOLATION}), &mut ev);
     let nav = chrome.commande(s, "Page.navigate", json!({"url": format!("{base}{page}")}), &mut ev);
     let mut erreurs: Vec<String> = nav["errorText"].as_str().map(|e| format!("navigation : {e}")).into_iter().collect();
     let charge = |v: &Value| v["method"] == "Page.loadEventFired" && v["sessionId"] == json!(session);
@@ -206,5 +216,5 @@ fn pages_sans_erreur_js() {
         }
         ko += erreurs.len();
     }
-    assert!(ko == 0, "{ko} erreur(s) JavaScript non rattrapée(s)");
+    assert!(ko == 0, "{ko} erreur(s) JavaScript non rattrapée(s) ou violation(s) de la CSP");
 }

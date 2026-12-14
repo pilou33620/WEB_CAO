@@ -1,7 +1,9 @@
 //! Assemble les chapitres Markdown de docs/manuel/ en une page unique, docs/manuel/manuel.html,
 //! et ceux de docs/regles/ en docs/regles/regles.html (le bouton « Règles »).
 //!
-//! Page autonome (styles et script en ligne) : elle s'ouvre en double-clic, sans serveur.
+//! Page autonome (styles en ligne, script à côté : docs/manuel/manuel.js, versionné, que les
+//! deux pages chargent) : elle s'ouvre en double-clic, sans serveur. Pas de script en ligne :
+//! la CSP du serveur (script-src 'self') le refuserait.
 //! Sommaire à gauche, recherche plein texte. Les chapitres sont pris dans l'ordre alphabétique
 //! de leur nom (01-…, 02-…) ; index.md est le seuil et passe toujours en premier.
 //!
@@ -30,7 +32,6 @@ pub const LIVRES: [(&str, &str, &str); 2] =
 const DEPOT_WEB: &str = "https://github.com/pilou33620/WEB_CAO/blob/main/";
 
 const STYLE: &str = include_str!("manuel-style.css");
-const SCRIPT: &str = include_str!("manuel-script.js");
 
 macro_rules! re {
     ($motif:expr) => {{
@@ -425,13 +426,12 @@ pub fn construire(racine: &Path, src: &Path, sortie: &Path, titre: &str) -> i32 
             r#"<title>{}</title><style>{}</style></head><body>"#,
             r#"<nav><a class="acc" href="../../index.html">← Accueil WEB_CAO</a>"#,
             r#"<input id="q" type="search" placeholder="Rechercher dans la page…" autocomplete="off">{}</nav>"#,
-            r#"<main>{}<p id="vide">Aucun passage ne contient tous ces mots.</p></main><script>{}</script></body></html>"#
+            r#"<main>{}<p id="vide">Aucun passage ne contient tous ces mots.</p></main><script src="../manuel/manuel.js"></script></body></html>"#
         ),
         escape(titre, true),
         STYLE,
         nav.join("\n"),
-        html_corps,
-        SCRIPT
+        html_corps
     );
     if let Err(e) = std::fs::write(sortie, page) {
         crate::quitter(&format!("{} : {e}", sortie.display()));

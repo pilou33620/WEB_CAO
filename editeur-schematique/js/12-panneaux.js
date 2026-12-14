@@ -502,7 +502,7 @@ function refreshPanels(){
 
       csvHtml = '<div style="margin-top:10px; border-top:1px solid var(--border); padding-top:10px;">' +
                 '<label style="color:var(--blue)">Catalogue LIB ' + (isLoaded ? "("+window.CSV_LIB.length+" réf)" : "(Non chargé)") + '</label>' +
-                (!isLoaded ? '<button class="tb" style="margin-top:5px; margin-bottom:10px; width:100%; border-color:var(--blue); color:var(--blue);" onclick="document.getElementById(\'csvIn\').click()">Charger le CSV manuellement</button>' : '') +
+                (!isLoaded ? '<button class="tb" style="margin-top:5px; margin-bottom:10px; width:100%; border-color:var(--blue); color:var(--blue);" id="pCsvCharger">Charger le CSV manuellement</button>' : '') +
                 '<input id="pCsvSearch" placeholder="Rechercher (ex: 10k, A4984...)" value="'+esc(el.csvPartName||"")+'" ' + (isLoaded?"":"disabled") + ' style="margin-bottom:5px;">' +
                 '<select id="pCsvList" size="4" style="width:100%; font-size:11px; background:var(--bg); color:var(--txt); border:1px solid var(--border); margin-bottom:6px;" ' + (isLoaded?"":"disabled") + '></select>' +
                 (isLoaded && typeof brCandidats === "function" && brCandidats(el).length
@@ -590,6 +590,8 @@ function refreshPanels(){
     document.getElementById("pDel").onclick=delSel;
     const pce=document.getElementById("pCompEd");
     if(pce)pce.onclick=()=>{if(typeof ceOpen==="function")ceOpen(el);};
+    const pcc=document.getElementById("pCsvCharger");
+    if(pcc)pcc.onclick=()=>document.getElementById("csvIn").click();
     
     // -- Logique de recherche CSV --
     const searchInp = document.getElementById("pCsvSearch");

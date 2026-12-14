@@ -161,10 +161,10 @@ gestion-lib/js/05-editeur-lib.js | res.innerHTML = erreurs.map(e => `<div style=
 
 gestion-lib/js/09-audit.js | document.getElementById("auditListe").innerHTML = vues.map(r =>
 
-index.html | el.innerHTML = ennui ? "<i style='color:var(--red);'>" + txt + "</i>" : "<span style='color:var(--txt);'>" + txt + "</span>";
-index.html | box.innerHTML = projets.map(function(p, i) {
-index.html | el.innerHTML = ennui ? "<i style='color:var(--red);'>" + esc(txt) + "</i>" : "<span style='color:var(--txt);'>" + txt + "</span>";
-index.html | elCur.innerHTML = detailChemin + "<br><div style='margin-top:6px; display:flex; flex-wrap:wrap; gap:6px;'>" + statsHtml + "</div>";
+commun/accueil.js | el.innerHTML = ennui ? "<i style='color:var(--red);'>" + txt + "</i>" : "<span style='color:var(--txt);'>" + txt + "</span>";
+commun/accueil.js | box.innerHTML = projets.map(function(p, i) {
+commun/accueil.js | el.innerHTML = ennui ? "<i style='color:var(--red);'>" + esc(txt) + "</i>" : "<span style='color:var(--txt);'>" + txt + "</span>";
+commun/accueil.js | elCur.innerHTML = detailChemin + "<br><div style='margin-top:6px; display:flex; flex-wrap:wrap; gap:6px;'>" + statsHtml + "</div>";
 
 recherche-composants/js/04-resultats.js | zone.innerHTML='<div class="fiche">'+ficheHTML(data)+"</div>";
 
