@@ -33,6 +33,8 @@
     <button class="tb" id="bPng" title="Image de ce qui est affiché">Exporter .png</button>
     <button class="tb" id="bMeca" title="Dossier pour concevoir le boîtier : plan mécanique coté (PDF), données pour une IA (JSON), carte en 3D (STEP)">Dossier méca</button>
     <button class="tb" id="bStep" title="La carte en 3D pour la mécanique (STEP, mm) : carte avec ses trous, composants dessus / dessous (modèles 3D de la LIB, sinon boîtes à leur hauteur)">Export STEP…</button>
+    <button class="tb" id="bEnvAntenne" title="Ouvre WEB_ANTENNA dans un nouvel onglet avec cette carte : y dessiner ou y chercher une antenne">📤 Vers WEB_ANTENNA</button>
+    <button class="tb" id="bEnv3d" title="Ouvre la conception de WEB_3D dans un nouvel onglet avec cette carte en STEP (contour, trous, composants), insérée en référence : le boîtier se dessine autour">📤 Vers WEB_3D</button>
     <button class="tb" id="bAnim3d" title="La carte qui s'assemble en 3D, puis un gros plan sur les composants que vous cochez (nom, repère, description de la LIB, pistes allumées) et le tour de la carte : une vidéo (MP4 ou WebM, enregistrée en temps réel) et une page HTML qui s'ouvre hors ligne, orientable à la souris">🎬 Animation 3D…</button>
     <button class="tb" id="bPlansDf" title="Plans du Draftsman : plan de fabrication (contour coté, perçage, empilage, notes), assemblage dessus / dessous, fiche de mesure du technicien et retrofit (composants à reprendre, vues de détail) — PDF cherchable">Plans (Draftsman)</button>
     <div class="sep"></div>
@@ -340,6 +342,8 @@
 <script src="js/09-fiche-mesure.js"></script>
 <script src="js/10-plans.js"></script>
 <script src="js/12-drc.js"></script>
+<script src="../commun/transfert.js"></script>
+<script src="js/13-transfert.js"></script>
 <script src="../commun/workspace.js"></script>
 <script src="../commun/telephone.js"></script>
 <script src="../commun/lecture-cao.js"></script>

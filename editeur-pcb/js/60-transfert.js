@@ -44,7 +44,12 @@ function pcbEnvoyer3d(){
    des zones déjà là : un plan de masse s'écarte de l'antenne au lieu de la
    recouvrir. Les couches vont par rang : dessus sur dessus, dessous sur
    dessous, les internes dans l'ordre. Une étape d'annulation ; tout reste
-   sélectionné, pour être déplacé d'un geste. */
+   sélectionné, pour être déplacé d'un geste.
+   Les fentes de l'antenne (dans un plan de masse) arrivent en `decoupes` et
+   deviennent des découpes de zone sur leur couche : elles ouvrent le plan de
+   masse du PCB comme elles ouvraient celui de WEB_ANTENNA.
+   shortcut: la zone réservée autour de l'antenne (sur une carte réelle) ne revient pas : une
+   découpe effacerait aussi le cuivre de l'antenne ; poser à la main la découpe autour de lui. */
 function pcbCuivreRecu(d,nom){
   if(!d||d.format!=="web_suite-cuivre-1")throw new Error("ce n'est pas du cuivre envoyé par WEB_ANTENNA");
   const o=gOrigin(), V=(x,y)=>({x:r3(o.x+(+x)),y:r3(o.y-(+y))});
@@ -59,7 +64,7 @@ function pcbCuivreRecu(d,nom){
   };
   const net=v=>String(v||"").slice(0,64);
   const prio=S.zones.reduce((m,z)=>Math.max(m,zonePrio(z)),0)+1;
-  const zs=[],ts=[],vs=[];
+  const zs=[],ts=[],vs=[],cs=[];
   for(const f of d.surfaces||[]){
     const pts=sommets(f.o);
     if(pts.length<3)continue;
@@ -79,18 +84,23 @@ function pcbCuivreRecu(d,nom){
     if(v.d<=v.drill)v.d=r3(v.drill+0.3);
     vs.push(v);
   }
-  if(!zs.length&&!ts.length&&!vs.length)throw new Error("aucun cuivre dans ce qui a été reçu");
+  for(const c of d.decoupes||[]){
+    const pts=sommets(c.o);
+    if(pts.length>=3)cs.push({l:couche(c.cu),pts:pts});
+  }
+  if(!zs.length&&!ts.length&&!vs.length&&!cs.length)throw new Error("aucun cuivre dans ce qui a été reçu");
   push();
   clearSel();
   for(const z of zs){z.id=S.nextId++;S.zones.push(z);S.sel.zones.add(z);}
   for(const t of ts){S.tracks.push(t);S.sel.tracks.add(t);}
   for(const v of vs){S.vias.push(v);S.sel.vias.add(v);}
-  const nz=zs.length,nt=ts.length,nv=vs.length;
+  for(const c of cs){c.id=S.nextId++;S.cuts.push(c);S.sel.cuts.add(c);}
+  const nz=zs.length,nt=ts.length,nv=vs.length,nc=cs.length;
   touch();
   if(typeof document!=="undefined"){refreshPanels();draw();}
   hint("Antenne reçue de WEB_ANTENNA (« "+nom+" ») : "+nz+" surface(s), "+nt+" segment(s) de piste, "+nv+
-       " via(s), posés à l'origine des fichiers et sélectionnés — déplacez-les d'un geste. Ctrl+Z annule.");
-  return {surfaces:nz,pistes:nt,vias:nv};
+       " via(s)"+(nc?", "+nc+" fente(s) en découpe de zone":"")+", posés à l'origine des fichiers et sélectionnés — déplacez-les d'un geste. Ctrl+Z annule.");
+  return {surfaces:nz,pistes:nt,vias:nv,decoupes:nc};
 }
 
 /* L'onglet vient de s'ouvrir : la carte du projet se lit d'abord, sinon elle
