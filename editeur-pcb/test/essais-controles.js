@@ -597,6 +597,32 @@ T("STEP : une fente sort à sa forme (découpe oblongue), pas en rond ; réimpor
   }finally{loadDoc(JSON.parse(doc),true);}
 });
 
+/* Vers WEB_CAO depuis WEB_ANTENNA (60-transfert.js) : mm, Y vers le haut, origine des fichiers. */
+T("Transfert : le cuivre d'une antenne reçu de WEB_ANTENNA se pose en zones, pistes et vias sélectionnés, en une étape",()=>{
+  const doc=serialize();
+  try{
+    loadDoc(EXEMPLES[0].build());
+    const o=gOrigin(), nz=S.zones.length, nt=S.tracks.length, nv=S.vias.length;
+    const r=pcbCuivreRecu({format:"web_suite-cuivre-1",cuivres:2,
+      surfaces:[{cu:0,net:"ANT",o:[0,0,10,0,10,5,0,5,0,0],t:[[2,2,3,2,3,3]]}],
+      pistes:[{cu:1,net:"ANT",w:0.5,p:[0,0,5,0,5,0,5,5]}],
+      vias:[{x:1,y:1,d:0.3,net:"ANT"}]},"a.json");
+    if(r.surfaces!==1||r.pistes!==2||r.vias!==1)throw new Error("posés : "+JSON.stringify(r));
+    const z=S.zones[S.zones.length-1], t=S.tracks[S.tracks.length-1], v=S.vias[S.vias.length-1];
+    if(z.pts.length!==4||z.l!==0||!z.fichier||z.trous.length!==1||z.net!=="ANT")throw new Error("zone : "+JSON.stringify(z));
+    if(z.pts[2].x!==r3(o.x+10)||z.pts[2].y!==r3(o.y-5))throw new Error("repère : "+JSON.stringify(z.pts[2]));
+    if(t.l!==S.cu-1||t.w!==0.5)throw new Error("piste : "+JSON.stringify(t));
+    if(v.drill!==0.3||!(v.d>v.drill))throw new Error("via : "+JSON.stringify(v));
+    if(S.sel.zones.size!==1||S.sel.tracks.size!==2||S.sel.vias.size!==1)throw new Error("sélection");
+    undo();
+    if(S.zones.length!==nz||S.tracks.length!==nt||S.vias.length!==nv)throw new Error("Ctrl+Z ne retire pas tout");
+    let refus=0;
+    for(const d of [{format:"autre"},{format:"web_suite-cuivre-1",surfaces:[{o:[0,0,1,1]}]}])
+      try{pcbCuivreRecu(d,"b.json");}catch(_){refus++;}
+    if(refus!==2||S.zones.length!==nz)throw new Error("un envoi vide ou étranger est refusé sans rien poser : "+refus+" refus, "+S.zones.length+" zones pour "+nz);
+  }finally{loadDoc(JSON.parse(doc),true);}
+});
+
 
 /* Une empreinte posée par netliste depuis une définition LIB dont le nom n'est pas
    le boîtier (« Foo.json », boîtier « SOT-23 ») : `fp.lib` = « Foo », `fp.pkg` =

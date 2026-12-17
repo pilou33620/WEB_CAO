@@ -423,7 +423,7 @@ const EXPOSE=["bclDecouplages","BCL","bclChoisirPilote","bclDiagHtml","bclDeclar
   "dfCfg","dfRegler","dfDocument","dfPdf","dfPdfOctets","dfChercher","dfSvg","dfWinAnsi","dfPdfLit",
   "dfLargeur","dfCouper","dfPercages","dfVue","dfOuvrir","dfFermer","dfExporter","DF_FORMATS","DF","dfImpedances",
   /* fonte embarquée (33-draftsman-export.js), export STEP (commun/export-step.js, 44-export-step.js) */
-  "ctrSegments","dffCadre","stepScene","stepSceneEditeur","stepIncorporer","stepFabriquer","STEP_CHOIX","anim3dPosition","stepR","stepNoteTrous","stepLireCarte","stepImporterTexte","undo","polyBBox",
+  "ctrSegments","dffCadre","stepScene","stepSceneEditeur","stepIncorporer","stepFabriquer","STEP_CHOIX","anim3dPosition","stepR","stepNoteTrous","stepLireCarte","stepImporterTexte","pcbCuivreRecu","undo","polyBBox",
   "dfCalque","dfFontePreparer","dffFonte","dffLire","dffBase64","dffGlyphes","DFF_CACHE","DF_FONTE_TTF","dfZone",
   "dfLigne",
   /* dossier mécanique (commun/dossier-meca.js) */
