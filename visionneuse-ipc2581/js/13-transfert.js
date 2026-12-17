@@ -12,7 +12,7 @@
 function ipcEnvoyer(cible){
   WebSuiteTransfert.envoyer(cible,function(){
     if(!V.modele){hint("Aucune carte ouverte : rien à envoyer.");return null;}
-    if(cible==="antenna")
+    if(cible!=="3d")
       return {nom:nomBase()+".json",contenu:modeleTexte(),type:"application/json",role:"carte"};
     hint("Vers WEB_3D : chargement des modèles 3D de la LIB…");
     return mecaIpcLib().then(()=>stepFabriquer(stepSceneIpc(),{carte:true,dessus:true,dessous:true})).then(function(r){
@@ -23,5 +23,6 @@ function ipcEnvoyer(cible){
 }
 if(typeof document!=="undefined"&&typeof WebSuiteTransfert!=="undefined"){
   document.getElementById("bEnvAntenne").onclick=function(){ipcEnvoyer("antenna");};
+  document.getElementById("bEnvAntenneClient").onclick=function(){ipcEnvoyer("antenna-client");};
   document.getElementById("bEnv3d").onclick=function(){ipcEnvoyer("3d");};
 }

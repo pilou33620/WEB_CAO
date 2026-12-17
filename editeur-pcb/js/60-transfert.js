@@ -5,7 +5,8 @@
    --------------------------------------------------------------------------
    Vers WEB_ANTENNA : la carte en IPC-2581 (35-ipc2581-export.js), que
      WEB_ANTENNA ouvre comme un fichier choisi : y dessiner ou y chercher une
-     antenne, directement sur la carte.
+     antenne, directement sur la carte ; en mode expert, ou en mode client
+     (la carte fait l'étape 1 des huit étapes guidées).
    Vers WEB_3D : la carte en STEP, avec ses composants (44-export-step.js),
      insérée en référence dans la conception : le boîtier se dessine autour.
    Reçu de WEB_3D : un STEP, dont la plus grande face plane devient le contour
@@ -14,8 +15,9 @@
      sur la carte (pcbCuivreRecu).
    ========================================================================== */
 
-function pcbEnvoyerAntenne(){
-  WebSuiteTransfert.envoyer("antenna",function(){
+/* cible : "antenna" (mode expert) ou "antenna-client" (les huit étapes guidées) */
+function pcbEnvoyerAntenne(cible){
+  WebSuiteTransfert.envoyer(cible,function(){
     if(!S.fps.length&&!S.tracks.length&&!(S.board&&S.board.pts&&S.board.pts.length)){
       hint("Rien à envoyer : la carte est vide.");return null;
     }
@@ -113,7 +115,8 @@ async function pcbAttendreProjet(){
 }
 
 if(typeof document!=="undefined"&&typeof WebSuiteTransfert!=="undefined"){
-  $("bEnvAntenne").onclick=pcbEnvoyerAntenne;
+  $("bEnvAntenne").onclick=()=>pcbEnvoyerAntenne("antenna");
+  $("bEnvAntenneClient").onclick=()=>pcbEnvoyerAntenne("antenna-client");
   $("bEnv3d").onclick=pcbEnvoyer3d;
   WebSuiteTransfert.recevoir(async function(f,info){
     await pcbAttendreProjet();
