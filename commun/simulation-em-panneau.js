@@ -233,11 +233,12 @@ const SIM_ANALYSES={
     carte:"",
     dispo:function(){ return !!(SIM_ED&&SIM_ED.decouplage); },
     corps:function(){
-      return '<div class="pnl-bar simBarFixe"><span class="pnl-lbl">Boucles</span>'+
+      return '<div id="bclCibleBox"></div><details class="simAvance"><summary>Avancé</summary>'+
+        '<div class="pnl-bar simBarFixe"><span class="pnl-lbl">Boucles</span>'+
         '<label class="simSuivre" title="Faire circuler le courant"><input type="checkbox" data-bcl="anim"> animer</label>'+
         '<button class="tb mini on" id="simDecGo" title="Le moteur de boucles du serveur (/api/boucles), '+
         'puis l\u2019analyse de carte : la règle découplage (résonance, λ/40) remplit la colonne Verdict">'+
-        'Vérifier au serveur</button></div>';
+        'Vérifier au serveur</button></div></details>';
     },
     brancher:function(){
       SIM_ED.decouplage.panneau(simEl("simCtl"));

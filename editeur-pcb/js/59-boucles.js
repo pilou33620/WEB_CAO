@@ -31,7 +31,8 @@
    sans l'autre fait tomber un des deux essais.
    ========================================================================== */
 const BCL={vias:true, pistes:true, anim:true, serveurL:null, diag:null,
-           serveur:null, serveurVer:-1, cle:"", res:null, raf:0, t:-1, tDessin:0};
+           serveur:null, serveurVer:-1, cle:"", res:null, raf:0, t:-1, tDessin:0,
+           cible:null}; // {type:"net"|"ref", nom} : le rail ou le composant demandé
 /* L'onglet ouvert décide de ce qu'on montre : "dec" (PI), "retour" (SI). */
 function bclMode(){
   if(typeof SIM==="undefined"||!SIM.ouvert)return null;
@@ -116,34 +117,82 @@ function bclChaine(pts,z,largeur){
       out.push({a:[pts[i-1].x,pts[i-1].y,z], b:[pts[i].x,pts[i].y,z], largeur});
   return out;
 }
-/* Le via de masse qui sert une pastille : le plus proche à 2 mm au plus ; sinon
-   le premier qu'on atteint EN SUIVANT LES PISTES du net depuis la pastille (le
-   chemin entre alors dans la boucle) ; sinon un via supposé dans la pastille —
-   une pastille de masse sans via ne touche pas le plan, et le tableau le dit.
-   shortcut: une pastille posée dans un remplissage de masse de sa couche n'est
-   pas suivie à travers le cuivre, seulement par les pistes. */
-function bclViaPres(net,x,y,pad){
-  let best=null, bd=2;
-  const rv=v=>(v.drill||v.d*0.5)/2;
-  for(const v of S.vias)if(v.net===net){const d=Math.hypot(v.x-x,v.y-y);if(d<bd){bd=d;best=v;}}
-  if(best)return {x:best.x,y:best.y,r:rv(best),suppose:false,chemin:[]};
-  const vias=S.vias.filter(v=>v.net===net);
-  const ch=pad&&vias.length?bclChemin(net,pad,vias.map(v=>({x:v.x,y:v.y,w:v.d,h:v.d,rot:0,shape:"circ"}))):null;
+/* LE CUIVRE RÉEL D'UN NET SUR UNE COUCHE : le remplissage des zones, isolements
+   retirés (`zoneMask`), plus ses pastilles, pistes et vias. Rend « ce point
+   est-il du cuivre ? », ou null : pas de zone de ce net ici, masque trop gros,
+   ou composant en train d'être déplacé (l'analyse coûte trop cher par image). */
+function bclCuivre(l,net){
+  if(BCL.cuVer!==S.ver){BCL.cuVer=S.ver;BCL.cu=new Map();}
+  const k=l+"|"+net;
+  if(BCL.cu.has(k))return BCL.cu.get(k);
+  if(!S.zones.some(z=>z.l===l&&z.net===net)||connGelee())return null;
+  const M=zoneMask(l,net);
+  let f=null;
+  if(M){
+    const a=Uint8Array.from(M.lab,v=>v?1:0);
+    const poser=(x1,y1,x2,y2,dans)=>{
+      for(let j=Math.max(0,Math.floor((y1-M.y)*M.res));j<=Math.min(M.H-1,Math.floor((y2-M.y)*M.res));j++)
+        for(let i=Math.max(0,Math.floor((x1-M.x)*M.res));i<=Math.min(M.W-1,Math.floor((x2-M.x)*M.res));i++)
+          if(dans(M.x+(i+0.5)/M.res,M.y+(j+0.5)/M.res))a[j*M.W+i]=1;
+    };
+    for(const t of S.tracks)if(t.l===l&&t.net===net){
+      const b=trkBBox(t);poser(b.x1,b.y1,b.x2,b.y2,(x,y)=>trkDist(x,y,t)<=t.w/2);
+    }
+    for(const v of S.vias)if(v.net===net&&l>=v.a&&l<=v.b)
+      poser(v.x-v.d/2,v.y-v.d/2,v.x+v.d/2,v.y+v.d/2,(x,y)=>Math.hypot(x-v.x,y-v.y)<=v.d/2);
+    for(const fp of S.fps)for(const q of padsWorld(fp))if(q.net===net&&padLayers(fp,q).includes(l)){
+      const d=Math.hypot(q.w,q.h)/2;poser(q.x-d,q.y-d,q.x+d,q.y+d,(x,y)=>padDist(x,y,q)<=0);
+    }
+    f=(x,y)=>{
+      const i=Math.floor((x-M.x)*M.res), j=Math.floor((y-M.y)*M.res);
+      return i>=0&&j>=0&&i<M.W&&j<M.H&&a[j*M.W+i]===1;
+    };
+  }
+  BCL.cu.set(k,f);
+  return f;
+}
+const BCL_VIA_PRES=2, BCL_VIA_LOIN=10;
+/* Le via de masse qui sert une pastille, et le cuivre qui y mène (le chemin
+   entre dans la boucle). Dans l'ordre : le plus proche par le cuivre réel de la
+   couche, à 10 mm au plus ; à défaut, le plus proche à vol d'oiseau, à 2 mm ;
+   sinon le premier atteint par les pistes du net. Rien : un via SUPPOSÉ dans la
+   pastille — elle ne touche pas le plan, et le bilan le dit. */
+function bclViaPres(net,pad,couche,plan,cuivre){
+  const x=pad.x, y=pad.y, rv=v=>(v.drill||v.d*0.5)/2;
+  const vias=S.vias.filter(v=>v.net===net&&Math.min(v.a,v.b)<=Math.min(couche,plan)&&Math.max(v.a,v.b)>=Math.max(couche,plan))
+    .map(v=>({v,d:Math.hypot(v.x-x,v.y-y)})).sort((a,b)=>a.d-b.d);
+  const rend=(v,chemin)=>({x:v.x,y:v.y,r:rv(v),suppose:false,chemin});
+  if(cuivre){
+    const pres=vias.filter(q=>q.d<=BCL_VIA_LOIN).map(q=>q.v);
+    const c=pres.length?bclCheminCuivre(cuivre,pad,pres,[3,BCL_VIA_LOIN],0.2):null;
+    if(c)return rend(pres[c.rang],c.pts.slice(1,-1));
+  }
+  /* masque absent (déplacement en cours) : la pastille posée dans la coulée la
+     rejoint quand même, en ligne droite */
+  const coulee=!cuivre&&S.zones.some(z=>z.l===couche&&z.net===net&&zoneContient(z,x,y));
+  if(vias.length&&vias[0].d<(coulee?BCL_VIA_LOIN:BCL_VIA_PRES))return rend(vias[0].v,[]);
+  const ch=vias.length?bclChemin(net,pad,vias.map(({v})=>({x:v.x,y:v.y,w:v.d,h:v.d,rot:0,shape:"circ"}))):null;
   if(ch){
     const fin=ch[ch.length-1];
-    const v=vias.reduce((m,q)=>Math.hypot(q.x-fin.x,q.y-fin.y)<Math.hypot(m.x-fin.x,m.y-fin.y)?q:m);
-    return {x:v.x,y:v.y,r:rv(v),suppose:false,chemin:ch};
+    return rend(vias.reduce((m,q)=>Math.hypot(q.v.x-fin.x,q.v.y-fin.y)<Math.hypot(m.v.x-fin.x,m.v.y-fin.y)?q:m).v,ch);
   }
   return {x,y,r:0.15,suppose:true,chemin:[]};
 }
+/* L'aire enclose, règle pair-impair, en 400 lignes de balayage : une boucle qui
+   se croise a deux lobes de sens contraires, que la formule des lacets annule. */
 function bclAire(pts){
+  const ys=pts.map(p=>p.y), y0=Math.min(...ys), dy=(Math.max(...ys)-y0)/400;
   let s=0;
-  for(let i=0;i<pts.length;i++){const p=pts[i],q=pts[(i+1)%pts.length];s+=p.x*q.y-q.x*p.y;}
-  return Math.abs(s)/2;
-}
-function bclCentre(pts){
-  let x=0,y=0;for(const p of pts){x+=p.x;y+=p.y;}
-  return {x:x/pts.length, y:y/pts.length};
+  for(let k=0;k<400;k++){
+    const y=y0+(k+0.5)*dy, xs=[];
+    for(let i=0;i<pts.length;i++){
+      const p=pts[i], q=pts[(i+1)%pts.length];
+      if((p.y>y)!==(q.y>y))xs.push(p.x+(y-p.y)*(q.x-p.x)/(q.y-p.y));
+    }
+    xs.sort((a,b)=>a-b);
+    for(let i=1;i<xs.length;i+=2)s+=(xs[i]-xs[i-1])*dy;
+  }
+  return s;
 }
 /* Vert, orange, rouge. Un via et son retour : sous 1 nH c'est court, au-delà
    de 3 nH le retour est loin. Une boucle de découplage, montage compris par
@@ -224,35 +273,57 @@ function bclDecouplages(){
     for(const q of padsWorld(ci))
       if(q.net===c.g.net){const d=dist(q.x,q.y,c.g.x,c.g.y);if(d<bd){bd=d;bg=q;}}
     if(!bg){diag.sansMasseCI.push(c.fp.ref+" → "+ci.ref+" ("+c.g.net+")");continue;}
-    const aller=bclChemin(c.p.net,bp,c.p), retour=bclChemin(c.g.net,c.g,bg);
-    const pts=[{x:bp.x,y:bp.y}].concat(aller||[],[{x:c.p.x,y:c.p.y},{x:c.g.x,y:c.g.y}],
-                                        retour||[],[{x:bg.x,y:bg.y}]);
+    if(!bclVise(c.fp.ref,ci.ref,c.p.net))continue;
+    const couche=c.fp.side?S.cu-1:0, cuivre=bclCuivre(couche,c.g.net);
+    const aller=bclChemin(c.p.net,bp,c.p), piste=bclChemin(c.g.net,c.g,bg);
+    /* sans piste de masse, la coulée de la couche ramène peut-être le courant
+       sans passer par un via */
+    const coulee=!piste&&cuivre&&padLayers(ci,bg).includes(couche)?bclCheminCuivre(cuivre,c.g,[bg],[3,BCL_VIA_LOIN],0.2):null;
+    const retour=piste||(coulee&&coulee.pts.slice(1,-1));
     const w=S.tracks.find(t=>t.net===c.p.net)?.w||0.25;
-    const g=dpStripGeom(c.fp.side?S.cu-1:0), z=g.h+g.t/2;
+    const g=dpStripGeom(couche), z=g.h+g.t/2;
     /* broche VCC → piste → capa (son corps) → masse → broche GND → le CI referme */
     const tete=[{x:bp.x,y:bp.y}].concat(aller||[],[{x:c.p.x,y:c.p.y},{x:c.g.x,y:c.g.y}]);
-    const vc=bclViaPres(c.g.net,c.g.x,c.g.y,c.g), vi=bclViaPres(c.g.net,bg.x,bg.y,bg);
+    const k=bclPlanVoisin(couche), kv=k==null?couche:k;
+    const vc=bclViaPres(c.g.net,c.g,couche,kv,cuivre), vi=bclViaPres(c.g.net,bg,couche,kv,cuivre);
+    const pt=q=>({x:q.x,y:q.y});
     /* le plan ne ramène le courant que là où son cuivre passe : hors de ses
        zones dessinées, le retour se fait par la masse en ligne droite */
-    const sous=g.ref>0&&bclSurPlan(c.fp.side?S.cu-1:0,
-      pts.concat(vc.chemin,vi.chemin,[{x:vc.x,y:vc.y},{x:vi.x,y:vi.y}]));
+    const sous=g.ref>0&&bclSurPlan(couche,tete.concat(retour||[],[pt(bg)],vc.chemin,vi.chemin,[pt(vc),pt(vi)]));
     const avecPlan=g.ref>0&&sous;
-    let morceaux, supposes=0;
-    if(avecPlan){
-      supposes=vc.suppose+vi.suppose;
-      morceaux=bclChaine(tete.concat(vc.chemin,[{x:vc.x,y:vc.y}]),z,w)
-        .concat([{a:[vc.x,vc.y,z],b:[vc.x,vc.y,0],rayon:vc.r},{a:[vi.x,vi.y,0],b:[vi.x,vi.y,z],rayon:vi.r}],
-                bclChaine([{x:vi.x,y:vi.y}].concat(vi.chemin.slice().reverse(),[{x:bg.x,y:bg.y},{x:bp.x,y:bp.y}]),z,w));
-    }else morceaux=bclChaine(tete.concat(retour||[],[{x:bg.x,y:bg.y},{x:bp.x,y:bp.y}]),z,w);
-    let Lgeo=bclLBoucle(morceaux,avecPlan).L, parPiste=false;
-    /* UNE PISTE DE MASSE DIRECTE sur la couche du condensateur : le courant prend
-       aussi ce chemin, au ras de l'aller, plutôt que de descendre au plan (sur
-       une 2 couches, 1,5 mm plus bas). On garde le meilleur des deux — borne
-       haute : les deux chemins en parallèle font encore un peu moins. */
+    /* LA MÊME LISTE SERT AU CALCUL ET AU DESSIN : ce qui est tracé est ce qui
+       est chiffré, vias compris */
+    const parLePlan=(vc,vi)=>{
+      const desc=tete.concat(vc.chemin,[pt(vc)]), rem=[pt(vi)].concat(vi.chemin.slice().reverse(),[pt(bg)]);
+      return {trace:[{ou:"cu",pts:desc},{ou:"plan",pts:[pt(vc),pt(vi)]},{ou:"cu",pts:rem}], vias:[vc,vi],
+        morceaux:bclChaine(desc,z,w)
+          .concat([{a:[vc.x,vc.y,z],b:[vc.x,vc.y,0],rayon:vc.r},{a:[vi.x,vi.y,0],b:[vi.x,vi.y,z],rayon:vi.r}],
+                  bclChaine(rem.concat([pt(bp)]),z,w))};
+    };
+    const parDessus=()=>{
+      const l=tete.concat(retour||[],[pt(bg)]);
+      return {trace:[{ou:retour?"cu":"rien",pts:l}], vias:[], morceaux:bclChaine(l.concat([pt(bp)]),z,w)};
+    };
+    let ch=avecPlan?parLePlan(vc,vi):parDessus(), parPiste=false;
+    let Lgeo=bclLBoucle(ch.morceaux,avecPlan).L;
+    /* LA MASSE SUR LA COUCHE DU CONDENSATEUR, piste directe ou coulée : le
+       courant prend aussi ce chemin, au ras de l'aller, plutôt que de descendre
+       au plan (sur une 2 couches, 1,5 mm plus bas). On garde le meilleur des
+       deux — borne haute : les deux en parallèle font encore un peu moins. */
     if(avecPlan&&retour){
-      const top=bclChaine(tete.concat(retour,[{x:bg.x,y:bg.y},{x:bp.x,y:bp.y}]),z,w), Lt=bclLBoucle(top,true).L;
-      if(Lt<Lgeo){morceaux=top;Lgeo=Lt;parPiste=true;supposes=0;}
+      const top=parDessus(), Lt=bclLBoucle(top.morceaux,true).L;
+      if(Lt<Lgeo){ch=top;Lgeo=Lt;parPiste=true;}
     }
+    const supposes=avecPlan&&!parPiste?vc.suppose+vi.suppose:0, morceaux=ch.morceaux;
+    /* CE QU'UN VIA DE PLUS RAPPORTERAIT : la même boucle, avec un via au ras de
+       la pastille du condensateur, puis de la broche du CI */
+    const gain={};
+    if(avecPlan)for(const [qui,q,v] of [["capa",c.g,vc],["ci",bg,vi]]){
+      const ras={x:q.x,y:q.y,r:0.15,suppose:false,chemin:[]};
+      gain[qui]={L:bclLBoucle((qui==="capa"?parLePlan(ras,vi):parLePlan(vc,ras)).morceaux,true).L,
+                 d:v.suppose?null:Math.hypot(v.x-q.x,v.y-q.y)};
+    }
+    const pts=ch.trace.flatMap(q=>q.pts);
     const aire=bclAire(pts);
     /* L'ESL PROPRE DU BOÎTIER : celle de la LIB (modèle .sub, datasheet) quand
        la pièce y est, sinon la valeur typique de son boîtier */
@@ -261,10 +332,10 @@ function bclDecouplages(){
     const C=typeof vbValeur==="function"?vbValeur(c.fp.value):null;
     const plan=n=>S.zones.some(z=>z.net===n);
     out.push({type:"dec", cle:c.fp.ref+">"+ci.ref, cap:c.fp.ref, ci:ci.ref, net:c.p.net,
-              broche:bp, pts, aire, L, Lgeo, esl, eslLib, w, morceaux, plan:avecPlan, parPiste, horsPlan:g.ref>0&&!sous, z, supposes,
+              broche:bp, masse:bg, padMasse:c.g, trace:ch.trace, vias:ch.vias, gain, parCoulee:parPiste&&!piste, pts, aire, L, Lgeo, esl, eslLib, w, morceaux, plan:avecPlan, parPiste, horsPlan:g.ref>0&&!sous, z, supposes,
               f0:C>0&&L>0?1/(2*Math.PI*Math.sqrt(L*C)):null,
               aller:aller?"routé":(plan(c.p.net)?"plan":"non routé"),
-              retour:retour?"routé":(plan(c.g.net)?"plan":"non routé")});
+              retour:piste?"routé":coulee?"coulée de masse":(plan(c.g.net)?"plan":"non routé")});
   }
   return out.sort((a,b)=>b.L-a.L);
 }
@@ -275,9 +346,12 @@ function bclEslLib(fp,par){
 }
 /* Les points sont-ils au-dessus du cuivre du plan voisin de la couche ? Un plan
    sans zone dessinée sur sa couche compte pour plein (rôle « plan »). */
+function bclPlanVoisin(couche){
+  for(let d=1;d<S.cu;d++)for(const j of [couche-d,couche+d])if(j>=0&&j<S.cu&&dpIsPlane(j))return j;
+  return null;
+}
 function bclSurPlan(couche,pts){
-  let k=null;
-  for(let d=1;d<S.cu&&k==null;d++)for(const j of [couche-d,couche+d])if(j>=0&&j<S.cu&&dpIsPlane(j)){k=j;break;}
+  const k=bclPlanVoisin(couche);
   if(k==null)return false;
   const zs=S.zones.filter(z=>z.l===k&&z.net&&pcbNomEstMasse(z.net));
   if(!zs.length)return !S.zones.some(z=>z.l===k);
@@ -388,10 +462,19 @@ function bclDetour(k,refs,pa,pb){
   const zs=bclZonesRef(k,refs), plein=!zs.length&&dpIsPlane(k)&&!S.zones.some(z=>z.l===k);
   const dans=(x,y)=>plein||zs.some(z=>zoneContient(z,x,y));
   const d0=Math.hypot(pb.x-pa.x,pb.y-pa.y);
-  for(const marge of [Math.max(3,d0),Math.max(10,3*d0),40]){
-    const g=Math.max(0.15,Math.min(0.5,(d0+2*marge)/160));
-    const x0=Math.min(pa.x,pb.x)-marge, y0=Math.min(pa.y,pb.y)-marge;
-    const nx=Math.ceil((Math.abs(pb.x-pa.x)+2*marge)/g)+1, ny=Math.ceil((Math.abs(pb.y-pa.y)+2*marge)/g)+1;
+  return bclCheminCuivre(dans,pa,[pb],[Math.max(3,d0),Math.max(10,3*d0),40],0.5);
+}
+/* Le plus court chemin dans le cuivre `dans(x,y)`, de pa au premier atteint des
+   points pbs (son rang dans `rang`), fenêtre élargie selon `marges`, pas de la
+   grille borné par pasMax : plus large qu'un isolement, il sauterait par-dessus. */
+function bclCheminCuivre(dans,pa,pbs,marges,pasMax){
+  const xs=[pa,...pbs].map(p=>p.x), ys=[pa,...pbs].map(p=>p.y);
+  const xa=Math.min(...xs), xb=Math.max(...xs), ya=Math.min(...ys), yb=Math.max(...ys);
+  const d0=Math.hypot(xb-xa,yb-ya);
+  for(const marge of marges){
+    const g=Math.max(0.15,Math.min(pasMax,(d0+2*marge)/160));
+    const x0=xa-marge, y0=ya-marge;
+    const nx=Math.ceil((xb-xa+2*marge)/g)+1, ny=Math.ceil((yb-ya+2*marge)/g)+1;
     const ok=new Uint8Array(nx*ny);
     for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)ok[j*nx+i]=dans(x0+i*g,y0+j*g)?1:0;
     /* départ et arrivée : la cellule de cuivre la plus proche du point */
@@ -402,8 +485,10 @@ function bclDetour(k,refs,pa,pb){
         if(ok[j*nx+i]){const d=(i-ci)**2+(j-cj)**2;if(d<bd){bd=d;best=j*nx+i;}}
       return best;
     };
-    const a=proche(pa), b=proche(pb);
-    if(a<0||b<0)return null;
+    const a=proche(pa), fins=new Map();
+    pbs.forEach((p,i)=>{const q=proche(p);if(q>=0&&!fins.has(q))fins.set(q,i);});
+    if(a<0||!fins.size)return null;
+    let b=-1;
     const dist=new Float64Array(nx*ny).fill(Infinity), prec=new Int32Array(nx*ny).fill(-1);
     const tas=[];                                   // tas binaire de [d, cellule]
     const pousser=e=>{tas.push(e);let i=tas.length-1;while(i>0){const p=(i-1)>>1;if(tas[p][0]<=tas[i][0])break;[tas[p],tas[i]]=[tas[i],tas[p]];i=p;}};
@@ -413,7 +498,7 @@ function bclDetour(k,refs,pa,pb){
     const V=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,Math.SQRT2],[1,-1,Math.SQRT2],[-1,1,Math.SQRT2],[-1,-1,Math.SQRT2]];
     while(tas.length){
       const [d,u]=tirer();
-      if(u===b)break;
+      if(fins.has(u)){b=u;break;}
       if(d>dist[u])continue;
       const ui=u%nx, uj=(u/nx)|0;
       for(const [di,dj,c] of V){
@@ -425,7 +510,7 @@ function bclDetour(k,refs,pa,pb){
         if(nd<dist[v]){dist[v]=nd;prec[v]=u;pousser([nd,v]);}
       }
     }
-    if(!isFinite(dist[b]))continue;                 // fenêtre trop étroite : on élargit
+    if(b<0)continue;                 // fenêtre trop étroite : on élargit
     const pts=[];
     for(let u=b;u>=0;u=prec[u])pts.unshift({x:x0+(u%nx)*g,y:y0+((u/nx)|0)*g});
     /* tendre le fil */
@@ -439,7 +524,7 @@ function bclDetour(k,refs,pa,pb){
     }
     let long=0;
     for(let i=1;i<tendu.length;i++)long+=Math.hypot(tendu[i].x-tendu[i-1].x,tendu[i].y-tendu[i-1].y);
-    return {pts:tendu,long};
+    return {pts:tendu,long,rang:fins.get(b)};
   }
   return null;
 }
@@ -455,9 +540,9 @@ const BCL_ETALEMENT=3;
    « sous plan » ou non. Le retour en haute fréquence suit la piste, juste
    dessous ; là où le plan manque (fente, bord de coulée), il est coupé et
    cherche un détour : la boucle s'ouvre et rayonne. */
-function bclPistes(){
+function bclPistes(pistes){ // sans argument : la sélection
   const refs=simRefSet(), parNet=new Map();
-  for(const t of S.sel.tracks){
+  for(const t of pistes||S.sel.tracks){
     if(refs.has(t.net)||!(trkLen(t)>0))continue;
     const n=t.net||"";
     (parNet.get(n)||parNet.set(n,[]).get(n)).push(t);
@@ -561,22 +646,182 @@ function bclPistes(){
     const plusLong=troncons.reduce((m,x)=>x.len>m.len?x:m,troncons[0]);
     out.push({type:"piste", cle:"piste:"+net, net, troncons, len:long, h:hMoy, sans, sous, coupures,
               pilote:pil,
-              ref:[...couches].sort((p,q)=>q[1]-p[1]).map(c=>c[0])[0]||"",
+              ref:[...couches].sort((p,q)=>q[1]-p[1]).map(c=>c[0]).join(" + "),
               plan:sous>0&&!(sans>0.05), morceaux, L,
               milieu:{x:(plusLong.a.x+plusLong.b.x)/2,y:(plusLong.a.y+plusLong.b.y)/2}});
   }
   return out;
 }
 
+/* --------------------------------------------------------------------------
+   LA CIBLE : un net ou un composant, et l'outil choisit l'analyse. Un rail
+   ouvre ses boucles de découplage, un signal son retour dans le plan, un
+   composant les deux : ses condensateurs, et le bilan de chacun de ses signaux.
+   -------------------------------------------------------------------------- */
+function bclVise(capa,ci,net){
+  const c=BCL.cible;
+  return !c||(c.type==="net"?c.nom===net:c.nom===capa||c.nom===ci);
+}
+function bclEstSignal(net){ return !!net&&!pcbNomEstMasse(net)&&!bclEstRail(net); }
+function bclNets(){
+  const n=new Set();
+  for(const f of S.fps)for(const q of padsWorld(f))if(q.net)n.add(q.net);
+  for(const t of S.tracks)if(t.net)n.add(t.net);
+  return [...n].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+}
+function bclOnglet(analyse){
+  SIM.famille=analyse==="retour"?"si":"pi"; SIM.analyse=analyse;
+  simPoser();
+}
+/* Rend faux, avec la raison dans la barre d'état, quand rien ne correspond. */
+function bclCibler(texte){
+  const nom=String(texte||"").trim(), bas=nom.toLowerCase();
+  if(!nom){BCL.cible=null;BCL.cle="";bclCalcul();draw();return true;}
+  const fp=S.fps.find(f=>String(f.ref||"").toLowerCase()===bas);
+  const net=fp?null:bclNets().find(n=>n.toLowerCase()===bas);
+  if(!fp&&!net){hint("Ni net ni composant « "+nom+" » sur cette carte.");return false;}
+  if(net&&pcbNomEstMasse(net)){
+    hint(net+" est la masse : c'est le retour lui-même. Choisissez un signal, une alimentation ou un composant.");
+    return false;
+  }
+  if(fp||bclEstRail(net)){
+    BCL.cible={type:fp?"ref":"net",nom:fp?fp.ref:net};
+    bclOnglet("decouplage"); draw();
+    return true;
+  }
+  BCL.cible=null;
+  bclOnglet("retour");
+  selectNetRouting(net);
+  BCL.cle=""; bclCalcul();
+  if(S.sel.tracks.size)simGo();
+  return true;
+}
+/* Ce qui est sélectionné sur la carte, comme cible. */
+function bclCiblerSelection(){
+  const f=[...S.sel.fps][0], o=[...S.sel.tracks,...S.sel.vias,...S.sel.zones][0];
+  const fp=f&&typeof f!=="object"?S.fps.find(q=>q.id===f):f;
+  if(fp)return bclCibler(fp.ref);
+  if(o&&o.net)return bclCibler(o.net);
+  hint("Sélectionnez d'abord une piste, un via ou un composant sur la carte.");
+  return false;
+}
+
+/* --------------------------------------------------------------------------
+   LE BILAN : une ligne par boucle ou par signal, {niv:0|1|2, titre, conseil}.
+   -------------------------------------------------------------------------- */
+const BCL_VIA_SIGNAL=1.8; // mm, le rayon « optimal » du chevelu
+function bclBilanBoucle(b){
+  const masse=b.padMasse.net, conseils=[], nh=v=>bclNb((v+b.esl)*1e9,2)+" nH";
+  let niv=bclNiveau(b.Lgeo,BCL_SEUILS_DEC);
+  if(b.supposes){
+    niv=Math.max(niv,1);
+    if(b.vias[0].suppose)conseils.push("ajouter un via "+masse+" contre "+b.cap+" : sa masse ne rejoint aucun via, le calcul en suppose un");
+    if(b.vias[1].suppose)conseils.push("ajouter un via "+masse+" contre la broche "+b.masse.n+" de "+b.ci+" : aucun n'est relié, le calcul en suppose un");
+  }
+  /* le via de plus qui rapporte le plus, s'il fait gagner 10 % */
+  const g=[["capa",b.cap],["ci","la broche "+b.masse.n+" de "+b.ci]].map(([k,ou])=>Object.assign({ou},b.gain[k]))
+    .filter(q=>q.d!=null&&(b.Lgeo-q.L)/b.L>0.1).sort((x,y)=>x.L-y.L)[0];
+  if(g)conseils.push("ajouter un via "+masse+" contre "+g.ou+" (le plus proche que son cuivre atteint est à "+bclNb(g.d,2)+" mm) : ≈ "+nh(g.L)+" au lieu de "+nh(b.Lgeo));
+  if(b.horsPlan)conseils.push("prolonger le plan "+masse+" sous la boucle : elle en sort");
+  if(b.aller==="non routé")conseils.push("relier "+b.cap+" à "+b.ci+" : le rail n'est pas routé entre eux");
+  if(niv>0&&!conseils.length)conseils.push("rapprocher "+b.cap+" de "+b.ci+", ou élargir sa liaison");
+  return {niv,titre:b.cap+" → "+b.ci+" ("+b.net+") : "+bclNb(b.L*1e9,2)+" nH",conseil:conseils.join(" ; ")};
+}
+function bclBilanSignal(net,pistes,vias){
+  const p=bclPistes(pistes).find(q=>q.net===net), conseils=[], faits=[];
+  let niv=0;
+  const pire=n=>{niv=Math.max(niv,n);};
+  if(p&&p.sans>0.05){
+    pire(2); faits.push(bclNb(p.sans,1)+" mm sans plan dessous");
+    conseils.push("faire passer la piste au-dessus d'un plan plein, ou refermer la fente");
+  }
+  const gs=vias.map(simVoisinageVia), n=l=>l.length+" via"+(l.length>1?"s":"");
+  const vides=gs.filter(g=>g.sansCuivre.length), change=gs.filter(g=>!g.sansCuivre.length&&g.change);
+  const seuls=gs.filter(g=>!g.sansCuivre.length&&!g.change&&g.seul);
+  const loin=gs.filter(g=>!g.sansCuivre.length&&!g.change&&!g.seul&&g.retenus[0]&&g.retenus[0].distance>BCL_VIA_SIGNAL);
+  if(vides.length){
+    pire(2); faits.push(n(vides)+" sans plan de référence");
+    conseils.push("étendre le plan sous ces vias");
+  }
+  if(change.length){
+    pire(2);
+    const g=change[0], noms=l=>[...new Set(l.map(i=>simNetPlanEn(i,g.via.x,g.via.y)).filter(Boolean))].join("/");
+    const a=noms(g.plansDep), b=noms(g.plansArr);
+    const pont=g.ponts.reduce((m,q)=>{const d=Math.hypot(q.x-g.via.x,q.y-g.via.y);return !m||d<m.d?{d,r:q.repere}:m;},null);
+    faits.push(n(change)+" sans retour direct ("+a+" → "+b+")");
+    conseils.push("poser un condensateur "+a+"/"+b+" contre ces vias"+(pont?" (le plus proche, "+pont.r+", est à "+bclNb(pont.d,2)+" mm)":"")+
+      ", ou garder la piste sur une couche au-dessus de "+a);
+  }
+  if(seuls.length){
+    pire(2); faits.push(n(seuls)+" sans via de masse");
+    conseils.push("ajouter un via de masse à moins de "+bclNb(BCL_VIA_SIGNAL,1)+" mm");
+  }
+  if(loin.length){
+    pire(1); faits.push(n(loin)+" au retour éloigné ("+bclNb(loin[0].retenus[0].distance,2)+" mm)");
+    conseils.push("rapprocher un via de masse à moins de "+bclNb(BCL_VIA_SIGNAL,1)+" mm");
+  }
+  return {niv,net,titre:net+" : "+(faits.join(", ")||"retour continu"+(p&&p.ref?" sur "+p.ref:"")),conseil:conseils.join(" ; ")};
+}
+function bclBilan(){
+  const r=BCL.res||{dec:[],pistes:[]}, out=[];
+  if(bclMode()==="retour"){
+    const nets=new Set([...S.sel.tracks,...S.sel.vias].map(o=>o.net).filter(bclEstSignal));
+    for(const n of nets)out.push(bclBilanSignal(n,[...S.sel.tracks].filter(t=>t.net===n),[...S.sel.vias].filter(v=>v.net===n)));
+  }else{
+    out.push(...r.dec.map(bclBilanBoucle));
+    const fp=BCL.cible&&BCL.cible.type==="ref"&&S.fps.find(f=>f.ref===BCL.cible.nom);
+    if(fp)for(const n of new Set(padsWorld(fp).map(q=>q.net).filter(bclEstSignal))){
+      const g=netTracks(n);
+      if(g.tracks.length)out.push(bclBilanSignal(n,g.tracks,g.vias));
+    }
+  }
+  return out.sort((a,b)=>b.niv-a.niv);
+}
+const BCL_BILAN_MAX=6;
+function bclBilanHtml(l){
+  if(!l.length)return '<p class="simNote">'+(bclMode()==="retour"
+    ?"Choisissez un signal, une alimentation ou un composant : le reste est automatique."
+    :"Aucune boucle de découplage à montrer"+(BCL.cible?" pour "+esc(BCL.cible.nom):"")+" : le constat, dans Résultats, dit pourquoi.")+"</p>";
+  const ligne=b=>'<li class="bclN'+b.niv+'"'+(b.net&&bclMode()==="dec"?' data-bcl-net="'+esc(b.net)+'" title="Voir le retour de ce signal"':"")+"><b>"+esc(b.titre)+"</b>"+
+    (b.conseil?"<small>"+esc(b.conseil)+"</small>":"")+"</li>";
+  const n=l.filter(b=>b.niv===2).length, m=l.filter(b=>b.niv===1).length;
+  return '<p class="simVerdict '+(n?"dehors":m?"vigilance":"dedans")+'">'+
+    (n?n+" à corriger":"")+(n&&m?", ":"")+(m?m+" à améliorer":"")+(n||m?"":"Rien à corriger")+"</p>"+
+    '<ul class="bclListe">'+l.slice(0,BCL_BILAN_MAX).map(ligne).join("")+"</ul>"+
+    (l.length>BCL_BILAN_MAX?'<details><summary>'+(l.length-BCL_BILAN_MAX)+' de plus</summary><ul class="bclListe">'+l.slice(BCL_BILAN_MAX).map(ligne).join("")+"</ul></details>":"");
+}
+function bclBilanEcrire(){
+  const el=typeof document!=="undefined"&&document.getElementById("bclBilan");
+  if(!el||!BCL.res)return;
+  el.innerHTML=bclBilanHtml(bclBilan());
+  for(const li of el.querySelectorAll("[data-bcl-net]"))li.onclick=function(){bclCibler(this.dataset.bclNet);};
+  const ch=document.getElementById("bclCible");
+  if(ch&&document.activeElement!==ch)
+    ch.value=bclMode()==="dec"?(BCL.cible?BCL.cible.nom:""):(BCL.res.pistes.length===1?BCL.res.pistes[0].net:"");
+}
+function bclCiblePoser(){
+  const el=typeof document!=="undefined"&&document.getElementById("bclCibleBox");
+  if(!el)return;
+  el.innerHTML='<div class="pnl-bar simBarFixe"><input type="search" class="simChamp simTxt" id="bclCible" list="bclCibles" autocomplete="off" '+
+    'placeholder="Net ou composant : VCC, SPI_CS, U1…" aria-label="Net ou composant à analyser" title="Un rail montre ses condensateurs, un signal son retour, un composant les deux">'+
+    '<datalist id="bclCibles">'+S.fps.map(f=>f.ref).filter(Boolean).concat(bclNets().filter(n=>!pcbNomEstMasse(n)))
+      .map(n=>'<option value="'+esc(n)+'"></option>').join("")+"</datalist>"+
+    '<button class="tb mini" id="bclCibleSel" title="Analyser ce qui est sélectionné sur la carte">Sélection</button></div>'+
+    '<div id="bclBilan"></div>';
+  const ch=document.getElementById("bclCible"), sel=document.getElementById("bclCibleSel");
+  if(ch)ch.onchange=function(){this.blur();bclCibler(this.value);};
+  if(sel)sel.onclick=bclCiblerSelection;
+}
+
 /* Le calcul, une fois par état de la carte et de la sélection : paint() passe
    ici à chaque image de l'animation. */
 function bclCalcul(){
   const m=bclMode();
-  const cle=[S.ver,S.sel.tracks.size,S.sel.vias.size,m,BCL.pistes,(typeof simRefSet==="function"?[...simRefSet()].join(","):"")].join("|");
+  const cle=[S.ver,S.sel.tracks.size,S.sel.vias.size,m,BCL.pistes,BCL.cible?BCL.cible.nom:"",connGelee(),(typeof simRefSet==="function"?[...simRefSet()].join(","):"")].join("|");
   if(BCL.cle===cle&&BCL.res)return BCL.res;
   BCL.cle=cle;
   BCL.res={dec:m==="dec"?padsFiges(bclDecouplages):[], pistes:m==="retour"&&BCL.pistes?bclPistes():[]};
-  bclTableEcrire(); bclPiloteEcrire();
+  bclTableEcrire(); bclPiloteEcrire(); bclBilanEcrire();
   return BCL.res;
 }
 function bclActif(){
@@ -635,24 +880,44 @@ function bclEtiquette(c,dpr,x,y,lignes,coul,poses,dessous){
 const bclNb=(v,d)=>v.toFixed(d).replace(".",",");
 function bclHz(f){ return f>=1e9?bclNb(f/1e9,2)+" GHz":(f>=1e6?bclNb(f/1e6,1)+" MHz":bclNb(f/1e3,0)+" kHz"); }
 
+/* Le détail d'une étiquette ne sort que sous le pointeur. */
+function bclSurvol(pts){
+  const m=S.mouse, d=px(14);
+  return !!m&&pts.some((p,i)=>i?segDist(m.x,m.y,pts[i-1].x,pts[i-1].y,p.x,p.y)<d:Math.hypot(m.x-p.x,m.y-p.y)<d);
+}
 function bclTrace(c,dpr){
   if(!bclActif())return;
   const r=bclCalcul(), t=bclTemps(), p1=px(1);
   const verdicts=bclVerdicts(), poses=[];
   for(const b of r.dec){
-    const sv=verdicts[b.cle], niv=sv?(sv.sev==="ok"?0:sv.sev==="critique"?2:1):bclNiveau(b.Lgeo,BCL_SEUILS_DEC);
+    const sv=verdicts[b.cle], niv=Math.max(bclNiveau(b.Lgeo,BCL_SEUILS_DEC), // la règle du serveur ne juge pas ce chemin : son « ok » n'efface rien
+      !sv||sv.sev==="ok"?0:sv.sev==="critique"?2:1);
     const coul=BCL_COUL[niv];
     c.save();
     c.beginPath(); b.pts.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y)); c.closePath();
-    c.fillStyle=coul; c.globalAlpha=0.22; c.fill();
+    c.fillStyle=coul; c.globalAlpha=0.12; c.fill("evenodd");
+    /* le CI referme la boucle entre ses deux broches : ce n'est pas du cuivre */
+    c.globalAlpha=0.8; c.strokeStyle="#e6e8ec"; c.lineWidth=p1; c.setLineDash([p1*2,p1*4]);
+    c.beginPath(); c.moveTo(b.broche.x,b.broche.y); c.lineTo(b.masse.x,b.masse.y); c.stroke();
     c.restore();
-    bclFlux(c,b.pts,coul,Math.max(b.w,p1*2),t,true);
-    const ctr=bclCentre(b.pts);
-    if(niv>0)bclOndes(c,ctr,Math.max(Math.sqrt(b.aire/Math.PI),p1*12),coul,t);
-    bclEtiquette(c,dpr,ctr.x,ctr.y,
-      [b.cap+" → "+b.ci+" ("+b.net+")",
-       "A "+bclNb(b.aire,1)+" mm²  L≈"+bclNb(b.L*1e9,2)+" nH (dont ESL "+bclNb(b.esl*1e9,2)+")"+(b.f0?"  f₀ "+bclHz(b.f0):"")]
-      .concat(sv?["serveur : "+(sv.sev==="ok"?"OK":sv.sev)]:[]),coul,poses);
+    /* LE SENS : le condensateur alimente la broche, la masse du CI lui revient.
+       La trace est rangée depuis la broche d'alimentation, on la remonte. */
+    for(const q of b.trace){
+      const l=q.pts.slice().reverse();
+      if(q.ou==="plan")bclFlux(c,l,"#38bdf8",p1*2.5,t,false,"#7dd3fc");
+      else if(q.ou==="cu")bclFlux(c,l,"#ffd166",p1*2.5,t,false,"#fff3c4");
+      else bclFlux(c,l,"#e8564a",p1*1.5,t,false,"#e8564a");
+    }
+    for(const v of b.vias){
+      c.save(); c.strokeStyle=v.suppose?"#e8564a":"#38bdf8"; c.lineWidth=p1*2.5;
+      if(v.suppose)c.setLineDash([p1*3,p1*3]);
+      c.beginPath(); c.arc(v.x,v.y,v.r+p1*4,0,2*Math.PI); c.stroke(); c.restore();
+    }
+    bclEtiquette(c,dpr,b.padMasse.x,b.padMasse.y,bclSurvol(b.pts)
+      ?[b.cap+" → "+b.ci+" ("+b.net+")",
+        "A "+bclNb(b.aire,1)+" mm²  L≈"+bclNb(b.L*1e9,2)+" nH (dont ESL "+bclNb(b.esl*1e9,2)+")"+(b.f0?"  f₀ "+bclHz(b.f0):""),
+        "couche → jaune · plan → bleu"].concat(sv?["serveur : "+(sv.sev==="ok"?"OK":sv.sev)]:[])
+      :[b.cap+" "+bclNb(b.L*1e9,2)+" nH"],coul,poses);
   }
   for(const b of r.pistes){
     for(const x of b.troncons){
@@ -691,7 +956,8 @@ function bclTrace(c,dpr){
     const coul=b.sans>0.05?"#e8564a":"#38bdf8";
     const pil=b.pilote.p?("piloté par "+b.pilote.p.id+(b.pilote.p.nom?" ("+b.pilote.p.nom+")":"")+(b.pilote.source==="choisi"?"":" · deviné : "+b.pilote.p.pourquoi))
                         :"sens supposé : choisir le pilote dans le panneau";
-    bclEtiquette(c,dpr,b.milieu.x,b.milieu.y,[(b.net||"(sans net)")+" · "+bclNb(b.len,1)+" mm",pil].concat(
+    const titre=(b.net||"(sans net)")+" · "+bclNb(b.len,1)+" mm";
+    bclEtiquette(c,dpr,b.milieu.x,b.milieu.y,!b.troncons.some(x=>bclSurvol([x.a,x.b]))?[titre]:[titre,pil].concat(
       b.sous>0?["retour sur "+b.ref+", h "+bclNb(b.h,2)+" mm : 80 % dans ±"+bclNb(BCL_ETALEMENT*b.h,2)+" mm"]:[],
       b.plan?["L boucle ≈ "+bclNb(b.L*1e9,2)+" nH"]:[],
       b.sans>0.05?[(b.sous>0?bclNb(b.sans,1)+" mm sans plan dessous":"aucun plan dessous")+
@@ -709,7 +975,7 @@ function bclTrace(c,dpr){
         c.beginPath(); c.moveTo(a.x,a.y); c.lineTo(b.x,b.y); c.stroke(); c.restore();
         bclFlux(c,[a,b],coul,p1*2.5,t,false);
       }
-      if(bclNiveau(g.L)>0||!g.retenus.length)bclOndes(c,{x:g.via.x,y:g.via.y},Math.max((g.via.d||0.6)*2,p1*14),coul,t);
+      if(bclNiveau(g.L)>1||!g.retenus.length)bclOndes(c,{x:g.via.x,y:g.via.y},Math.max((g.via.d||0.6)*2,p1*14),coul,t);
     }
   bclAnimer();
 }
@@ -738,6 +1004,7 @@ function bclAnimer(){
    -------------------------------------------------------------------------- */
 function bclPanneau(el,mode){
   if(!el)return;
+  bclCiblePoser();
   const cb=(k,txt,titre)=>'<label class="simSuivre" title="'+titre+'"><input type="checkbox" data-bcl="'+k+'"'+
     (BCL[k]?" checked":"")+"> "+txt+"</label>";
   /* l'onglet découplage écrit sa rangée lui-même (commun) : on la branche */
@@ -802,13 +1069,14 @@ function bclTableEcrire(){
       return '<tr title="'+esc(sv?sv.msg:"")+'"><td style="color:'+BCL_COUL[bclNiveau(b.Lgeo,BCL_SEUILS_DEC)]+'">'+esc(b.cap+" → "+b.ci)+
         "</td><td>"+esc(b.net)+"</td><td>"+bclNb(b.aire,1)+" mm²</td><td>"+bclNb(b.L*1e9,2)+" nH</td><td>"+
         bclNb(b.esl*1e9,2)+(b.eslLib?" LIB":" typ.")+"</td><td>"+(ls!=null?bclNb((ls+b.esl)*1e9,2)+" nH":"—")+"</td><td>"+
-        (b.f0?bclHz(b.f0):"—")+"</td><td>"+b.aller+" / "+(b.parPiste?"piste de masse":b.plan?"plan"+(b.supposes?" (via supposé)":""):(b.horsPlan?"hors plan, ":"")+b.retour)+"</td><td>"+
+        (b.f0?bclHz(b.f0):"—")+"</td><td>"+b.aller+" / "+(b.parPiste?(b.parCoulee?"coulée de masse":"piste de masse"):b.plan?"plan"+(b.supposes?" (via supposé)":""):(b.horsPlan?"hors plan, ":"")+b.retour)+"</td><td>"+
         (sv?esc(sv.sev==="ok"?"OK":sv.sev):"—")+"</td></tr>";
     }).join("")+"</table>"+
     '<p class="simNote">· L : selfs et mutuelles partielles des morceaux de la boucle (pistes, corps de la capa, '+
     "vias) et leur image dans le plan de référence — le moteur de rust/rf_reseau, calculé ici en direct —, plus "+
     "l’ESL propre du condensateur : « LIB » quand elle vient de sa fiche (modèle .sub, datasheet), « typ. » sinon. "+
     "La couleur juge la géométrie seule (2 / 5 nH), ce que le placement règle. "+
+    "Dans le plan, le courant s'étale : le trait bleu en est le trajet le plus direct, L compte l'image exacte. "+
     "« L serveur » : le même calcul fait par le serveur (/api/boucles) ; « Verdict » : la règle découplage "+
     "de l’analyse de carte (résonance, λ/40).</p>":"")+bclDiagHtml();
   for(const b of el.querySelectorAll("[data-bcl-rail]"))

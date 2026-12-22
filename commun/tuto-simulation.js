@@ -70,8 +70,10 @@
     retour:[
       {titre:"Current Return Path : ce qu'on voit",
        texte:"Le courant de retour du net sélectionné, dans le plan juste dessous, animé sur la carte ; et pour chaque via qui change de couche, les vias de masse qui referment le retour et l'inductance de la boucle. "+
-             "<b>Avant</b> : sélectionner le net (<kbd>Maj</kbd>+clic). Le dessin est immédiat ; le calcul des vias demande le serveur."},
-      {sel:"#simBoucles .pnl-bar",titre:"Le retour sur la carte",
+             "Le dessin et le bilan sont immédiats ; la fiche des vias, dans Résultats, demande le serveur."},
+      {sel:"#bclCibleBox",titre:"Net ou composant",
+       texte:"Tapez un net ou un repère, ou <b>Sélection</b> pour prendre ce qui est choisi sur la carte. Un signal montre son retour, un rail ses condensateurs, un composant les deux. Dessous : ce qui ne va pas et quoi faire. Le reste est dans <b>Avancé</b>."},
+      {sel:"#simBoucles .pnl-bar",titre:"Avancé : le retour sur la carte",faire:()=>{const d=document.querySelector("#simCtl .simAvance");if(d)d.open=true;},
        texte:"<b>pistes</b> : le signal (jaune) et son retour (bleu) qui revient dessous en sens inverse ; la bande bleue tient 80 % du courant (±3h). En rouge, le plan manque : le retour fait le détour dessiné en orange, et la boucle qu'il ouvre est chiffrée. "+
              "<b>vias</b> : le retour de chaque via sélectionné vers ses vias de masse."},
       {sel:"#bclPiloteBox",titre:"Le pilote",
@@ -84,8 +86,10 @@
       rapport],
     decouplage:[
       {titre:"Boucles de découplage : ce qu'on voit",
-       texte:"Chaque condensateur entre un rail et la masse, et sa boucle vers la broche d'alimentation de son CI : aire, inductance, résonance, animées sur la carte. Rien à sélectionner ni à lancer : elles suivent la carte quand on déplace un condensateur."},
-      {sel:"#simCtl .simBarFixe",titre:"Animer, vérifier",
+       texte:"Chaque condensateur entre un rail et la masse, et sa boucle vers la broche d'alimentation de son CI : aire, inductance, résonance, animées sur la carte. Jaune : la couche du condensateur ; bleu : le plan ; un cercle par via emprunté. Elles suivent la carte quand on déplace un condensateur."},
+      {sel:"#bclCibleBox",titre:"Net ou composant",
+       texte:"Tapez un rail ou un repère pour ne voir que ses boucles ; vide, toute la carte. Dessous : le verdict et le conseil, chiffré quand un via de masse ferait gagner."},
+      {sel:"#simCtl .simAvance",titre:"Avancé : animer, vérifier",faire:()=>{const d=document.querySelector("#simCtl .simAvance");if(d)d.open=true;},
        texte:"<b>animer</b> fait circuler le courant. <b>Vérifier au serveur</b> refait le calcul au serveur, puis l'audit de la carte : la règle Découplage remplit la colonne Verdict. "+SERVEUR},
       {sel:"#bclTable",titre:"Le tableau",
        texte:"L = géométrie de la boucle + ESL du condensateur (« LIB » quand sa fiche la donne, « typ. » sinon). La couleur juge la géométrie seule : vert sous 2 nH, rouge au-delà de 5 nH."},

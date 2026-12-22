@@ -3810,6 +3810,7 @@ const SIM_PCB={
   retour:{
     liens:simCheveluPcb,
     boucles:function(el){ if(typeof bclPanneau==="function")bclPanneau(el,"retour"); },
+    survol:function(x,y){ return bclSurvol([{x,y}]); },
     k:function(){ return 1; },
     monde:function(){ return px(1); }
   },

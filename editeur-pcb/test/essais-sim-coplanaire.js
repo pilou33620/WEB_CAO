@@ -613,8 +613,13 @@ T("le chevelu de l'éditeur passe par le peintre commun",()=>{
   /* Une référence qui change : le via de masse est barré et la page le dit. */
   const c2=simCarteRetour("PWR");
   simPoserMasse(c2.x+0.6, SIM_Y);
+  const dit=t=>t.txt.some(s=>/^référence .+ → .+ : aucun via ne peut joindre les deux$/.test(s)), m0=S.mouse;
+  S.mouse={x:-1e3,y:-1e3};
+  if(dit(peindre(c2.via)))throw new Error("le détail sort sans survol");
+  S.mouse={x:c2.via.x,y:c2.via.y};             // le détail sort au survol du via
   const t2=peindre(c2.via);
-  if(!t2.txt.some(s=>/^référence .+ → .+ : aucun via ne peut joindre les deux$/.test(s)))
+  S.mouse=m0;
+  if(!dit(t2))
     throw new Error("le changement de référence n'est pas écrit : "+JSON.stringify(t2.txt));
 });
 

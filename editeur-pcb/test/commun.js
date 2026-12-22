@@ -46,7 +46,7 @@ global.BroadcastChannel.prototype.close=function(){
 };
 
 const code=fs.readFileSync(path.join(__dirname,"..","dist","pcb.js"),"utf8");
-const EXPOSE=["bclDecouplages","BCL","bclChoisirPilote","bclDiagHtml","bclDeclarerRail","bclLBoucle","bclTrace","bclPistes","capaDecouplage","capaCibleMasse","capaViasExistants","capaViaPlace","capaViaPoser","capaViasAuto","capaViasTous","uniqueIds","drcEnLAir","routageCuivre","dfNormPt",
+const EXPOSE=["bclDecouplages","bclCibler","bclBilan","bclBilanHtml","bclCheminCuivre","bclAire","bclCalcul","BCL","bclChoisirPilote","bclDiagHtml","bclDeclarerRail","bclLBoucle","bclTrace","bclPistes","capaDecouplage","capaCibleMasse","capaViasExistants","capaViaPlace","capaViaPoser","capaViasAuto","capaViasTous","uniqueIds","drcEnLAir","routageCuivre","dfNormPt",
   /* édition à la Altium (46-edition.js et suivants) */
   "filtreOk","filtreAppliquer","verrouPoser","verrousRetirer","alignerFps","semblables","collageReseau",
   "largeurSuivante","uniteBasculer","clrZone","ecartThermique","zoneHachures","zonesDrc","zoneNouvelle",

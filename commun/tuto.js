@@ -91,7 +91,7 @@
        texte:"Vérifie isolations, largeurs, perçages, bord de carte. Les erreurs s'allument sur la carte et se listent dans le panneau <b>DRC</b>."},
       {sel:"#bRules",titre:"Règles",
        texte:"Classes de net, largeurs, vias, paires différentielles : chaque règle avec sa figure cotée. Le profil fabricant (JLCPCB…) donne les minimums."},
-      {sel:"#simCtl .simBarFixe",titre:"Boucles de découplage",
+      {sel:"#bclCibleBox",titre:"Boucles de découplage",
        texte:"Le panneau <b>Simulation</b>, analyse PI <b>Boucles de découplage</b> : sur la carte, chaque condensateur de découplage et sa boucle vers le CI s'animent, avec leur étiquette. "+
              "<b>L</b> est calculée en direct : la géométrie de la boucle (pistes, vias, image dans le plan) plus l'ESL du condensateur, <b>LIB</b> quand sa fiche la donne. "+
              "Déplacez un condensateur ou posez un via de masse : L se recalcule. Un rail au nom muet se déclare depuis la liste des Résultats.",
@@ -102,7 +102,7 @@
          if(typeof wsReveler==="function")wsReveler("sim");
          simPoser();if(typeof draw==="function")draw();
        }},
-      {sel:"#simDecGo",titre:"Vérifier au serveur",
+      {sel:"#simDecGo",titre:"Vérifier au serveur",faire:()=>{const d=document.querySelector("#simCtl .simAvance");if(d)d.open=true;},
        texte:"Le même calcul refait par le serveur, puis l'<b>analyse de carte</b> : résonance de chaque condensateur avec sa boucle et distance à la broche, en <b>OK</b>, <b>vigilance</b> ou <b>critique</b>. "+
              "Sur une 2 couches, le plan est loin : une masse courte sur le dessus, du condensateur à la broche de masse du CI, compte plus que le placement."},
       {sel:"#bFab",titre:"Fabrication",

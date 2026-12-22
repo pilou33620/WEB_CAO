@@ -100,16 +100,16 @@ Deux pistes d'un même net sont refusées (« Piste 1 et Piste 2 ont le même ne
 
 ### Je veux contrôler le chemin de retour d'un via
 
-1. Onglet **Current Return Path**. Régler **Fréquence**, **tr** et **amplitude** (V crête à crête du signal).
+1. Onglet **Current Return Path** ; dans l'Éditeur PCB, ouvrir **Avancé**. Régler **Fréquence**, **tr** et **amplitude** (V crête à crête du signal).
 2. Sélectionner une piste qui change de couche, puis **▶ Calculer**.
 3. Lire le tableau **Via / Couches / Retour / L boucle / Vias de masse**. Cliquer une ligne met le via en surbrillance sur la carte avec son chevelu de retour ; cliquer un via de masse de la dernière colonne l'isole.
 4. Une cellule « Retour » rouge (« aucun », « ⚠ plan→plan ») appelle un via de masse ou une même référence des deux côtés ; une cellule « vigilance » dit que le via de retour est trop loin.
 
 ### Je veux voir le courant de retour d'un signal
 
-1. Onglet **Current Return Path** (Éditeur PCB). Sélectionner le net (`Maj`+clic sur une piste le prend entier).
-2. Sous la ligne **Masse**, la barre **Retour sur la carte** : **pistes** coché, le signal (tirets jaunes) part d'un bout du net ; son retour (tirets bleus, sur les deux bords) revient en sens inverse dans le plan juste dessous. La bande bleue tient 80 % du courant de retour (±3h). Rien à calculer : le dessin suit la sélection et la carte.
-3. Lire l'étiquette : longueur, pilote, couche de référence et son net, hauteur h, L de la boucle.
+1. Onglet **Current Return Path** (Éditeur PCB). Dans **Net ou composant**, taper le net, ou sélectionner une piste et cliquer **Sélection**. Le net entier est pris et le calcul part seul ; dessous, le bilan dit ce qui ne va pas et quoi faire.
+2. Dans **Avancé**, la barre **Retour sur la carte** : **pistes** coché, le signal (tirets jaunes) part d'un bout du net ; son retour (tirets bleus, sur les deux bords) revient en sens inverse dans le plan juste dessous. La bande bleue tient 80 % du courant de retour (±3h). Rien à calculer : le dessin suit la sélection et la carte.
+3. Survoler la piste pour l'étiquette complète : longueur, pilote, couche de référence et son net, hauteur h, L de la boucle.
 4. Le courant part du **pilote**, la broche qui émet : deviné d'après le schéma (type de broche saisi pour l'ERC, sinon nom de la broche : TX, DO, SO, MOSI, SPI1_SCK… émettent ; RX, DI, SI, MISO côté maître, SCK nu côté esclave écoutent). Sans indice, l'étiquette dit « sens supposé » : choisir la broche dans la liste **Pilote**, sous la barre. Le choix est gardé avec la carte ; « auto » revient à la devinette.
 5. Un morceau **rouge**, avec des ondes, passe au-dessus d'un trou dans le cuivre de référence (fente, bord de coulée). Le retour fait le **détour** dessiné en orange, le long du bord, jusqu'à retrouver la piste ; la surface entre la piste et le détour est la boucle qu'il ouvre, chiffrée sur son étiquette. Faire passer la piste ailleurs, refermer la coulée, ou poser un condensateur de couture.
 6. **vias** : pour un net qui change de couche, sélectionner aussi ses vias ; le retour de chacun vers ses vias de masse s'anime, puis **▶ Calculer** le chiffre (voir la tâche précédente).
@@ -321,7 +321,7 @@ Par où revient le courant de chaque via de la sélection : vias de masse qui re
 
 #### Retour sur la carte
 
-La barre **Retour sur la carte**, juste sous la ligne **Masse**. Le dessin se fait dans la page, sans serveur, et suit la sélection.
+Le champ **Net ou composant** suffit : les réglages sont repliés dans **Avancé**, avec la barre **Retour sur la carte**, sous la ligne **Masse**. Le dessin se fait dans la page, sans serveur, et suit la sélection.
 
 | Bouton ou champ | Effet | Limites |
 |---|---|---|

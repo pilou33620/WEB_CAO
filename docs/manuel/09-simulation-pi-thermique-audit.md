@@ -91,10 +91,10 @@ Changer de famille n'efface pas le résultat d'une analyse.
 
 ### Je veux voir et réduire les boucles de découplage
 
-1. Famille **PI**, onglet **Boucles de découplage** (Éditeur PCB seulement). Rien à sélectionner ni à lancer : chaque condensateur entre un rail et la masse est relié à la broche d'alimentation de CI la plus proche ; sa boucle s'anime sur la carte, remplie et étiquetée (aire, L, f₀).
+1. Famille **PI**, onglet **Boucles de découplage** (Éditeur PCB seulement). Dans **Net ou composant**, taper un rail (`VCC`) ou un repère (`U1`), ou cliquer **Sélection** ; vide, toute la carte est montrée. Chaque condensateur entre un rail et la masse est relié à la broche d'alimentation de CI la plus proche ; sa boucle s'anime sur la carte : jaune sur la couche du condensateur, bleu dans le plan, un cercle par via emprunté (rouge en tirets : via supposé). Le détail (aire, L, f₀) sort au survol. Sous le champ, le bilan dit ce qui ne va pas et quoi faire.
 2. Lire, dans le panneau Résultats, le tableau **Boucle / Rail / Aire / L / dont ESL / L serveur / f₀ / Chemin / Verdict**. La couleur juge la géométrie seule : vert sous 2 nH, orange jusqu'à 5 nH, rouge au-delà.
 3. Déplacer le condensateur, poser un via de masse au ras de sa pastille ou tirer une piste de masse courte vers la broche de masse du CI : L se recalcule en direct.
-4. **Vérifier au serveur** : le même calcul refait par le serveur (colonne **L serveur**), puis l'audit de la carte, dont la règle Découplage remplit la colonne **Verdict**.
+4. **Avancé › Vérifier au serveur** : le même calcul refait par le serveur (colonne **L serveur**), puis l'audit de la carte, dont la règle Découplage remplit la colonne **Verdict**.
 5. Rien n'apparaît, ou un condensateur manque ? Sous le tableau, le constat dit pourquoi : condensateur sans pastille de masse, autre net non reconnu comme rail, pas de CI sur le rail, CI sans broche sur la même masse. **⚡ c'est un rail** rattache un net à la classe **Alimentation** : il compte alors comme rail, ici et dans l'audit (`Ctrl+Z` annule ; la classe porte aussi des règles de largeur).
 
 Sur une 2 couches de 1,6 mm, le plan du dos est à environ 1,5 mm : rapprocher un condensateur y gagne peu, une masse courte sur le dessus ou une 4 couches beaucoup plus. Que l'ESL vienne de la fiche (**LIB**) suppose le condensateur lié à son MPN ou à son modèle .sub dans la LIB.
@@ -271,14 +271,16 @@ Famille PI, Éditeur PCB seulement (la visionneuse n'a pas l'onglet). Le calcul 
 | Bouton ou champ | Effet | Limites |
 |---|---|---|
 | Détection | Une boucle par condensateur (repère C…, 2 ou 3 pastilles, une à la masse, une sur un rail : nom reconnu — +3V3, VCC, VDD… — ou net de la classe Alimentation) vers la broche du même rail du CI le plus proche, retour par sa broche de masse. | Est un CI tout ce qui n'est pas R, L, FB, J, P, CN, TP ou D. |
-| **animer** | Fait circuler le courant (25 images/s au plus). | |
-| **Vérifier au serveur** | Envoie les boucles à `/api/boucles`, puis lance l'audit de la carte. | Il faut le serveur. |
+| **Net ou composant**, **Sélection** | Un rail ou un repère : ses boucles seules, et pour un composant le bilan de ses signaux (clic : voir le retour). Un signal ouvre Current Return Path. | La masse n'est pas une cible. |
+| Bilan | Rouge, orange, vert, avec un conseil. Un via de masse n'est conseillé que s'il fait gagner 10 % de L ; le gain est chiffré. | Pendant un déplacement, le cuivre de masse de la couche est approché ; il est repris au relâchement. |
+| **Avancé › animer** | Fait circuler le courant (25 images/s au plus). | |
+| **Avancé › Vérifier au serveur** | Envoie les boucles à `/api/boucles`, puis lance l'audit de la carte. | Il faut le serveur. |
 
 | Élément | Lecture | Limites |
 |---|---|---|
 | **L** | Géométrie de la boucle + ESL propre du condensateur. | Plan supposé parfait : ni fente ni effet de proximité. |
 | **dont ESL** | **LIB** : de la fiche du condensateur (modèle .sub, datasheet) ; **typ.** : valeur typique du boîtier (0402 : 0,45 nH, 0603 : 0,70 nH, 0805 : 0,90 nH, 1206 : 1,20 nH). | |
-| **Chemin** | Aller « routé », « plan » ou « non routé » ; retour « plan », « plan (via supposé) », « piste de masse » ou « hors plan ». | Via supposé : aucun via de masse à moins de 2 mm de la pastille ni atteint par les pistes de masse, il est posé dans la pastille. Hors plan : la boucle sort des zones dessinées du plan, le retour est compté en ligne droite. Piste de masse : elle bat le retour par le plan, on garde la plus petite des deux boucles (borne haute). |
+| **Chemin** | Aller « routé », « plan » ou « non routé » ; retour « plan », « plan (via supposé) », « piste de masse », « coulée de masse » ou « hors plan ». | Le via est le plus proche par le cuivre de masse de la couche, à 10 mm au plus ; à défaut, à 2 mm à vol d'oiseau ou par les pistes. Via supposé : rien de tout cela, il est posé dans la pastille et le bilan demande d'en ajouter un. Hors plan : la boucle sort des zones dessinées du plan, le retour est compté en ligne droite. Piste ou coulée de masse (sur la couche du condensateur, comptée à la largeur de la piste d'alimentation) : elle bat le retour par le plan, on garde la plus petite des deux boucles (borne haute). |
 | **L serveur** | Le chiffre de `/api/boucles` pour les mêmes morceaux, ESL ajoutée. | Doit égaler L ; un écart signale une page et un serveur de versions différentes. |
 | Constat sous le tableau | Condensateurs vus et boucles tracées ; nets non reconnus comme rail, avec **⚡ c'est un rail** ; condensateurs sans CI sur leur rail ; CI sans broche sur la même masse. | Dix nets au plus ; un filtre sur un signal y figure aussi : ne le déclarer que s'il s'agit d'un rail. |
 | **Verdict** | Celui de la règle Découplage de l'audit pour ce CI et ce rail. | La règle ne rend que les rails en défaut, posés sur la broche la plus mal servie : son chiffre peut différer de celui de la ligne. |

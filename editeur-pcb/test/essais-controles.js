@@ -985,6 +985,50 @@ T("boucles : l'ESL de la LIB s'ajoute, le via de masse se suit par la piste, le 
   if(!cp||cp.esl!==0.3e-9)throw new Error("ESL non envoyée au serveur : "+JSON.stringify(cp));
   }finally{S.cuL[1].plane=false;S.cuL[1].net="";S.zones=[];syncAutoZones();touch();}
 });
+T("boucles : le via réel le plus proche par le cuivre entre dans le calcul et dans le dessin",()=>{
+  /* un mur ouvert en haut : le point derrière lui est plus loin que celui de côté */
+  const dans=(x,y)=>x>=0&&y>=0&&x<=10&&y<=10&&!(x>4.5&&x<5.5&&y<8);
+  const r=bclCheminCuivre(dans,{x:3,y:1},[{x:6.5,y:1},{x:3,y:6}],[3,10],0.2);
+  if(!r||r.rang!==1||Math.abs(r.long-5)>0.5)throw new Error("le mur est traversé : "+JSON.stringify(r&&[r.rang,r.long]));
+  const huit=bclAire([{x:0,y:0},{x:2,y:2},{x:2,y:0},{x:0,y:2}]);
+  if(Math.abs(huit-2)>0.02)throw new Error("aire d'une boucle croisée : "+huit);
+  const {u,c}=carteCapa();
+  S.cuL[1].plane=true;S.cuL[1].net="GND";syncAutoZones();
+  try{
+    const g=padsWorld(c).find(q=>q.net==="GND"), gu=padsWorld(u).find(q=>q.net==="GND");
+    const via=(x,y,a,b)=>S.vias.push({id:S.nextId++,x,y,d:0.6,drill:0.3,a,b,net:"GND"});
+    S.zones.push({id:S.nextId++,l:0,net:"GND",pts:[{x:10,y:2},{x:50,y:2},{x:50,y:38},{x:10,y:38}]});
+    via(g.x+3,g.y,0,S.cu-1); via(gu.x-1.2,gu.y,0,S.cu-1);
+    if(S.cu>2)via(g.x+0.8,g.y,2,S.cu-1);   // enterré : il ne monte pas à la capa
+    touch();
+    const b=bclDecouplages()[0];
+    if(b.supposes)throw new Error("via supposé malgré la coulée : "+b.supposes);
+    if(!b.parPiste){
+      const [vc]=b.vias, plan=b.trace.find(q=>q.ou==="plan").pts;
+      if(Math.hypot(vc.x-g.x-3,vc.y-g.y)>1e-6)throw new Error("mauvais via : "+JSON.stringify(vc));
+      if(plan[0].x!==vc.x||!b.morceaux.some(m=>m.a[0]===vc.x&&m.a[1]===vc.y&&m.b[2]===0))throw new Error("dessin et calcul divergent");
+      if(!(b.gain.capa.L<b.Lgeo)||Math.abs(b.gain.capa.d-3)>1e-6)throw new Error("gain d'un via : "+JSON.stringify(b.gain));
+    }
+  }finally{S.cuL[1].plane=false;S.cuL[1].net="";S.zones=[];syncAutoZones();touch();}
+});
+T("boucles : un net ou un composant suffit, l'outil choisit l'analyse et conseille",()=>{
+  const {u,c}=carteCapa();
+  const o=[SIM.ouvert,SIM.analyse,SIM.famille];
+  try{
+    SIM.ouvert=true;
+    if(bclCibler("PAS_LA")||bclCibler("GND"))throw new Error("cible inconnue ou masse acceptée");
+    if(!bclCibler("vcc")||SIM.analyse!=="decouplage"||bclCalcul().dec.length!==1)throw new Error("rail : "+SIM.analyse);
+    const b=bclBilan();
+    if(b.length!==1||!/^C1 → U1/.test(b[0].titre))throw new Error("bilan : "+JSON.stringify(b));
+    const p=padsWorld(u).find(q=>q.net==="IN");
+    S.tracks.push({id:S.nextId++,l:0,net:"IN",w:0.2,x1:p.x,y1:p.y,x2:p.x-6,y2:p.y});touch();
+    if(!bclCibler("U1")||SIM.analyse!=="decouplage"||!bclBilan().some(l=>l.net==="IN"))throw new Error("composant : ses signaux manquent");
+    if(!bclCibler("C1")||bclCalcul().dec.length!==1)throw new Error("condensateur");
+    if(!bclCibler("IN")||SIM.analyse!=="retour"||S.sel.tracks.size!==1)throw new Error("signal : "+SIM.analyse);
+    if(bclBilan().length!==1||bclBilanHtml(bclBilan()).indexOf("IN")<0)throw new Error("bilan du signal");
+    draw();
+  }finally{BCL.cible=null;[SIM.ouvert,SIM.analyse,SIM.famille]=o;S.sel.tracks.clear();S.tracks=S.tracks.filter(t=>t.net!=="IN");touch();}
+});
 T("boucles : un rail au nom muet se déclare par la classe, et le constat dit pourquoi rien n'apparaît",()=>{
   const {u,c}=carteCapa();
   u.nets[8]="ALIM_MCU";c.nets[1]="ALIM_MCU";touch();

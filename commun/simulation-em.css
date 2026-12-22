@@ -51,6 +51,17 @@
    d'en être. Sans cette ligne, replier les réglages les aurait laissées à
    l'écran — précisément les cinq qu'on cherchait à faire disparaître. */
 #simCtl.simPlie>#simXtAvance{display:none}
+#simCtl.simPlie>.simAvance{display:none}
+/* « Net ou composant » et son bilan (éditeur PCB, 59-boucles.js) */
+.simAvance>summary,#bclBilan summary{cursor:pointer;padding:6px 8px;color:var(--txt-dim);font-size:11px}
+#bclCible{flex:1 1 auto;width:auto;min-width:0}
+.bclListe{list-style:none;margin:0;padding:0 8px 6px}
+.bclListe li{padding:5px 0 5px 8px;margin-bottom:4px;border-left:3px solid #49c07a;font-size:11px;line-height:1.35}
+.bclListe li.bclN1{border-left-color:#e0a63c}
+.bclListe li.bclN2{border-left-color:#e8564a}
+.bclListe li[data-bcl-net]{cursor:pointer}
+.bclListe li[data-bcl-net]:hover{background:rgba(127,127,127,.12)}
+.bclListe small{display:block;color:var(--txt-dim);font-size:11px}
 
 /* LE REPLI DES RÉGLAGES AVANCÉS, indépendant du précédent : celui-ci fait de
    la place une fois le calcul lancé, celui-là sépare ce qu'on règle de ce

@@ -1677,6 +1677,7 @@ function simRetourValeurs(c,liens,dpr,u,px){
       const isThisGnd=(isSel&&actifGnd===fIdx);
       const isOtherGndDimmed=(isSel&&actifGnd!=null&&!isThisGnd);
       if(isOtherGndDimmed)continue;
+      if(!isSel&&SIM_ED.retour.survol&&!SIM_ED.retour.survol(u(g.x),u(g.y)))break;
       const e=w2s(u(f.x),u(f.y));
       const lg=Math.hypot(e.x-o.x,e.y-o.y);
       if(lg<45&&f.retenu&&!isSel&&!isThisGnd)continue;
@@ -1694,11 +1695,14 @@ function simRetourValeurs(c,liens,dpr,u,px){
         cartouche(m,Math.round(100*f.part)+" %",
                   isThisGnd?"#ffe066":simRetourCouleurRes(f),0,true,isThisGnd||isSel);
     }
+    /* La page qui sait où est le pointeur ne détaille que le via survolé. */
+    const bref=!isSel&&SIM_ED.retour.survol&&!SIM_ED.retour.survol(u(g.x),u(g.y));
     const txt=(g.seul
       ? "L ≥ "+simNb(g.L_nH,2)+" nH · sans retour"
       : "L = "+simNb(g.L_nH,2)+" nH")+(g.cascade?"":" · hors parcours");
     const rayon=(u(g.pastille)/2)/px+14;
     cartouche(o,txt,g.seul?"#e8564a":(isSel?"#ffe066":"#49c07a"),-Math.max(18,rayon),false,isSel);
+    if(bref)continue;
 
     /* PAS DE RÉFÉRENCE DU TOUT, comme dans l'éditeur : un plan sans cuivre au
        droit du via n'est pas une référence qui change, et c'est le seul
@@ -2310,7 +2314,10 @@ function simGrouper(segments){
    chaleur des Z0 là-bas.
    ========================================================================== */
 function simCorpsRetour(){
-  return ''+
+  /* L'éditeur PCB n'a besoin que d'un net ou d'un composant (59-boucles.js) :
+     les réglages y sont repliés. La visionneuse, sans ce champ, les montre. */
+  const cible=!!(SIM_ED&&SIM_ED.retour&&SIM_ED.retour.boucles);
+  return (cible?'<div id="bclCibleBox"></div><details class="simAvance"><summary>Avancé</summary>':'')+
   /* LA MASSE DE RÉFÉRENCE EN TÊTE, et plus qu'ailleurs : ici elle ne déplace
      pas un résultat de quelques ohms, elle décide QUELS VIAS SONT DES VIAS DE
      RETOUR. Un net oublié dans cette liste, et le chevelu est vide. */
@@ -2350,7 +2357,7 @@ function simCorpsRetour(){
     '<button class="tb mini on" id="simGo" title="Calculer la sélection">▶ Calculer</button>'+
     '<button class="tb mini" id="simJson" title="Le problème lui-même : il se donne au solveur en ligne de commande">.json</button>'+
     '<label class="simSuivre" title="Recalculer à chaque changement de sélection"><input type="checkbox" id="simAuto"> suivre</label>'+
-  '</div>';
+  '</div>'+(cible?'</details>':'');
 }
 
 function simBrancherRetour(){
