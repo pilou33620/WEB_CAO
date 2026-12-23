@@ -476,10 +476,10 @@ fn un_troncon_illisible_refuse_la_cascade() {
     assert!(!r["ligne"]["cumuls_valides"].vrai(), "le retard reste donne pour celui de la liaison");
 }
 
-/// 401 points sur 1,2 MHz : a six chiffres, 121 frequences distinctes.
+/// 401 points sur 1,2 MHz a 2,4 GHz : a six chiffres, 121 frequences distinctes.
 fn le_touchstone_garde_ses_frequences() {
     let mut d = _doc_couplage(vec![_pis(0.0, 0.0, 20.0, 0.0, "SIG")], vec![]);
-    poser(&mut d, "analyse", j(r#"{"f_debut": 868.0e6, "f_fin": 869.2e6, "points": 401, "f_centre": 868.6e6}"#));
+    poser(&mut d, "analyse", j(r#"{"f_debut": 2.4e9, "f_fin": 2.4012e9, "points": 401, "f_centre": 2.4006e9}"#));
     let r = sim(&d);
     let lues: Vec<f64> = t(&r["touchstone"]).lines().filter(|l| !l.starts_with(['!', '#']))
         .map(|l| l.split(' ').next().unwrap_or("").parse().unwrap_or(f64::NAN)).collect();
