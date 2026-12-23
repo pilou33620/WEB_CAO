@@ -230,11 +230,351 @@ fn un_moignon_double_sur_deux_couches_n_est_pas_une_derivation() {
             n(&r["topologie"]["morceaux"]));
 }
 
+/// |a - b| le plus grand entre deux courbes S, element par element.
+fn ecart_s(a: &Json, b: &Json) -> f64 {
+    assert!(!els(a).is_empty() && els(a).len() == els(b).len(), "courbes de {} et {} points", els(a).len(), els(b).len());
+    els(a).iter().zip(els(b)).flat_map(|(x, y)| els(x).iter().zip(els(y)))
+        .map(|(u, v)| Complex64::new(n(&u[0]) - n(&v[0]), n(&u[1]) - n(&v[1])).norm()).fold(0.0, f64::max)
+}
+
+/// Reciprocite et passivite d'une courbe S a deux acces.
+fn reciproque_et_passif(s: &Json, quoi: &str) {
+    for m in els(s) {
+        let v: Vec<Complex64> = els(m).iter().map(|x| Complex64::new(n(&x[0]), n(&x[1]))).collect();
+        assert!((v[1] - v[2]).norm() < 1e-9, "{quoi} : S12 != S21");
+        for k in 0..2 {
+            assert!(v[k].norm_sqr() + v[k + 2].norm_sqr() <= 1.0 + 1e-9, "{quoi} : colonne {k} active");
+        }
+    }
+}
+
+fn paire(p: Vec<Json>, n_: Vec<Json>) -> Json {
+    let mut doc = _doc_couplage_p(p, n_, None, Some(j(r#"[["D_P", "D_N"]]"#)));
+    poser(&mut doc, "net", "D_P");
+    doc
+}
+
+/// La paire dessinee dans l'autre sens : ordre et bouts retournes.
+fn retournee(pistes: &[Json]) -> Vec<Json> {
+    pistes.iter().rev().map(|o| {
+        let mut r = o.clone();
+        poser(&mut r, "start", &o["end"]);
+        poser(&mut r, "end", &o["start"]);
+        r
+    }).collect()
+}
+
+/// PLUS D'ECARTS QUE DE SECTIONS : les suivants devenaient 2 Z0, en silence, et
+/// S11 dependait du sens de parcours (-26,1 dB dans l'un, -9,4 dB dans l'autre).
+///
+/// Attendu independant : chaque troncon contre la meme paire, seule, a son
+/// ecart ; et S11 d'un sens contre S22 de l'autre (theoreme de reciprocite).
+fn au_dela_du_plafond_la_cascade_reste_couplee() {
+    let nb = MAX_SECTIONS_LOCALES + 16;
+    let y = |i: usize| 0.35 + 0.01 * i as f64;
+    let p: Vec<Json> = (0..nb).map(|i| _pis(i as f64, 0.0, i as f64 + 1.0, 0.0, "D_P")).collect();
+    let v: Vec<Json> = (0..nb).map(|i| _pis(i as f64, y(i), i as f64 + 1.0, y(i), "D_N")).collect();
+    let r = sim(&paire(p.clone(), v.clone()));
+    let ch = els(&r["couplage"]["chaleur"]);
+    assert!(n(&r["couplage"]["sections_locales"]) <= MAX_SECTIONS_LOCALES as f64);
+    for i in [0, nb / 2, nb - 1] {
+        let seul = sim(&paire(vec![p[i].clone()], vec![v[i].clone()]));
+        let (z, attendu) = (n(&ch[i]["z_diff"]), n(&seul["couplage"]["chaleur"][0]["z_diff"]));
+        assert!((z / attendu - 1.0).abs() < 0.01, "troncon {i} : {z} ohm, seul {attendu}");
+    }
+    assert!(avertis(&r).iter().any(|a| a.contains("regroupés")), "le regroupement n'est pas dit");
+    let inverse = sim(&paire(retournee(&p), retournee(&v)));
+    for (a, b) in els(&r["s_diff"]["s_dd"]).iter().zip(els(&inverse["s_diff"]["s_dd"])) {
+        let d = |x: &Json, z: &Json| Complex64::new(n(&x[0]) - n(&z[0]), n(&x[1]) - n(&z[1])).norm();
+        assert!(d(&a[0], &b[3]) < 1e-9 && d(&a[2], &b[1]) < 1e-9, "le sens de parcours change S");
+    }
+    reciproque_et_passif(&r["s_diff"]["s_dd"], "Sdd");
+    reciproque_et_passif(&r["s_diff"]["s_cc"], "Scc");
+}
+
+/// DIX MILLIMETRES SELECTIONNES SUR UNE PAIRE DE CINQUANTE : ce qui depasse
+/// n'est pas une surlongueur. S21dd y perdait 3 dB a 5 GHz pour 0,3.
+///
+/// Attendu independant : la meme portion, avec une partenaire coupee a la main.
+fn une_portion_de_paire_borne_sa_partenaire() {
+    let p = || vec![_pis(20.0, 0.0, 30.0, 0.0, "D_P")];
+    let juste = sim(&paire(p(), vec![_pis(20.0, 0.45, 30.0, 0.45, "D_N")]));
+    for (quoi, v) in [
+        ("des deux cotes", vec![_pis(0.0, 0.45, 50.0, 0.45, "D_N")]),
+        ("d'un seul cote", vec![_pis(20.0, 0.45, 60.0, 0.45, "D_N")]),
+        ("dessinee a l'envers", vec![_pis(50.0, 0.45, 0.0, 0.45, "D_N")]),
+        ("en vrac", vec![_pis(25.0, 0.45, 50.0, 0.45, "D_N"), _pis(25.0, 0.45, 0.0, 0.45, "D_N")]),
+    ] {
+        let r = sim(&paire(p(), v));
+        let sd = &r["s_diff"];
+        assert!(n(&sd["delta_l_mm"]).abs() < 1e-6, "{quoi} : ecart de {} mm", n(&sd["delta_l_mm"]));
+        assert!(ecart_s(&sd["s_dd"], &juste["s_diff"]["s_dd"]) < 1e-9, "{quoi} : Sdd different");
+        assert!(ecart_s(&sd["s_cc"], &juste["s_diff"]["s_cc"]) < 1e-9, "{quoi} : Scc different");
+        assert!(avertis(&r).iter().any(|a| a.contains("en regard")), "{quoi} : la portion n'est pas dite");
+    }
+}
+
+/// LE SERPENTIN, LUI, EST UNE VRAIE DIFFERENCE : quatre millimetres de detour
+/// (deux montants de 2 mm) comptent quatre millimetres, que la partenaire
+/// vienne du voisinage, de la selection, ou d'une paire plus longue qu'elle.
+fn une_vraie_difference_de_longueur_reste_entiere() {
+    let serpentin = |x0: f64, x1: f64| vec![
+        _pis(x0, 0.45, 14.0, 0.45, "D_N"), _pis(14.0, 0.45, 14.0, 2.45, "D_N"), _pis(14.0, 2.45, 16.0, 2.45, "D_N"),
+        _pis(16.0, 2.45, 16.0, 0.45, "D_N"), _pis(16.0, 0.45, x1, 0.45, "D_N")];
+    let p = _pis(0.0, 0.0, 30.0, 0.0, "D_P");
+    let mut ensemble = vec![p.clone()];
+    ensemble.extend(serpentin(0.0, 30.0));
+    let verifie = |quoi: &str, doc: Json, attendu: f64| {
+        let r = sim(&doc);
+        let sd = &r["s_diff"];
+        assert!((n(&sd["delta_l_mm"]) - attendu).abs() < 1e-6, "{quoi} : {} mm au lieu de {attendu}", n(&sd["delta_l_mm"]));
+        assert!(t(&sd["brin_long_role"]) == "n", "{quoi} : brin long {}", dumps(&sd["brin_long_role"]));
+    };
+    verifie("voisinage", paire(vec![p.clone()], serpentin(0.0, 30.0)), 4.0);
+    verifie("selection", paire(ensemble, vec![]), 4.0);
+    verifie("portion", paire(vec![p.clone()], serpentin(-20.0, 60.0)), 4.0);
+    // P ET N ECHANGEES, LA PAIRE EST LA MEME : le retard de Sdd21 a 5 GHz aussi.
+    let phase = |r: &Json| {
+        let m = &els(&r["s_diff"]["s_dd"])[els(&r["freqs"]).len() - 1][2];
+        n(&m[1]).atan2(n(&m[0])).to_degrees()
+    };
+    let droit = sim(&paire(vec![p.clone()], serpentin(0.0, 30.0)));
+    let mut echange = paire(serpentin(0.0, 30.0), vec![p.clone()]);
+    poser(&mut echange, "net", "D_N");
+    let echange = sim(&echange);
+    assert!(t(&echange["s_diff"]["brin_long_role"]) == "p");
+    let d = (phase(&droit) - phase(&echange) + 540.0).rem_euclid(360.0) - 180.0;
+    assert!(d.abs() < 5.0, "echanger P et N decale Sdd21 de {d:.1} degres (4 mm en font 40)");
+    // LES DEUX PISTES DESIGNEES : ce qui depasse des deux bouts est de la paire,
+    // la ou la meme geometrie, tiree du voisinage, est une portion.
+    let longue = _pis(-5.0, 0.45, 35.0, 0.45, "D_N");
+    verifie("deux pistes selectionnees", paire(vec![p.clone(), longue.clone()], vec![]), 10.0);
+    let mut dite = paire(vec![p.clone()], vec![longue.clone()]);
+    poser(&mut dite, "partenaire_entiere", true);
+    verifie("partenaire dite entiere", dite, 10.0);
+    let r = sim(&paire(vec![p], vec![longue]));
+    assert!(n(&r["s_diff"]["delta_l_mm"]).abs() < 1e-6, "portion : {} mm", n(&r["s_diff"]["delta_l_mm"]));
+}
+
+/// UN PINCEMENT D'UN MILLIMETRE NE FAIT PAS CINQUANTE MILLIMETRES DE PAIRE
+/// SERREE. Attendu independant : la meme piste, coupee a la main au pincement ;
+/// et la Z affichee est celle de l'ecart large, qui tient presque tout.
+fn un_troncon_se_coupe_ou_l_ecart_change() {
+    let v = vec![_pis(0.0, 1.05, 24.0, 1.05, "D_N"), _pis(24.0, 0.35, 25.0, 0.35, "D_N"), _pis(25.0, 1.05, 50.0, 1.05, "D_N")];
+    let coupe = |bornes: &[f64]| bornes.windows(2).map(|b| _pis(b[0], 0.0, b[1], 0.0, "D_P")).collect::<Vec<_>>();
+    let entier = sim(&paire(coupe(&[0.0, 50.0]), v.clone()));
+    let a_la_main = sim(&paire(coupe(&[0.0, 24.0, 25.0, 50.0]), v.clone()));
+    let large = sim(&paire(coupe(&[0.0, 50.0]), vec![_pis(0.0, 1.05, 50.0, 1.05, "D_N")]));
+    let c = &entier["couplage"]["chaleur"][0];
+    assert!(els(&entier["couplage"]["chaleur"]).len() == 1, "la carte n'est plus alignee sur les troncons");
+    assert!((n(&c["z_diff"]) - n(&large["couplage"]["chaleur"][0]["z_diff"])).abs() < 0.02, "Z affichee {}", n(&c["z_diff"]));
+    assert!(n(&c["z_diff_min"]) < n(&c["z_diff"]) - 20.0, "le pincement ne se voit plus : {}", dumps(c));
+    assert!(ecart_s(&entier["s_diff"]["s_dd"], &a_la_main["s_diff"]["s_dd"]) < 1e-6, "Sdd : {}",
+            ecart_s(&entier["s_diff"]["s_dd"], &a_la_main["s_diff"]["s_dd"]));
+    // la piste dessinee de droite a gauche, au milieu d'un parcours : le
+    // pincement reste ou il est
+    let mut milieu = coupe(&[0.0, 10.0, 40.0, 50.0]);
+    let droit = sim(&paire(milieu.clone(), v.clone()));
+    poser(&mut milieu[1], "start", vec![40.0, 0.0]);
+    poser(&mut milieu[1], "end", vec![10.0, 0.0]);
+    let rebours = sim(&paire(milieu, v));
+    assert!(ecart_s(&droit["s_diff"]["s_dd"], &a_la_main["s_diff"]["s_dd"]) < 1e-6);
+    assert!(ecart_s(&droit["s_diff"]["s_dd"], &rebours["s_diff"]["s_dd"]) < 1e-9, "un troncon a rebours deplace le pincement");
+}
+
+fn un_escalier_d_ecarts_tient_sous_la_borne() {
+    let v: Vec<Json> = (0..100).map(|i| {
+        let (x, y) = (0.5 * i as f64, 0.35 + 0.01 * i as f64);
+        _pis(x, y, x + 0.5, y, "D_N")
+    }).collect();
+    let r = sim(&paire(vec![_pis(0.0, 0.0, 50.0, 0.0, "D_P")], v));
+    let m = els(&r["couplage"]["chaleur"][0]["morceaux"]);
+    assert!(m.len() > 1 && m.len() <= MAX_MORCEAUX, "{} morceaux", m.len());
+    assert!((n(&m[0]["debut"])).abs() < 1e-6 && (n(&m[m.len() - 1]["fin"]) - 50.0).abs() < 1e-6);
+    reciproque_et_passif(&r["s_diff"]["s_dd"], "Sdd");
+}
+
+/// UNE HORLOGE QUI PASSE PRES D'UNE LED N'EST PAS UNE PAIRE : pas de S mixtes.
+/// La carte, elle, peint toujours la Z differentielle de la voisine.
+fn une_voisine_quelconque_ne_fait_pas_une_paire() {
+    let doc = |net: &str, voisin: &str| {
+        let mut d = _doc_couplage(vec![_pis(0.0, 0.0, 50.0, 0.0, net)], vec![_pis(0.0, 0.45, 50.0, 0.45, voisin)]);
+        poser(&mut d, "net", net);
+        d
+    };
+    let r = sim(&doc("CLK", "LED"));
+    assert!(nul(&r["s_diff"]), "S mixtes sur une voisine quelconque");
+    assert!(r["couplage"]["chaleur"][0]["z_diff"].vrai(), "la carte n'est plus peinte");
+    assert!(t(&sim(&doc("USB_P", "USB_N"))["s_diff"]["partenaire"]) == "USB_N", "paire nommee par ses suffixes");
+    // DEUX NETS SELECTIONNES ENSEMBLE SANS RIEN QUI LES APPARIE : calcules, et dits supposes.
+    let mut d = _doc_couplage(vec![_pis(0.0, 0.0, 20.0, 0.0, "CLK"), _pis(0.0, 0.45, 20.0, 0.45, "LED")], vec![]);
+    poser(&mut d, "net", "CLK");
+    let r = sim(&d);
+    assert!(!nul(&r["s_diff"]) && avertis(&r).iter().any(|a| a.contains("sans que rien ne le dise")), "{:?}", avertis(&r));
+}
+
+/// LA DISPERSION PAR MODE. Attendus independants : Getsinger 1973, dont les
+/// deux modes d'une paire serree se lisent a 2 Z_impair et Z_pair / 2 ; et la
+/// ligne seule (Getsinger 1973 aussi) quand les deux rubans s'eloignent.
+fn les_deux_modes_dispersent_chacun_a_sa_facon() {
+    let (er, h) = (4.3, 0.2e-3);
+    let eps = |e0: f64, f_k: f64| er - (er - e0) / (1.0 + f_k);
+    for (u, g, z_o, e_o, z_e, e_e) in [(1.75, 0.5, 37.0, 2.95, 62.0, 3.5), (1.25, 0.75, 50.0, 2.9, 77.0, 3.3)] {
+        for f in [5e9, 10e9, 20e9] {
+            let (f_o, f_e) = _dispersion_paire(er, u, g, f * 1e-9 * h * 1e3);
+            proche(eps(e_o, f_o), tl::dispersion_getsinger(2.0 * z_o, e_o, er, h, f).0, 0.01, "eps impair");
+            proche(eps(e_e, f_e), tl::dispersion_getsinger(z_e / 2.0, e_e, er, h, f).0, 0.01, "eps pair");
+        }
+    }
+    let (f_o, f_e) = _dispersion_paire(er, 1.75, 1e3, 4.0);
+    let seule = tl::dispersion_getsinger(49.0, 3.35, er, h, 20e9).0;
+    proche(eps(3.35, f_o), seule, 0.01, "ecart infini, impair");
+    proche(eps(3.35, f_e), seule, 0.01, "ecart infini, pair");
+    let (f_o, f_e) = _dispersion_paire(er, 1.75, 0.5, 1e-6);
+    assert!(f_o < 1e-6 && f_e < 1e-6, "dispersion au continu : {f_o} {f_e}");
+
+    // ET LA CASCADE S'EN SERT : la phase de S21 commun a 20 GHz est celle de
+    // l'eps disperse, pas du statique (ports adaptes a peu pres, ligne longue).
+    let mut d = paire(vec![_pis(0.0, 0.0, 50.0, 0.0, "D_P")], vec![_pis(0.0, 0.45, 50.0, 0.45, "D_N")]);
+    poser(&mut d, "analyse", j(r#"{"f_debut": 1e9, "f_fin": 2e10, "points": 401, "f_centre": 1e9}"#));
+    let r = sim(&d);
+    let c = &r["couplage"]["chaleur"][0];
+    let phase = |quoi: &str| {
+        let (mut cumul, mut avant) = (0.0, 0.0);
+        for (k, m) in els(&r["s_diff"][quoi]).iter().enumerate() {
+            let a = n(&m[2][1]).atan2(n(&m[2][0]));
+            let mut pas = if k == 0 { 0.0 } else { a - avant };
+            while pas > PI { pas -= 2.0 * PI; }
+            while pas < -PI { pas += 2.0 * PI; }
+            cumul += pas;
+            avant = a;
+        }
+        -cumul.to_degrees()
+    };
+    let attendue = |e0: f64, z: f64| {
+        let ph = |f: f64| 360.0 * f * 0.05 * tl::dispersion_getsinger(z, e0, er, h, f).0.sqrt() / tl::C_0;
+        ph(20e9) - ph(1e9)
+    };
+    let (z_d, z_c) = (n(&c["z_diff"]), n(&c["z_commune"]));
+    let (pd, pc) = (phase("s_dd"), phase("s_cc"));
+    let (ad, ac) = (attendue(n(&c["eps_eff_impair"]), z_d), attendue(n(&c["eps_eff_pair"]), z_c));
+    assert!((pd / ad - 1.0).abs() < 0.01 && (pc / ac - 1.0).abs() < 0.01, "phases {pd} {ad} ; {pc} {ac}");
+    let statique = 360.0 * 19e9 * 0.05 * n(&c["eps_eff_pair"]).sqrt() / tl::C_0;
+    assert!(pc > statique + 5.0, "mode commun non disperse : {pc} contre {statique} en statique");
+}
+
+/// VINGT MILLIMETRES ILLISIBLES AU MILIEU : les S rendus etaient ceux d'une
+/// ligne de quarante. Ni S, ni Touchstone, et la raison a la place.
+fn un_troncon_illisible_refuse_la_cascade() {
+    let p = |couche: i64| vec![_pis(0.0, 0.0, 20.0, 0.0, "SIG"), _pis_c(20.0, 0.0, 40.0, 0.0, "SIG", couche), _pis(40.0, 0.0, 60.0, 0.0, "SIG")];
+    let bon = sim(&_doc_couplage(p(0), vec![]));
+    assert!(!els(&bon["s"]).is_empty() && !bon["cascade_refusee"].vrai(), "{}", dumps(&bon["cascade_refusee"]));
+    let r = sim(&_doc_couplage(p(1), vec![]));
+    assert!(n(&r["segments"][1]["z0"]) <= 0.0, "le troncon du milieu devait etre illisible");
+    assert!(els(&r["s"]).is_empty() && t(&r["touchstone"]).is_empty() && nul(&r["s_diff"]), "une cascade sans son milieu");
+    assert!(t(&r["cascade_refusee"]).contains("tronçon 2"), "{}", dumps(&r["cascade_refusee"]));
+    assert!(!r["ligne"]["cumuls_valides"].vrai(), "le retard reste donne pour celui de la liaison");
+}
+
+/// 401 points sur 1,2 MHz a 2,4 GHz : a six chiffres, 121 frequences distinctes.
+fn le_touchstone_garde_ses_frequences() {
+    let mut d = _doc_couplage(vec![_pis(0.0, 0.0, 20.0, 0.0, "SIG")], vec![]);
+    poser(&mut d, "analyse", j(r#"{"f_debut": 2.4e9, "f_fin": 2.4012e9, "points": 401, "f_centre": 2.4006e9}"#));
+    let r = sim(&d);
+    let lues: Vec<f64> = t(&r["touchstone"]).lines().filter(|l| !l.starts_with(['!', '#']))
+        .map(|l| l.split(' ').next().unwrap_or("").parse().unwrap_or(f64::NAN)).collect();
+    assert!(lues.len() == els(&r["freqs"]).len());
+    assert!(lues.iter().zip(els(&r["freqs"])).all(|(l, f)| (l - n(f)).abs() < 0.01), "frequences arrondies");
+}
+
+/// LE PLAN PERCE SOUS LA MOITIE DE LA PISTE : `plans_absents` par troncon.
+///
+/// Attendu independant : deux analyses separees, l'une sur l'empilage entier,
+/// l'autre sur un empilage ou cette couche n'est plus un plan ; la liaison des
+/// deux est leur produit de matrices.
+fn un_plan_absent_sous_un_troncon() {
+    let empilage = |role: &str| vec![_cu("TOP", "signal"), _di("pp", 0.2, 4.3), _cu("L2", role), _di("ame", 0.8, 4.3), _cu("L3", "plane")];
+    let doc = |p: Vec<Json>, v: Vec<Json>, role: &str| {
+        let mut d = _doc_couplage_p(p, v, Some(empilage(role)), Some(j(r#"[["D_P", "D_N"]]"#)));
+        poser(&mut d, "net", "D_P");
+        d
+    };
+    let perce = |mut o: Json| {
+        poser(&mut o, "plans_absents", vec!["L2"]);
+        o
+    };
+    let bout = |x: f64, y: f64, net: &str| _pis(x, y, x + 20.0, y, net);
+    let calcule = |mut d: Json| match simuler(&mut d, None, true, None) {
+        Ok(r) => r,
+        Err(e) => panic!("{e}"),
+    };
+    let mele = calcule(doc(vec![bout(0.0, 0.0, "D_P"), perce(bout(20.0, 0.0, "D_P"))],
+                           vec![bout(0.0, 0.45, "D_N"), perce(bout(20.0, 0.45, "D_N"))], "plane"));
+    let couvert = calcule(doc(vec![bout(0.0, 0.0, "D_P")], vec![bout(0.0, 0.45, "D_N")], "plane"));
+    let nu = calcule(doc(vec![bout(0.0, 0.0, "D_P")], vec![bout(0.0, 0.45, "D_N")], "signal"));
+    let z = |r: &Resultat, i: usize| (n(&r.json["segments"][i]["z0"]), n(&r.json["couplage"]["chaleur"][i]["z_diff"]));
+    assert!(z(&mele, 0) == z(&couvert, 0) && z(&mele, 1) == z(&nu, 0),
+            "{:?} {:?} contre {:?} {:?}", z(&mele, 0), z(&mele, 1), z(&couvert, 0), z(&nu, 0));
+    assert!(z(&mele, 1).0 > 1.3 * z(&mele, 0).0, "le plan perce ne se voit pas : {:?}", z(&mele, 1));
+    let produit = |a: &tl::Abcd, b: &tl::Abcd| -> tl::Abcd {
+        std::array::from_fn(|i| std::array::from_fn(|k| a[i][0] * b[0][k] + a[i][1] * b[1][k]))
+    };
+    for (quoi, m, a, b) in [("ligne", &mele.abcd, &couvert.abcd, &nu.abcd), ("paire", &mele.abcd_dd, &couvert.abcd_dd, &nu.abcd_dd)] {
+        assert!(!m.is_empty() && m.len() == a.len());
+        for k in 0..m.len() {
+            let p = produit(&a[k], &b[k]);
+            for i in 0..4 {
+                let (vu, du) = (m[k][i / 2][i % 2], p[i / 2][i % 2]);
+                assert!((vu - du).norm() < 1e-6 * du.norm().max(1e-3), "{quoi}, point {k} : {vu} contre {du}");
+            }
+        }
+    }
+    // LA PARTENAIRE SUR L3, que le plan L2 blinde ou non selon le troncon.
+    let v = vec![_pis_c(0.0, 0.0, 20.0, 0.0, "D_N", 4)];
+    let vus = |o: Json| els(&sim(&doc(vec![o], v.clone(), "plane"))["couplage"]["superposes"]).len();
+    assert!(vus(bout(0.0, 0.0, "D_P")) == 0 && vus(perce(bout(0.0, 0.0, "D_P"))) == 1, "le plan perce blinde encore");
+    for mauvais in [r#""L2""#, "[3]", r#"["a","b","c","d","e","f"]"#] {
+        let mut o = bout(0.0, 0.0, "D_P");
+        poser(&mut o, "plans_absents", j(mauvais));
+        assert!(simuler(&mut doc(vec![o], vec![], "plane"), None, false, None).is_err_and(|e| !e.interne), "{mauvais} accepte");
+    }
+}
+
+/// `l_victime`, `l_voisine`, `c_victime`, `c_voisine`, contre deux attendus
+/// independants : loin l'une de l'autre, chaque piste a la self et la capacite
+/// de sa ligne seule (Z0 racine(eps) / c et racine(eps) / (c Z0)) ; et de pres,
+/// Z_impair = racine((L - Lm) / (C + Cm)).
+fn les_diagonales_du_longement() {
+    let doc = |y: f64, w: f64| sim(&_doc_couplage(vec![_pis(0.0, 0.0, 20.0, 0.0, "SIG")], vec![_pis_l(0.0, y, 20.0, y, "VOI", 0, w)]));
+    let r = doc(3.0, 0.5);
+    let large = sim(&_doc_couplage(vec![_pis_l(0.0, 0.0, 20.0, 0.0, "SIG", 0, 0.5)], vec![]));
+    let f = &r["couplage"]["paires"][0];
+    for (seg, l, c) in [(&r["segments"][0], "l_victime", "c_victime"), (&large["segments"][0], "l_voisine", "c_voisine")] {
+        let (z, k) = (n(&seg["z0_statique"]), n(&seg["eps_eff_statique"]).sqrt() / tl::C_0);
+        proche(n(&f[l]), z * k, 0.01, l);
+        proche(n(&f[c]), k / z, 0.01, c);
+    }
+    let f = &doc(0.35, 0.25)["couplage"]["paires"][0];
+    let z = ((n(&f["l_victime"]) - n(&f["l_mutuelle"])) / (n(&f["c_victime"]) + n(&f["c_mutuelle"]))).sqrt();
+    proche(z, n(&f["z_impair"]), 1e-3, "Z impair");
+}
+
 pub fn banc() {
     titre("Ce que le calcul ne couvre pas");
     T("bilan d'impact physique HF et zone de vigilance du retour", bilan_impact_physique_hf_et_zone_de_vigilance);
     T("cascade differentielle : modes Sdd, Scc, Scd et touchstone mixte", la_cascade_differentielle_produit_sdd_scc_scd);
     T("une paire envoyee entiere est partagee avant la cascade", une_paire_envoyee_entiere_est_partagee_avant_la_cascade);
     T("une paire qui se croise reste une paire", une_paire_qui_se_croise_reste_une_paire);
+    T("au-dela du plafond de sections, la cascade reste couplee et reversible", au_dela_du_plafond_la_cascade_reste_couplee);
+    T("une portion de paire borne sa partenaire", une_portion_de_paire_borne_sa_partenaire);
+    T("une vraie difference de longueur reste entiere", une_vraie_difference_de_longueur_reste_entiere);
+    T("un troncon se coupe ou l'ecart de la paire change", un_troncon_se_coupe_ou_l_ecart_change);
+    T("un escalier d'ecarts tient sous la borne de morceaux", un_escalier_d_ecarts_tient_sous_la_borne);
+    T("une voisine quelconque ne fait pas une paire", une_voisine_quelconque_ne_fait_pas_une_paire);
+    T("les deux modes dispersent chacun a sa facon", les_deux_modes_dispersent_chacun_a_sa_facon);
+    T("un troncon illisible refuse la cascade", un_troncon_illisible_refuse_la_cascade);
+    T("le Touchstone garde ses frequences sur une bande etroite", le_touchstone_garde_ses_frequences);
+    T("un plan absent sous un troncon change sa section, et elle seule", un_plan_absent_sous_un_troncon);
+    T("les diagonales L et C du longement sont celles de chaque piste", les_diagonales_du_longement);
     T("un moignon double sur deux couches n'est pas une derivation", un_moignon_double_sur_deux_couches_n_est_pas_une_derivation);
 }

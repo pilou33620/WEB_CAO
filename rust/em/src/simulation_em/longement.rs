@@ -33,6 +33,7 @@
 // ==========================================================================
 
 use super::base::*;
+use super::topologie::{_couches_sans, _plans_absents};
 use super::discontinuites::_z_empilage;
 use super::topologie::{_ecarts, _extremites};
 
@@ -82,6 +83,25 @@ pub fn _paire_nommee(a: &str, b: &str, declarees: &[Json]) -> bool {
         }
     }
     false
+}
+
+/// Le net qui fait la paire de `net` dans ce document : celui d'une paire
+/// DECLAREE, a defaut celui que les suffixes nomment ; None si `voisinage` ne
+/// porte ni l'un ni l'autre. Une voisine simplement proche n'en est pas un.
+pub fn _partenaire_de(net: &str, voisinage: &[Json], declarees: &[Json]) -> Option<String> {
+    let presents: Noms = voisinage.iter().map(|v| str_ou_vide(&v["net"])).collect();
+    for c in declarees {
+        let c: Vec<String> = els(c).iter().take(2).map(str_py).collect();
+        let autre = match c.as_slice() {
+            [a, b] if a == net => b,
+            [a, b] if b == net => a,
+            _ => continue,
+        };
+        if !autre.is_empty() && autre != net && presents.contains(autre) {
+            return Some(autre.clone());
+        }
+    }
+    presents.into_iter().find(|n| _paire_nommee(net, n, &[]))
 }
 
 /// (origine, direction unitaire, longueur) d'un troncon.
@@ -156,11 +176,10 @@ fn projection(a: &Json, b: &Json, axe_a: Option<&Axe>, boite_a: Option<&Boite>) 
 /// mesures LE LONG DE L'AXE DE A, depuis son origine : c'est la portion de a
 /// que b longe, et non sa seule longueur.
 ///
-/// POURQUOI CETTE FORME PLUTOT QUE LA LONGUEUR SEULE. `_longement` n'a besoin
-/// que de la longueur -- il apparie et il moyenne. La section « Crosstalk »,
-/// elle, DECOUPE le parcours de l'agresseur en blocs ou l'ensemble des
-/// voisines et leurs ecarts ne changent pas : il lui faut les BORNES, sans
-/// quoi il n'y a pas de bloc a former et pas d'axe de position a construire.
+/// POURQUOI CETTE FORME PLUTOT QUE LA LONGUEUR SEULE. La section « Crosstalk »
+/// DECOUPE le parcours de l'agresseur en blocs ou l'ensemble des voisines et
+/// leurs ecarts ne changent pas, et la carte de chaleur coupe un troncon la ou
+/// l'ecart de la paire change : il leur faut les BORNES.
 /// Les deux lisent donc la meme projection, ecrite une fois ici -- deux copies
 /// d'une meme trigonometrie auraient derive, et c'est l'onglet Z
 /// differentielle et l'onglet Crosstalk qui auraient cesse de designer le
@@ -209,15 +228,6 @@ pub fn _longement_intervalle(a: &Json, b: &Json, axe_a: Option<&Axe>, boite_a: O
           if n > 0.0 { 1 } else { -1 }, sens))
 }
 
-/// Le meme longement, ramene a sa LONGUEUR.
-///
-/// Rend (recouvrement, ecart_axe, cote, sens) ou None -- la forme qu'attendent
-/// l'appariement et la carte de chaleur, qui n'ont que faire des bornes.
-pub fn _longement(a: &Json, b: &Json, axe_a: Option<&Axe>, boite_a: Option<&Boite>) -> Option<(f64, f64, i64, i64)> {
-    let (debut, fin, ecart_axe, cote, sens) = _longement_intervalle(a, b, axe_a, boite_a)?;
-    Some((fin - debut, ecart_axe, cote, sens))
-}
-
 /// L'ecart au cuivre de masse du bord de la voisine QUI REGARDE la
 /// selection, en millimetres ; 0 quand la page ne l'a pas mesure.
 ///
@@ -264,7 +274,7 @@ pub fn _ecart_face(agresseur: &Json, cote: i64, sens: i64) -> f64 {
 // Signaler les premieres serait du bruit ; taire les secondes est la faute.
 // On les compte donc separement, et seules les secondes sont rendues.
 //
-// POURQUOI `_longement` NE PEUT PAS SERVIR ICI. Il REFUSE le decalage nul
+// POURQUOI `_longement_intervalle` NE PEUT PAS SERVIR ICI. Il REFUSE le decalage nul
 // (`abs(n) < 1e-9`), et il a raison : sur une meme couche, deux axes confondus
 // sont deux troncons du meme cuivre. Entre deux couches, c'est le pire cas.
 // Il rend aussi un cote et un sens, qui servent a lire l'ecart au cuivre de
@@ -278,7 +288,7 @@ pub fn _ecart_face(agresseur: &Json, cote: i64, sens: i64) -> f64 {
 /// exactement sous l'autre --, et la largeur des deux pistes s'en retranche
 /// plus loin, la ou on la connait.
 ///
-/// MEME PROJECTION QUE `_longement`, aux deux differences dites juste
+/// MEME PROJECTION QUE `_longement_intervalle`, aux deux differences dites juste
 /// au-dessus : le decalage nul est accepte, et il n'y a ni cote ni sens a
 /// rendre. `axe_a` et `boite_a` sont les memes valeurs pour tous les voisins
 /// d'une meme victime : l'appelant les calcule une fois.
@@ -287,7 +297,7 @@ pub fn _superposition(a: &Json, b: &Json, axe_a: Option<&Axe>, boite_a: Option<&
     let recouvrement = fin.min(la) - debut.max(0.0);
 
     // LE DECALAGE EST PRIS AU MILIEU DU RECOUVREMENT, meme raison que dans
-    // `_longement` : sur deux pistes qui divergent de quelques degres, prendre
+    // `_longement_intervalle` : sur deux pistes qui divergent de quelques degres, prendre
     // un bout donnerait le meilleur ou le pire des cas selon le sens de dessin.
     let milieu = (debut.max(0.0) + fin.min(la)) / 2.0;
     let n = if (t2 - t1).abs() > 1e-9 {
@@ -375,6 +385,8 @@ pub fn _superposes(objets: &[Json], voisinage: &[Json], couches: &[Json]) -> (Ve
         }
         let Some(axe_v) = _axe(victime) else { continue };
         let boite_v = _boite(&axe_v, ECART_COUPLAGE_MAX + w_v / 2.0);
+        // un plan perce sous ce troncon ne blinde pas
+        let couches = &_couches_sans(couches, &_plans_absents(victime));
         for agresseur in voisinage {
             let couche_a = ent(&agresseur["layer"], -1);
             if couche_a < 0 || couche_a == couche {

@@ -305,3 +305,32 @@ pub fn _modes_mixtes(s4: &C4) -> (C2, C2, C2, C2) {
     let smm = mul4(&mul4(&mmc, s4), &mmt);
     (bloc(&smm, 0, 0), bloc(&smm, 0, 1), bloc(&smm, 1, 0), bloc(&smm, 1, 1))
 }
+
+/// CE QUE LA FREQUENCE AJOUTE AUX DEUX MODES d'une paire microruban : F_impair
+/// et F_pair de Kirschning et Jansen (IEEE MTT-32, 1984, p. 83), a mettre dans
+/// eps(f) = er - (er - eps(0)) / (1 + F). `u` = w / h, `g` = ecart / h, `f_h` en
+/// GHz.mm ; 1,4 % jusqu'a 25 GHz.mm, dans 0,1 <= u, g <= 10.
+///
+/// PAS GETSINGER BRIN PAR BRIN : le champ du mode impair d'une paire serree tient
+/// entre les deux rubans et ne disperse presque pas -- la formule de la ligne seule
+/// y ajouterait cinq fois trop. Ecart infini, les deux F sont celui de la ligne seule.
+pub fn _dispersion_paire(er: f64, u: f64, g: f64, f_h: f64) -> (f64, f64) {
+    let (u, g) = (u.clamp(0.1, 10.0), g.clamp(0.1, 10.0));
+    let p1 = 0.27488 + (0.6315 + 0.525 / (1.0 + 0.0157 * f_h).powi(20)) * u - 0.065683 * (-8.7513 * u).exp();
+    let p2 = 0.33622 * (1.0 - (-0.03442 * er).exp());
+    let p3 = 0.0363 * (-4.6 * u).exp() * (1.0 - (-(f_h / 38.7).powf(4.97)).exp());
+    let p4 = 1.0 + 2.751 * (1.0 - (-(er / 15.916).powi(8)).exp());
+    let p5 = 0.334 * (-3.3 * (er / 15.0).powi(3)).exp() + 0.746;
+    let p6 = p5 * (-(f_h / 18.0).powf(0.368)).exp();
+    let p7 = 1.0 + 4.069 * p6 * g.powf(0.479) * (-1.347 * g.powf(0.595) - 0.17 * g.powf(2.5)).exp();
+    let p8 = 0.7168 * (1.0 + 1.076 / (1.0 + 0.0576 * (er - 1.0)));
+    let p9 = p8 - 0.7913 * (1.0 - (-(f_h / 20.0).powf(1.424)).exp()) * (2.481 * (er / 8.0).powf(0.946)).atan();
+    let p10 = 0.242 * (er - 1.0).max(0.0).powf(0.55);
+    let p11 = 0.6366 * ((-0.3401 * f_h).exp() - 1.0) * (1.263 * (u / 3.0).powf(1.629)).atan();
+    let p12 = p9 + (1.0 - p9) / (1.0 + 1.183 * u.powf(1.376));
+    let p13 = 1.695 * p10 / (0.414 + 1.605 * p10);
+    let p14 = 0.8928 + 0.1072 * (1.0 - (-0.42 * (f_h / 20.0).powf(3.215)).exp());
+    let p15 = (1.0 - 0.8928 * (1.0 + p11) * p12 * (-p13 * g.powf(1.092)).exp() / p14).abs();
+    (p1 * p2 * ((p3 * p4 + 0.1844) * f_h * p15).powf(1.5763),
+     p1 * p2 * ((p3 * p4 + 0.1844 * p7) * f_h).powf(1.5763))
+}

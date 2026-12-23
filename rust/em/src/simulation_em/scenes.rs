@@ -3,12 +3,17 @@
 
 use super::base::*;
 use super::longement::*;
-use super::topologie::{_couture, _ecarts};
+use super::topologie::{_couture, _ecarts, _plans_absents};
 
 struct Trouve {
     j_obj: usize,
     net_a: String,
     w_a: f64,
+    /// la portion de la victime qui est longee, en mm depuis son « start »
+    debut: f64,
+    fin: f64,
+    /// ce que l'ecart gagne par mm le long de la victime (pistes qui divergent)
+    pente: f64,
     recouvrement: f64,
     ecart: f64,
     entre_axes: f64,
@@ -35,6 +40,7 @@ struct Voisin {
 struct Scene {
     couche: i64,
     net: String,
+    absents: Vec<String>,
     voisins: Vec<Voisin>,
     longueur_victime: f64,
     w: f64,
@@ -120,7 +126,12 @@ pub fn _scenes_paralleles(objets: &[Json], voisinage: &[Json], refs: &Noms, decl
             if !(w_a > 0.0) {
                 continue;
             }
-            let Some((recouvrement, entre_axes, cote, sens)) = _longement(victime, agresseur, Some(&axe_v), Some(&boite_v)) else { continue };
+            let Some((debut, fin, entre_axes, cote, sens)) = _longement_intervalle(victime, agresseur, Some(&axe_v), Some(&boite_v)) else { continue };
+            let recouvrement = fin - debut;
+            let pente = _axe(agresseur).map_or(0.0, |(_, (vx, vy), _)| {
+                let (ux, uy) = axe_v.1;
+                cote as f64 * (ux * vy - uy * vx) / (ux * vx + uy * vy)
+            });
             let ecart = entre_axes - (w_v + w_a) / 2.0;
             // Du cuivre qui se touche n'est pas deux lignes ; du cuivre trop
             // loin n'est plus un couplage lisible.
@@ -131,7 +142,7 @@ pub fn _scenes_paralleles(objets: &[Json], voisinage: &[Json], refs: &Noms, decl
             // suffit a la tenir a zero volt : on garde donc le MEILLEUR des
             // deux, la ou pour la selection on garde le pire de chaque cote.
             let (cg, cd) = _couture(agresseur);
-            trouves.push(Trouve { j_obj, garde: refs.contains(&net_a), net_a, w_a, recouvrement, ecart,
+            trouves.push(Trouve { j_obj, garde: refs.contains(&net_a), net_a, w_a, debut, fin, pente, recouvrement, ecart,
                                   entre_axes, cote,
                                   gap_face: _ecart_face(agresseur, cote, sens),
                                   couture_a: if cg > 0.0 && cd > 0.0 { minf(&[cg, cd]) } else { maxf(&[cg, cd]) } });
@@ -141,10 +152,11 @@ pub fn _scenes_paralleles(objets: &[Json], voisinage: &[Json], refs: &Noms, decl
             continue;
         }
 
-        let k = match scenes.iter().position(|s| s.couche == couche && s.net == net_v) {
+        let absents = _plans_absents(victime);
+        let k = match scenes.iter().position(|s| s.couche == couche && s.net == net_v && s.absents == absents) {
             Some(k) => k,
             None => {
-                scenes.push(Scene { couche, net: net_v.clone(), voisins: Vec::new(),
+                scenes.push(Scene { couche, net: net_v.clone(), absents, voisins: Vec::new(),
                                     longueur_victime: 0.0, w: 0.0, g: 0.0, d: 0.0,
                                     // CE QUI LONGE, TRONCON PAR TRONCON. La scene MOYENNE les
                                     // ecarts sur toute la longueur -- c'est ce qu'il faut pour
@@ -239,6 +251,7 @@ pub fn _scenes_paralleles(objets: &[Json], voisinage: &[Json], refs: &Noms, decl
             if !t.garde {
                 sc.parts.push(obj! {"i" => i_obj, "net" => &t.net_a,
                                     "l" => t.recouvrement, "ecart" => t.ecart,
+                                    "debut" => t.debut, "fin" => t.fin, "pente" => t.pente, "long" => long_seg,
                                     "w_v" => w_v, "w_a" => t.w_a, "cote" => t.cote});
                 // LE MEME LONGEMENT, RANGE PAR LA VOISINE. La question posee a
                 // la carte n'est pas « que prend ma piste » mais « QUI est-ce
@@ -283,7 +296,7 @@ pub fn _scenes_paralleles(objets: &[Json], voisinage: &[Json], refs: &Noms, decl
         // garde quand la section est pleine.
         voisins.sort_by(|a, b| a.0.total_cmp(&b.0));
         sortie.push((total, obj! {
-            "couche" => sc.couche, "net" => sc.net,
+            "couche" => sc.couche, "net" => sc.net, "plans_absents" => sc.absents,
             "voisins" => voisins.into_iter().map(|v| v.1).collect::<Vec<Json>>(),
             "longueur_victime" => total,
             "parts" => sc.parts, "parts_v" => sc.parts_v,
@@ -629,6 +642,10 @@ pub fn _fiche_longement(scene: &Json, pose: &Json, i_v: usize, i_a: usize, r: &l
         "eps_eff_pair" => round(paire.eps_eff_pair, 4),
         "c_mutuelle" => paire.c_mutuelle,
         "l_mutuelle" => paire.l_mutuelle,
+        // LES DIAGONALES [L] ET [C] DE MAXWELL de la meme reduction, en H/m et
+        // F/m comme les mutuelles : le bruit va comme Lm / L_voisine et Cm / C_victime.
+        "l_victime" => l_p[0][0], "l_voisine" => l_p[1][1],
+        "c_victime" => c_p[0][0], "c_voisine" => c_p[1][1],
         // Z0 DE CHAQUE PISTE DANS LA SECTION, les autres a la masse : ce n'est
         // PAS son impedance isolee -- une voisine tenue a zero volt lui prend
         // du champ -- et le panneau doit pouvoir le nommer ainsi.

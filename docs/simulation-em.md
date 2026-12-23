@@ -81,14 +81,19 @@ tableau chiffre **un longement** sur une section dont l'écart est la
 demi-millimètre à 0,12 mm donnent la même moyenne, et ce n'est pas la même
 paire. Le serveur résout donc, pour chaque tronçon, une section à **deux
 conducteurs** à son écart **réel** — même empilage, même masse coplanaire, même
-solveur —, plafonnée à vingt-quatre résolutions par calcul et mise en cache au
-pas de cinq microns. Le **gris** n'y est pas une valeur nulle : c'est l'absence
+solveur —, mise en cache au pas de cinq microns. Au-delà de trente-deux écarts
+différents, ils se regroupent (±1 à ±8 %, dit dans les avertissements) : aucun
+tronçon ne reste sans valeur. Un tronçon dont l'écart **change en route** est
+coupé en `morceaux` (trente-deux au plus) ; la Z peinte est celle de l'écart qui
+en tient le plus long, `z_diff_min` et `z_diff_max` disent le reste. Le **gris** n'y est pas une valeur nulle : c'est l'absence
 de voisine, et c'est ainsi qu'on voit où la paire se sépare.
 
 La paire peinte est celle qui est **déclarée** — suffixes `_P`/`_N`, ou paire
 nommée dans l'éditeur ; à défaut, la voisine **la plus proche**, et la carte le
 dit. Un repli qui se donnerait pour une déclaration ferait lire « ma paire fait
-92 Ω » sur deux pistes qui n'en forment pas une.
+92 Ω » sur deux pistes qui n'en forment pas une. Les **S mixtes**, eux, ne sont
+calculés que pour une paire déclarée ou nommée par ses suffixes ; deux nets
+sélectionnés ensemble sans l'être le sont aussi, et l'avertissement le dit.
 
 #### La masse qui s'interpose
 
@@ -215,7 +220,15 @@ Ce qu'il ne voit pas, et le panneau le dit sous chaque résultat :
   à part et donné comme un plancher ;
 - le calcul de section est **quasi-statique** ; la dispersion est ajoutée par
   le modèle de Getsinger, qui est un modèle et non un calcul. Au-delà de
-  quelques gigahertz sur stratifié courant, l'écart se creuse ;
+  quelques gigahertz sur stratifié courant, l'écart se creuse. Une paire
+  microruban disperse **par mode** (Kirschning et Jansen 1984, 1,4 % jusqu'à
+  25 GHz·mm) : le mode impair d'une paire serrée ne disperse presque pas ;
+- un **plan percé sous un tronçon** ne se voit que si la page le nomme
+  (`plans_absents`, par tronçon, les couches de l'empilage sans cuivre dessous) :
+  la section prend alors le plan suivant, pour la piste, la paire et les
+  longements entre couches ;
+- un **tronçon sans impédance calculable** : la cascade se refuse, avec la
+  raison, plutôt que de rendre les S d'une piste plus courte ;
 - le **couplage aux pistes voisines** est calculé, mais **à part** : la Z
   différentielle a son onglet, ce qu'une voisine *prend* a le sien
   (*Crosstalk*), et le Z₀ de la colonne « Impédance » reste celui de la piste
@@ -1279,6 +1292,10 @@ estimation d'après la surlongueur, posée sur le brin N d'office.
   C = Ti·sh/Zm·Tv⁻¹, D = Ti·ch·Ti⁻¹. Les pertes, mode par mode, à
   l'impédance par brin du mode et à la largeur moyenne des deux brins ; le
   diélectrique causal à remplissage constant ;
+- la section change **là où l'écart change**, à l'intérieur d'un tronçon
+  aussi ; un trou d'un entraxe — un coude, un décrochement — prend la section
+  voisine, au-delà la piste y est seule. Une section couplée qui ne se résout
+  pas **refuse** les S de la paire : elle n'est jamais remplacée par 2·Z₀ ;
 - un **tronçon que la partenaire ne longe pas** : la piste seule, et la
   partenaire seule — sur **sa** couche et à sa largeur quand le document dit
   qu'elle reste sur une seule couche ;
@@ -1293,7 +1310,12 @@ estimation d'après la surlongueur, posée sur le brin N d'office.
   de la piste sans vis-à-vis reste sur P ;
 - la **surlongueur**, sur le brin **le plus long** — celui que les longueurs
   désignent (`s_diff.brin_long`, son net) —, comme une ligne seule, côté
-  récepteur (le dessin ne dit pas où elle se loge).
+  récepteur (le dessin ne dit pas où elle se loge). Elle se mesure sur la paire
+  **entière** — les deux pistes sélectionnées, ou `partenaire_entiere` dans le
+  document. Si la sélection n'est qu'une **portion** (`partenaire_entiere` faux
+  ou, à défaut, une partenaire qui dépasse de plus de 3 mm aux deux bouts, ou de
+  plus d'une demi-piste), la partenaire est bornée à ce qui est en regard ; un
+  serpentin à l'intérieur de la portion compte toujours.
 
 Sdd, Scc, **Scd et Sdc** sortent des S 4 × 4 (R₀ = Z_ref,diff/2 par brin) par
 la matrice des modes mixtes, Sdd sur Z_ref,diff, Scc sur Z_ref,diff/4 comme
@@ -1333,7 +1355,9 @@ milieu des plans gardent un Scd nul et le retard de la triplaque ;
 paire déclarée (`paires`) dont la partenaire ne longe la piste nulle part à
 plat est reconnue par sa déclaration.
 
-**Les limites.** Les deux brins couplés ont la longueur de la piste tronçon
+**Les limites.** La surlongueur au bout récepteur rend S11 d'une paire inégale
+dépendant du sens de parcours ; une paire de longueurs égales n'en dépend pas.
+Les deux brins couplés ont la longueur de la piste tronçon
 par tronçon (la surlongueur n'est qu'au bout) ; une partenaire qui change de
 couche plusieurs fois est couplée à plat entre ses vias ; deux brins
 superposés sous un seul plan sont résolus en milieu homogène (sans l'air du

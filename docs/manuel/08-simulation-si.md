@@ -253,6 +253,8 @@ Section à deux conducteurs résolue pour chaque couple de pistes qui se longent
 | **📥 .s2p (sdd)** / **📥 .s2p (scc)** | Télécharge le Touchstone du mode affiché. | En mode Scd, le fichier exporté est celui de Sdd. |
 | Entête de bloc | « Skew ΔL », « Réf. diff », « Réf. comm ». | Une paire dissymétrique passe par une cascade à quatre accès, brin par brin ; la fiche le dit. |
 
+Le bloc n'apparaît que pour une paire déclarée ou reconnue par ses suffixes : une voisine simplement proche n'en fait pas une. Pour mesurer ΔL, sélectionner les **deux** pistes ; sur une portion de Piste 1 seule, Piste 2 est ramenée à la partie en regard, et la fiche le dit.
+
 ### Crosstalk (niveau 2, scan normalisé)
 
 Question posée : quel pic de bruit relatif une victime subit-elle, en pour-cent de l'amplitude de l'agresseur, sans connaître ni la tension réelle ni le protocole ? Hypothèses de départ : échelon unitaire sur l'agresseur, lignes adaptées aux deux bouts, front tr. Aucun onglet « Diaphonie » : il a été retiré au profit de celui-ci.
@@ -524,10 +526,12 @@ La table est écrite deux fois, en JSON dans `commun/classes-interface.js` et en
 ## Limites connues
 
 - **Suite de sections uniformes.** Les coudes, vias et moignons sont cascadés en éléments localisés (tableau des discontinuités de la fiche) ; ne sont pas modélisés la cavité entre plans hors du chemin de retour chiffré, et le rayonnement (sauf celui de la boucle de retour d'un via, estimé à part comme un plancher).
-- **Quasi-statique.** La section est résolue en quasi-statique ; la dispersion est ajoutée par un modèle (Getsinger) et l'écart se creuse au-delà de quelques gigahertz sur stratifié courant.
+- **Quasi-statique.** La section est résolue en quasi-statique ; la dispersion est ajoutée par un modèle (Getsinger ; Kirschning et Jansen, mode par mode, pour une paire) et l'écart se creuse au-delà de quelques gigahertz sur stratifié courant.
 - **Plan de retour supposé continu** sous les pistes quand la couche est déclarée plan. Une couche « signal » coulée, elle, ne sert de référence qu'aux tronçons sous lesquels son cuivre passe (les interruptions de moins de 2 mm sont ignorées). Là où un plan est percé ou fendu, le courant fait un détour qu'Impédance ne chiffre pas ; Crosstalk l'estime à part quand la page envoie l'image des plans.
 - **Ports idéaux.** S₁₁ est celui du cuivre nu, nécessairement meilleur qu'une mesure au VNA.
 - **Sélection ramifiée.** La mise en cascade suppose une chaîne : sur un net qui se ramifie, y compris par une piste posée au milieu d'une autre, les impédances par tronçon restent justes, mais paramètres S, retard total et pertes totales n'ont plus de sens ; la fiche le signale.
+- **Tronçon sans impédance calculable** (largeur nulle, aucun plan en regard) : les paramètres S ne sont pas donnés, la raison s'affiche à la place.
+- **Retard et pertes de la liaison** : ceux des pistes, sans les vias ; les paramètres S, eux, les comptent.
 - **Couplage chiffré entre pistes parallèles de la même couche** ; les pistes superposées sont cherchées et signalées, le résultat devient un plancher ; les pistes qui se croisent ne sont ni cherchées ni chiffrées.
 - **Un chiffre de crosstalk est un minorant** du bruit total de la victime : chaque ligne est ce qu'elle prend à cet agresseur. Une voisine « non calculée » n'est pas une voisine sans couplage.
 - **Plan absent ou garde non cousue.** Une garde sans via ne blinde pas ; elle est posée flottante dans la coupe et la fiche le dit.
