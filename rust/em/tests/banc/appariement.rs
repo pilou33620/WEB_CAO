@@ -572,10 +572,9 @@ fn deux_voisines_jointives_n_emportent_plus_la_section() {
 
 /// UNE CARTE PLATE PLUTOT QU'UN CALCUL SANS FIN.
 ///
-/// Une piste de cinquante troncons a cinquante ecarts differents demanderait
-/// cinquante resolutions de section. On plafonne, et au-dela l'on retombe sur
-/// le couplage moyen : la carte devient plate sur la fin, elle ne devient
-/// jamais fausse -- la somme vaut toujours le bruit de la fiche.
+/// Une piste de cent troncons a cent ecarts differents demanderait cent
+/// resolutions de section. On plafonne, et les ecarts voisins se regroupent :
+/// la carte garde une valeur partout, a quelques pour cent d'ecart pres.
 fn le_plafond_de_sections_locales_tient() {
     let nb = MAX_SECTIONS_LOCALES + 8;
     let victime: Vec<Json> = (0..nb).map(|i| _pis(i as f64, 0.0, i as f64 + 1.0, 0.0, "SIG")).collect();
@@ -586,13 +585,9 @@ fn le_plafond_de_sections_locales_tient() {
             "{} resolutions locales", n(&c["sections_locales"]));
     assert!(peints(&c).len() == nb,
             "tous les troncons ne sont pas peints");
-    // ET AU-DELA DU PLAFOND, LA Z DIFFERENTIELLE MANQUE PLUTOT QUE DE
-    // MENTIR : la cellule est peinte, sa geometrie est la, et son ohm est
-    // None. Une valeur reprise d'un autre ecart serait un chiffre faux et
-    // propre.
-    let chiffrees = peints(&c).iter().filter(|x| x["z_diff"].vrai()).count();
-    assert!(0 < chiffrees && chiffrees < nb,
-            "{} troncons chiffres sur {} : le plafond ne mord pas", chiffrees, nb);
+    // AUCUNE NE MANQUE : une Z differentielle absente devenait, dans la
+    // cascade de la paire, une ligne non couplee -- en silence (EM-1).
+    assert!(peints(&c).iter().all(|x| n(&x["z_diff"]) > 0.0), "{}", dumps(&c["chaleur"]));
 }
 
 /// LE DEFAUT LE PLUS COUTEUX DE CETTE PAGE, ET IL ETAIT INVISIBLE.

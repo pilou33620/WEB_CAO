@@ -2,6 +2,7 @@
 
 use super::base::*;
 use super::brins::*;
+use super::longement::{_paire_nommee, _partenaire_de};
 use super::modele::*;
 use super::modes::*;
 use super::mutuelle::_mutuelle_paire;
@@ -30,6 +31,80 @@ fn plat(matrices: &[C2]) -> Json {
 }
 
 const ID2: C2 = [[Complex64::new(1.0, 0.0), Complex64::new(0.0, 0.0)], [Complex64::new(0.0, 0.0), Complex64::new(1.0, 0.0)]];
+
+/// La selection debitee en morceaux uniformes pour la paire.
+struct Debit {
+    objets: Vec<Json>,
+    segments: Vec<Json>,
+    chaleur: Vec<Json>,
+    origine: Vec<usize>,
+}
+
+/// Coupe chaque troncon aux changements d'ecart de la partenaire (`morceaux`
+/// de la carte de chaleur), dans le sens du parcours. Un troncon d'ecart
+/// constant ressort tel quel.
+///
+/// LES TROUS D'UN ENTRAXE sont ceux d'un coude ou d'un decrochement -- la
+/// partenaire y est, de biais -- : ils prennent la section voisine, moitie
+/// d'un cote, moitie de l'autre. Plus grands, la piste y est vraiment seule.
+fn _debiter(objets: &[Json], segments: &[Json], chaleur: &[Json], partenaire: &str) -> Debit {
+    let mut d = Debit { objets: vec![], segments: vec![], chaleur: vec![], origine: vec![] };
+    for (i, seg) in segments.iter().enumerate() {
+        let c = chaleur.get(i).filter(|c| c["z_diff_net"].as_str().is_some_and(|n| !n.is_empty() && n == partenaire)).unwrap_or(&Json::Nul);
+        let morceaux = els(&c["morceaux"]);
+        let long = match (_bout(&objets[i], "start"), _bout(&objets[i], "end")) {
+            (Some(a), Some(b)) => py::hypot(b.0 - a.0, b.1 - a.1),
+            _ => 0.0,
+        };
+        let mut plages: Vec<(f64, f64, Json)> = Vec::new();
+        let tolere = |m: &Json| 1.25 * (num(m, "ecart") + num(seg, "largeur"));
+        for m in morceaux {
+            let debut = num(m, "debut");
+            let mut fiche = m.clone();
+            poser(&mut fiche, "z_diff_net", partenaire);
+            let fin = plages.last().map_or(0.0, |p| p.1);
+            let trou = debut - fin;
+            let depart = if trou > maxf(&[tolere(m), plages.last().map_or(0.0, |p| tolere(&p.2))]) {
+                plages.push((fin, debut, Json::Nul));
+                debut
+            } else if let Some(p) = plages.last_mut() {
+                p.1 += trou / 2.0;
+                p.1
+            } else {
+                0.0
+            };
+            plages.push((depart, num(m, "fin"), fiche));
+        }
+        if let Some(p) = plages.last_mut() {
+            if long - p.1 > tolere(&p.2) {
+                let fin = p.1;
+                plages.push((fin, long, Json::Nul));
+            } else {
+                p.1 = long;
+            }
+        }
+        if plages.len() < 2 {
+            d.objets.push(objets[i].clone());
+            d.segments.push(seg.clone());
+            d.chaleur.push(plages.pop().map_or_else(|| c.clone(), |p| p.2));
+            d.origine.push(i);
+            continue;
+        }
+        let rebours = _a_rebours(objets, i);
+        if rebours {
+            plages.reverse();
+        }
+        for (debut, fin, fiche) in plages {
+            d.objets.push(if rebours { _portion(&objets[i], fin, debut) } else { _portion(&objets[i], debut, fin) });
+            let mut s = seg.clone();
+            poser(&mut s, "longueur", num(seg, "longueur") * (fin - debut) / long);
+            d.segments.push(s);
+            d.chaleur.push(fiche);
+            d.origine.push(i);
+        }
+    }
+    d
+}
 
 /// Calcule la cascade de paramètres S en mode mixte pour la paire différentielle :
 /// - Sdd : différentiel pur 2x2 (sur z_ref_diff, ex: 100 Ω ou 90 Ω)
@@ -82,50 +157,20 @@ pub fn _cascade_differentielle(
         return Ok(None);
     }
 
-    let chaleur = els(&couplage["chaleur"]);
+    // LA PARTENAIRE EST DECLAREE, OU NOMMEE PAR SES SUFFIXES -- longee a plat ou
+    // non : passee sur une autre couche, le voisinage dit ou elle est (5.5.0). Une
+    // voisine simplement proche n'en est pas une, sauf si l'appelant l'exige.
     let paires = els(&couplage["paires"]);
-    let mut partenaire: Json = Json::Nul;
-    for p in paires {
-        if p["differentielle"].vrai() {
-            partenaire = p["net_voisin"].clone();
-            break;
-        }
-    }
-    if nul(&partenaire) && !paires.is_empty() {
-        partenaire = paires[0]["net_voisin"].clone();
-    }
-    if nul(&partenaire) {
-        for c in chaleur {
-            if c.vrai() && c["z_diff_net"].vrai() {
-                partenaire = c["z_diff_net"].clone();
-                break;
-            }
-        }
-    }
-    if nul(&partenaire) {
-        // UNE PAIRE DECLAREE (5.5.0) dont la partenaire n'est longee a plat
-        // nulle part -- elle passe au-dessus ou au-dessous, sur une autre
-        // couche : le couplage a plat ne l'a pas vue, la declaration la
-        // nomme, et le voisinage dit ou elle est.
-        let net = str_ou_vide(&doc["net"]);
-        let presents: Noms = els(&doc["voisinage"]).iter().map(|v| str_ou_vide(&v["net"])).collect();
-        for pr in els(&doc["paires"]) {
-            let pr: Vec<String> = els(pr).iter().map(str_py).take(2).collect();
-            if pr.len() == 2 && pr.contains(&net) {
-                let autre = if pr[0] == net { &pr[1] } else { &pr[0] };
-                if !autre.is_empty() && *autre != net && presents.contains(autre) {
-                    partenaire = autre.j();
-                    break;
-                }
-            }
-        }
-    }
-
     let mode_force = doc["mode_diff"].vrai() || analyse["mode_diff"].vrai();
-    if !partenaire.vrai() && !mode_force {
+    let net = str_ou_vide(ou(&doc["net"], &objets[0]["net"]));
+    let nom_partenaire: Option<String> = _partenaire_de(&net, els(&doc["voisinage"]), els(&doc["paires"]))
+        .or_else(|| paires.iter().find(|p| p["differentielle"].vrai() || mode_force).map(|p| str_py(&p["net_voisin"])));
+    if nom_partenaire.is_none() && !mode_force {
         return Ok(None);
     }
-    let nom_partenaire: Option<String> = if nul(&partenaire) { None } else { Some(str_py(&partenaire)) };
+    let partenaire: Json = nom_partenaire.clone().j();
+    let supposee = doc["paire_supposee"].vrai()
+        || nom_partenaire.as_ref().is_some_and(|n| !_paire_nommee(&net, n, els(&doc["paires"])));
 
     let mut z_ref_diff = if z_ref_diff == 0.0 || z_ref_diff.is_nan() { 100.0 } else { z_ref_diff };
     if z_ref_diff <= 0.0 {
@@ -135,25 +180,16 @@ pub fn _cascade_differentielle(
 
     let valide = |s: &Json| numd(s, "z0", 0.0) > 0.0;
     let long_p = py::sum(segments.iter().filter(|s| valide(s)).map(|s| num(s, "longueur")));
-    let voisinage = els(&doc["voisinage"]);
-    let _longueur_v = |v: &Json| -> f64 {
-        if v["length"].vrai() {
-            return _nombre(&v["length"], 0.0);
-        }
-        if v["longueur"].vrai() {
-            return _nombre(&v["longueur"], 0.0);
-        }
-        let n = |j: &Json| j.as_f64().unwrap_or(0.0);
-        if v["start"].vrai() && v["end"].vrai() {
-            return py::hypot(n(&v["end"][0]) - n(&v["start"][0]), n(&v["end"][1]) - n(&v["start"][1]));
-        }
-        if contient(v, "x1") && contient(v, "y1") && contient(v, "x2") && contient(v, "y2") {
-            return py::hypot(n(&v["x2"]) - n(&v["x1"]), n(&v["y2"]) - n(&v["y1"]));
-        }
-        0.0
-    };
-
-    let long_n = py::sum(voisinage.iter().filter(|v| v["net"] == partenaire).map(_longueur_v));
+    let debit = _debiter(objets, segments, els(&couplage["chaleur"]), nom_partenaire.as_deref().unwrap_or(""));
+    if let Some(c) = debit.chaleur.iter().find(|c| c.vrai() && !c["z_diff"].vrai()) {
+        // JAMAIS 2 Z0 EN SILENCE : un troncon que la partenaire longe et dont la
+        // section ne se resout pas n'est pas un troncon non couple.
+        avertissements.push(format!(
+            "Paramètres S de la paire non calculés : la section couplée « {} » / « {} » (écart {} mm) ne se résout \
+             pas — {}.", net, nom_partenaire.as_deref().unwrap_or(""), fmt_g(num(c, "ecart"), 3), str_ou_vide(&c["raison"])));
+        return Ok(None);
+    }
+    let (objs_n, long_n, note_n) = _partenaire_en_regard(objets, doc, nom_partenaire.as_deref().unwrap_or(""), long_p);
     let delta_l_mm = if long_n > 0.0 && long_p > 0.0 { (long_p - long_n).abs() } else { 0.0 };
 
     // LA MUTUELLE DES FUTS, une fois par via : elle ne depend pas de la
@@ -165,9 +201,17 @@ pub fn _cascade_differentielle(
         }
     }
 
+    // A PARTIR D'ICI, LES MORCEAUX : `origine` rend le troncon dont chacun est
+    // tire ; le via et le coude d'un troncon sont sur son premier morceau.
+    let transitions = modeles_via;
+    let Debit { objets, segments, chaleur, origine } = &debit;
+    let premier: BTreeMap<usize, usize> = origine.iter().enumerate().rev().map(|(k, &i)| (i, k)).collect();
+    let modeles_via: &BTreeMap<usize, ModeleVia> = &transitions.iter().filter_map(|(i, m)| Some((*premier.get(i)?, m.clone()))).collect();
+    let coudes_par_troncon: &BTreeMap<usize, Json> = &coudes_par_troncon.iter().filter_map(|(i, c)| Some((*premier.get(i)?, c.clone()))).collect();
+
     // LES DEUX BRINS, ce qui les distingue : voir « LA PAIRE PAR BRIN ».
     let brins = _brins_de_la_paire(couches, objets, segments, chaleur, doc,
-                                   nom_partenaire.as_deref(), modeles_via, coudes_par_troncon,
+                                   nom_partenaire.as_deref(), &objs_n, origine, modeles_via, coudes_par_troncon,
                                    long_p, long_n)?;
     let dissymetrique = !brins.dissymetries.is_empty();
     let quatre = quatre_acces.unwrap_or(dissymetrique);
@@ -191,6 +235,11 @@ pub fn _cascade_differentielle(
             }
         }
     }
+
+    // P PLUS LONGUE : la surlongueur s'ajoute au bout du brin P, donc les
+    // troncons a deux brins se ramenent a la longueur de N. Sans cela P la
+    // comptait deux fois, et echanger P et N changeait le retard.
+    let echelle = if surlong.is_some() && brins.brin_long == Some("p") { long_n / long_p } else { 1.0 };
 
     let (mut matrices_sdd, mut matrices_scc, mut matrices_scd, mut matrices_sdc): (Vec<C2>, Vec<C2>, Vec<C2>, Vec<C2>) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
@@ -228,11 +277,11 @@ pub fn _cascade_differentielle(
                 m4 = mul4(&m4, &_par_brin(cp.as_ref(), cn.as_ref()));
             }
             if let Some(mv) = modeles_via.get(&i) {
-                let z_t = match z_trav.get(&i) {
+                let z_t = match z_trav.get(&origine[i]) {
                     Some(z) => z[k_f],
                     None => _impedance_traversee(mv.cavite.as_ref(), f_flt),
                 };
-                let mut_ = mutuelles.get(&i).unwrap_or(&Json::Nul);
+                let mut_ = mutuelles.get(&origine[i]).unwrap_or(&Json::Nul);
                 let modele = mv.modele.unwrap_or("pi");
                 let v_dd = _abcd_deux_brins(
                     &_abcd_via(mv, f_flt, Complex64::new(0.0, 0.0), modele,
@@ -258,10 +307,14 @@ pub fn _cascade_differentielle(
                 }
             }
 
+            // LE COUPLE STATIQUE, comme dans la cascade simple : « z0 » et
+            // « eps_eff » sont deja disperses a la frequence centrale.
+            let micro = seg["topo"].as_str() == Some("micro") && contient(seg, "eps_eff_statique");
             let ou_num = |v: &Json, defaut: f64| if v.vrai() { v.as_f64().unwrap_or(defaut) } else { defaut };
-            let seg_eps = numd(seg, "eps_eff", 4.0);
+            let (seg_z0, seg_eps) = if micro { (num(seg, "z0_statique"), num(seg, "eps_eff_statique")) }
+                                    else { (num(seg, "z0"), numd(seg, "eps_eff", 4.0)) };
             let (mut z_diff_k, mut z_comm_k, mut eps_odd, mut eps_even);
-            match c.filter(|c| c["z_diff"].vrai()) {
+            match c {
                 Some(c) => {
                     z_diff_k = num(c, "z_diff");
                     z_comm_k = ou_num(&c["z_commune"], z_diff_k / 4.0);
@@ -269,8 +322,8 @@ pub fn _cascade_differentielle(
                     eps_even = ou_num(&c["eps_eff_pair"], seg_eps);
                 }
                 None => {
-                    z_diff_k = 2.0 * num(seg, "z0");
-                    z_comm_k = num(seg, "z0") / 2.0;
+                    z_diff_k = 2.0 * seg_z0;
+                    z_comm_k = seg_z0 / 2.0;
                     eps_odd = seg_eps;
                     eps_even = seg_eps;
                 }
@@ -307,6 +360,24 @@ pub fn _cascade_differentielle(
                 tand = tand_f;
             }
 
+            // LA DISPERSION DU MICRORUBAN : par mode quand la paire est couplee
+            // (`_dispersion_paire`), celle de la ligne seule sinon.
+            let f_modes = c.filter(|_| micro).map(|c| {
+                let mp = &c["matrices_paire"];
+                let w = if mp.vrai() { 0.5 * (num(mp, "largeur_p") + num(mp, "largeur_n")) } else { w_m * 1e3 };
+                _dispersion_paire(er, w * 1e-3 / h_m, num(c, "ecart") * 1e-3 / h_m, f_flt * 1e-9 * h_m * 1e3)
+            });
+            let disperse = |eps: f64, f_k: f64| er - (er - eps) / (1.0 + f_k);
+            if let Some((f_o, f_e)) = f_modes {
+                eps_odd = disperse(eps_odd, f_o);
+                eps_even = disperse(eps_even, f_e);
+            } else if micro {
+                let info = obj! {"topo" => "micro", "er" => seg_er, "tan_delta" => numd(seg, "tan_delta", 0.02), "h" => h_m,
+                                 "ecart_g" => &seg["ecart_g"], "ecart_d" => &seg["ecart_d"]};
+                let (e_f, z_f, _, _) = _ligne_a(seg_z0, seg_eps, &info, f_flt, w_m, ep_m, &kw, opts)?;
+                (eps_odd, eps_even, z_diff_k, z_comm_k) = (e_f, e_f, 2.0 * z_f, z_f / 2.0);
+            }
+
             let (ac_odd, ad_odd) = tl::line_losses(z_diff_k / 2.0, eps_odd, w_m, er, tand, f_flt, &pertes)?;
             let beta_odd = 2.0 * PI * f_flt * maxf(&[eps_odd, 1.0]).sqrt() / tl::C_0;
             // Zc ET gamma COMPLEXES, par brin (`tl.ligne_a_pertes`) ; le mode
@@ -324,6 +395,7 @@ pub fn _cascade_differentielle(
             if !quatre {
                 continue;
             }
+            let l_m = l_m * echelle;
             let md = brins.sections.get(&i);
             let ls_n = brins.seuls_n.get(&i);
             let sup = brins.superposees.get(&i);
@@ -331,7 +403,7 @@ pub fn _cascade_differentielle(
             // LA SECTION A DEUX CONDUCTEURS, par ses deux modes propres :
             // les pertes de chacun a son impedance par brin, a la largeur
             // moyenne ; le dielectrique causal a remplissage constant.
-            let couplee = |md: &ModesBrins, longueur: f64| -> Res<C4> {
+            let couplee = |md: &ModesBrins, longueur: f64, f_modes: Option<(f64, f64)>| -> Res<C4> {
                 let w_moy = md.largeur * 1e-3;
                 let (mut gam, mut zm) = ([Complex64::new(0.0, 0.0); 2], [Complex64::new(0.0, 0.0); 2]);
                 for k in 0..2 {
@@ -339,6 +411,9 @@ pub fn _cascade_differentielle(
                     let (mut z_bf, mut e_f) = (z_b, e_k);
                     if er_f != seg_er {
                         (z_bf, e_f) = _milieu_causal(z_b, e_k, seg_er, er_f);
+                    }
+                    if let Some((f_o, f_e)) = f_modes {
+                        e_f = disperse(e_f, if k == 0 { f_o } else { f_e });
                     }
                     let (a_c, a_d) = tl::line_losses(z_bf, e_f, w_moy, er, tand, f_flt, &pertes)?;
                     let (zc_k, g_k) = tl::ligne_a_pertes(z_bf, a_c, a_d, 2.0 * PI * f_flt * maxf(&[e_f, 1.0]).sqrt() / tl::C_0);
@@ -361,14 +436,14 @@ pub fn _cascade_differentielle(
             // UNE PORTION DU TRONCON, de `longueur` metres.
             let bloc = |longueur: f64| -> Res<C4> {
                 if let Some(md) = md {
-                    return couplee(md, longueur);
+                    return couplee(md, longueur, f_modes);
                 }
                 if let (Some(sup), Some(ls_n)) = (sup, ls_n) {
                     // LES BRINS SUPERPOSES (5.5.0) : couples en large face
                     // sur leur recouvrement -- la meme part de chaque
                     // portion --, seuls chacun sur sa couche au-dela.
                     let l_ov = longueur * minf(&[1.0, sup.recouvrement_mm * 1e-3 / maxf(&[l_m, 1e-12])]);
-                    let mut m_ = couplee(&sup.md, l_ov)?;
+                    let mut m_ = couplee(&sup.md, l_ov, None)?;
                     if longueur - l_ov > 1e-12 {
                         m_ = mul4(&m_, &seuls(ls_n, longueur - l_ov)?);
                     }
@@ -388,7 +463,7 @@ pub fn _cascade_differentielle(
             let mut vias_n: Vec<&(f64, ModeleVia)> = brins.vias_n.get(&i).map_or(Vec::new(), |v| v.iter().collect());
             vias_n.sort_by(|x, y| x.0.total_cmp(&y.0));
             for (t_mm, mv_n) in vias_n {
-                let t = minf(&[maxf(&[t_mm * 1e-3, fait]), l_m]);
+                let t = minf(&[maxf(&[t_mm * 1e-3 * echelle, fait]), l_m]);
                 if t - fait > 1e-12 {
                     m4 = mul4(&m4, &bloc(t - fait)?);
                 }
@@ -460,10 +535,23 @@ pub fn _cascade_differentielle(
         }
         avertissements.push(format!(
             "Paire dissymétrique ({}) : cascade à quatre accès, brin par \
-             brin — Sdd, Scc, Scd et Sdc en sortent exacts.",
+             brin — la conversion de mode est calculée, et non estimée.",
             if brins.dissymetries.is_empty() { "forcée".to_string() } else { brins.dissymetries.join("; ") }));
     }
     avertissements.extend(brins.notes.iter().cloned());
+    avertissements.extend(note_n);
+    if supposee {
+        avertissements.push(format!(
+            "« {} » et « {} » sont traitées comme une paire différentielle sans que rien ne le dise : ni déclaration, \
+             ni suffixes _P / _N.", nom_p, nom_n));
+    }
+    let seule = py::sum((0..segments.len()).filter(|i| nul(&chaleur[*i]) && !brins.superposees.contains_key(i))
+        .map(|i| num(&segments[i], "longueur")));
+    if seule > maxf(&[1.0, 0.05 * long_p]) {
+        avertissements.push(format!(
+            "« {} » ne longe pas la piste sur {} mm de ses {} mm : la paire y est calculée comme deux lignes non couplées.",
+            nom_n, fmt_g(seule, 3), fmt_g(long_p, 4)));
+    }
     let brin_long: Json = match brins.brin_long {
         Some("p") => nom_p.j(),
         Some(_) => partenaire.clone(),
@@ -483,7 +571,7 @@ pub fn _cascade_differentielle(
             "m_impair_nH" => round(num(m, "m_impair") * 1e9, 4),
             "m_pair_nH" => round(num(m, "m_pair") * 1e9, 4),
             "c_mutuelle_fF" => round(num(m, "c_m") * 1e15, 3),
-            "l_impair_nH" => rnp((modeles_via[i_v].l - num(m, "m_impair")) * 1e9, 4),
+            "l_impair_nH" => rnp((transitions[i_v].l - num(m, "m_impair")) * 1e9, 4),
             "ecart_mm" => &m["ecart_mm"], "ecart_source" => &m["source"],
             "retours" => &m["retours"]}).collect::<Vec<Json>>(),
         "delta_l_mm" => round(delta_l_mm, 4),
@@ -506,7 +594,7 @@ pub fn _cascade_differentielle(
                               "p" => brins.vias.values().filter(|x| **x == "p").count(),
                               "n" => brins.vias_n.values().map(Vec::len).sum::<usize>()},
         "superposees" => brins.superposees.iter().map(|(i, x)| obj! {
-            "troncon" => *i, "recouvrement_mm" => round(x.recouvrement_mm, 4),
+            "troncon" => origine[*i], "recouvrement_mm" => round(x.recouvrement_mm, 4),
             "decalage_mm" => round(x.decalage_mm, 4),
             "z_diff" => round(x.md.zm[0], 3),
             "z_commune" => round(x.md.zm[1], 3)}).collect::<Vec<Json>>(),

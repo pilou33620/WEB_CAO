@@ -1,5 +1,5 @@
 //! Simulation EM d'une liaison : de l'empilage et du cuivre selectionne aux impedances par
-//! troncon et aux parametres S. Le portage de python/simulation_em.py (5.8.0), fonction pour
+//! troncon et aux parametres S. Le portage de python/simulation_em.py (5.8.0, corrige depuis), fonction pour
 //! fonction et sous les memes noms.
 //!
 //! Les documents echanges avec les pages restent des `Json` (les dict de Python, ordre des
@@ -73,7 +73,7 @@ use std::f64::consts::PI;
 
 pub const FORMAT: &str = "cao-sim-em-3";
 pub const FORMAT_RESULTAT: &str = "cao-sim-em-resultat-5";
-pub const VERSION: &str = "5.8.0";
+pub const VERSION: &str = "5.9.0";
 
 /// {"simulation_em": VERSION, "ligne_mom": sa version}
 pub fn version_moteurs() -> Json {
@@ -282,9 +282,8 @@ pub fn simuler(doc: &mut Json, mut journal: Option<&mut dyn FnMut(&str)>, garder
     // le .s2p ne porte pas l'avertissement. Un chiffre faux qui voyage est pire
     // qu'un chiffre absent. Les impedances par troncon et la carte de chaleur,
     // elles, ne dependent que de la section de chacun : elles restent rendues.
-    let topo = _topologie(&objets);
-    let cascadable = topo["cascadable"].vrai();
-    let refus = raison_topologie(&topo);
+    let mut topo = _topologie(&objets);
+    let mut refus = raison_topologie(&topo);
     if !refus.is_empty() {
         avertissements.push(format!(
             "{} Les impédances par tronçon et la carte de chaleur restent\
@@ -407,6 +406,7 @@ pub fn simuler(doc: &mut Json, mut journal: Option<&mut dyn FnMut(&str)>, garder
             let retard = (longueur * 1e-3) / v;
             maj(&mut seg, obj! {
                 "z0_statique" => rnp(c.z0_statique, 3),
+                "eps_eff_statique" => round(c.eps_eff_statique, 4),
                 "eps_eff" => round(c.eps_eff, 4),
                 "topo" => &c.info["topo"],
                 // Une piste interne qui n'a de plan que d'un cote est un
@@ -455,6 +455,22 @@ pub fn simuler(doc: &mut Json, mut journal: Option<&mut dyn FnMut(&str)>, garder
             "Un plan de référence doit faire face à la piste. Vérifiez le rôle\
              \x20des couches dans l'empilage."));
     }
+
+    // UN TRONCON ILLISIBLE N'EST PAS UN TRONCON ABSENT. Le sauter rendait les
+    // parametres S d'une piste plus courte : la cascade se refuse, comme sur
+    // une selection qui n'est pas une chaine.
+    let mut illisibles = segments.iter().enumerate().filter(|(_, s)| num(s, "z0") <= 0.0 && num(s, "longueur") > TOLERANCE_RACCORD);
+    if let Some((i, s)) = illisibles.next().filter(|_| refus.is_empty()) {
+        let autres = illisibles.count();
+        refus = format!(
+            "Le tronçon {} ({} mm) n'a pas d'impédance calculable : {}.{} Sans lui, les paramètres S seraient ceux\
+             \x20d'une piste plus courte : ils ne sont pas calculés.",
+            i + 1, fmt_g(num(s, "longueur"), 4), str_py(&s["raison"]).trim_end_matches('.'),
+            if autres > 0 { format!(" {} autre(s) dans le même cas.", autres) } else { String::new() });
+        poser(&mut topo, "cascadable", false);
+        avertissements.push(refus.clone());
+    }
+    let cascadable = topo["cascadable"].vrai();
 
     // -- le bilan de la liaison ------------------------------------------
     let long_tot = py::sum(valides.iter().map(|s| num(s, "longueur")));
@@ -514,6 +530,18 @@ pub fn simuler(doc: &mut Json, mut journal: Option<&mut dyn FnMut(&str)>, garder
         modeles_via.insert(i, _modele_transition(
             trans, &objets, &segments, &couches, &z_bornes, &refs_nets, omega_c, fc,
             Some(t_r), doc)?);
+    }
+
+    if !transitions.is_empty() {
+        avertissements.push(
+            "Le retard et les pertes affichés pour la liaison sont ceux des pistes, sans les vias ; les paramètres\
+             \x20S, eux, comptent les vias.".to_string());
+    }
+    let z_port2 = _nombre(&doc["ports"][1]["impedance"], 0.0);
+    if z_port2 != 0.0 && z_port2 != z_ref {
+        avertissements.push(format!(
+            "Port 2 à {} Ω : les paramètres S sont donnés sur {} Ω aux deux ports, l'impédance du port 1.",
+            fmt_g(z_port2, 4), fmt_g(z_ref, 4)));
     }
 
     let f_fin = numd(&analyse, "f_fin", 0.0);
@@ -736,9 +764,7 @@ pub fn simuler(doc: &mut Json, mut journal: Option<&mut dyn FnMut(&str)>, garder
     // avertissements se rangent a la suite des autres.
     let couplage = _couplage(&couches, &objets, doc, &analyse, &mut avertissements);
 
-    // (`analyse` est celle que `doc_valide` a rendue : elle ne porte pas « z_ref_diff »)
-    let cible = ou(ou(&analyse["z_ref_diff"], &doc["cible_diff"]), &Json::Flottant(100.0));
-    let mut z_ref_diff = commun_json::float_py(cible).map_err(|e| ErreurSimulation { message: e.0, conseil: String::new(), interne: true })?;
+    let mut z_ref_diff = nb(&doc["cible_diff"]);
     if z_ref_diff <= 0.0 {
         z_ref_diff = 100.0;
     }
@@ -835,7 +861,8 @@ pub fn touchstone(freqs: &[f64], matrices: &[tl::Abcd], impedance: f64, entete: 
     for (f, s) in freqs.iter().zip(matrices) {
         let vals: Vec<String> = [(0, 0), (1, 0), (0, 1), (1, 1)].iter()
             .map(|&(i, j)| format!("{} {:.4}", fmt_g(s[i][j].norm(), 6), s[i][j].arg().to_degrees())).collect();
-        lignes.push(format!("{} {}", fmt_g(*f, 6), vals.join(" ")));
+        // douze chiffres : a six, une bande etroite repete ses frequences
+        lignes.push(format!("{} {}", fmt_g(*f, 12), vals.join(" ")));
     }
     lignes.join("\n") + "\n"
 }

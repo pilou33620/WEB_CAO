@@ -9,6 +9,11 @@ struct Trouve {
     j_obj: usize,
     net_a: String,
     w_a: f64,
+    /// la portion de la victime qui est longee, en mm depuis son « start »
+    debut: f64,
+    fin: f64,
+    /// ce que l'ecart gagne par mm le long de la victime (pistes qui divergent)
+    pente: f64,
     recouvrement: f64,
     ecart: f64,
     entre_axes: f64,
@@ -120,7 +125,12 @@ pub fn _scenes_paralleles(objets: &[Json], voisinage: &[Json], refs: &Noms, decl
             if !(w_a > 0.0) {
                 continue;
             }
-            let Some((recouvrement, entre_axes, cote, sens)) = _longement(victime, agresseur, Some(&axe_v), Some(&boite_v)) else { continue };
+            let Some((debut, fin, entre_axes, cote, sens)) = _longement_intervalle(victime, agresseur, Some(&axe_v), Some(&boite_v)) else { continue };
+            let recouvrement = fin - debut;
+            let pente = _axe(agresseur).map_or(0.0, |(_, (vx, vy), _)| {
+                let (ux, uy) = axe_v.1;
+                cote as f64 * (ux * vy - uy * vx) / (ux * vx + uy * vy)
+            });
             let ecart = entre_axes - (w_v + w_a) / 2.0;
             // Du cuivre qui se touche n'est pas deux lignes ; du cuivre trop
             // loin n'est plus un couplage lisible.
@@ -131,7 +141,7 @@ pub fn _scenes_paralleles(objets: &[Json], voisinage: &[Json], refs: &Noms, decl
             // suffit a la tenir a zero volt : on garde donc le MEILLEUR des
             // deux, la ou pour la selection on garde le pire de chaque cote.
             let (cg, cd) = _couture(agresseur);
-            trouves.push(Trouve { j_obj, garde: refs.contains(&net_a), net_a, w_a, recouvrement, ecart,
+            trouves.push(Trouve { j_obj, garde: refs.contains(&net_a), net_a, w_a, debut, fin, pente, recouvrement, ecart,
                                   entre_axes, cote,
                                   gap_face: _ecart_face(agresseur, cote, sens),
                                   couture_a: if cg > 0.0 && cd > 0.0 { minf(&[cg, cd]) } else { maxf(&[cg, cd]) } });
@@ -239,6 +249,7 @@ pub fn _scenes_paralleles(objets: &[Json], voisinage: &[Json], refs: &Noms, decl
             if !t.garde {
                 sc.parts.push(obj! {"i" => i_obj, "net" => &t.net_a,
                                     "l" => t.recouvrement, "ecart" => t.ecart,
+                                    "debut" => t.debut, "fin" => t.fin, "pente" => t.pente, "long" => long_seg,
                                     "w_v" => w_v, "w_a" => t.w_a, "cote" => t.cote});
                 // LE MEME LONGEMENT, RANGE PAR LA VOISINE. La question posee a
                 // la carte n'est pas « que prend ma piste » mais « QUI est-ce

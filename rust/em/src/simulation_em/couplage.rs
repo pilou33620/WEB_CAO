@@ -56,7 +56,18 @@ pub fn _couplage(couches: &[Json], objets: &[Json], doc: &Json, analyse: &Json, 
     // `None` veut dire « ce troncon ne longe rien », et se peint en gris.
     let mut chaleur = vec![Json::Nul; objets.len()];
     let mut cache_local = CacheLocal::new();
-    for scene in scenes.iter().take(MAX_SECTIONS) {
+    let mut regroupement: f64 = 0.0;
+    for (k_s, scene) in scenes.iter().enumerate() {
+        let partenaire = _partenaire_de(&str_ou_vide(&scene["net"]), voisinage, declarees);
+        // AU-DELA DU PLAFOND, OU QUAND LA SECTION ENTIERE NE SE RESOUT PAS, la
+        // paire garde ses sections locales : sans elles la cascade
+        // differentielle prendrait ces troncons pour deux lignes seules.
+        if k_s >= MAX_SECTIONS {
+            if partenaire.is_some() {
+                regroupement = regroupement.max(_chaleur_scene(couches, scene, &[], partenaire.as_deref(), t_r, &mut chaleur, &mut cache_local));
+            }
+            continue;
+        }
         let couche = scene["couche"].as_i64().unwrap_or(0);
         let (largeur, epaisseur) = (num(scene, "largeur"), num(scene, "epaisseur"));
         // LA HAUTEUR AU PLAN, AVANT DE POSER : `_poser_section` en a besoin
@@ -179,8 +190,8 @@ pub fn _couplage(couches: &[Json], objets: &[Json], doc: &Json, analyse: &Json, 
                 // LA Z DIFFERENTIELLE TRONCON PAR TRONCON. Voir « LA CARTE DE
                 // CHALEUR » : le chiffre du tableau est obtenu sur l'ecart MOYEN,
                 // la carte reprend chaque troncon a SON ecart.
-                if !fiches.is_empty() {
-                    _chaleur_scene(couches, scene, &fiches, t_r, &mut chaleur, &mut cache_local);
+                if !fiches.is_empty() || partenaire.is_some() {
+                    regroupement = regroupement.max(_chaleur_scene(couches, scene, &fiches, partenaire.as_deref(), t_r, &mut chaleur, &mut cache_local));
                 }
             }
             Err(raison) => {
@@ -201,6 +212,9 @@ pub fn _couplage(couches: &[Json], objets: &[Json], doc: &Json, analyse: &Json, 
                         "differentielle" => _paire_nommee(&str_ou_vide(&scene["net"]), &str_ou_vide(&pose["net"]), declarees),
                         "raison" => raison,
                     });
+                }
+                if partenaire.is_some() {
+                    regroupement = regroupement.max(_chaleur_scene(couches, scene, &[], partenaire.as_deref(), t_r, &mut chaleur, &mut cache_local));
                 }
             }
         }
@@ -281,6 +295,12 @@ pub fn _couplage(couches: &[Json], objets: &[Json], doc: &Json, analyse: &Json, 
             superposes.len(), str_py(&pire_sup["net"]), num(pire_sup, "longueur"),
             str_py(&pire_sup["nom_couche"]), str_py(&pire_sup["nom_depuis"]),
             num(pire_sup, "decalage"), num(pire_sup, "hauteur")));
+    }
+
+    if regroupement > 0.0 {
+        avertissements.push(format!(
+            "Plus de {} écarts différents le long de la paire : ils sont regroupés\
+             \x20à ±{} % près pour la Z différentielle.", MAX_SECTIONS_LOCALES, fmt_g(50.0 * regroupement, 2)));
     }
 
     // LES ARRONDIS A LA FIN, ET UNE SEULE FOIS. Chaque troncon appartient a UNE
