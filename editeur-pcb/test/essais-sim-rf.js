@@ -188,6 +188,8 @@ TA("simulation RF : pastilles comptées, zone du net en nœud, broche annexe sai
   if(!z||Math.abs(z.aire-4)>1e-9||z.pts.length!==8||
      !r.doc.branches.some(b=>z.acces.some(a=>a.noeud===b.a||a.noeud===b.b)))
     throw new Error("zone : "+JSON.stringify(z));
+  if(!z.acces.length||z.acces.some(a=>!a.emprise||a.emprise.largeur!==0.3||a.emprise.forme!=="rond"))
+    throw new Error("une piste entre dans la zone par sa largeur : "+JSON.stringify(z.acces));
   if(simRfValeurSI("4k7","R")!==4700||Math.abs(simRfValeurSI("1,5pF","C")-1.5e-12)>1e-24||
      Math.abs(simRfValeurSI("2n2","L")-2.2e-9)>1e-21||simRfValeurSI("100","C")!==-1)
     throw new Error("lecture des valeurs");
@@ -280,6 +282,16 @@ TA("simulation RF : masque de remplissage encodé, coulée de masse décrite",as
   if(!ms||!ms.coulee||ms.coulee.vias.length!==1||!/^C:GND:0:/.test(ms.coulee.id)||
      ms.coulee.pts.length!==8)
     throw new Error("coulée : "+JSON.stringify(ms&&Object.assign({},ms.coulee,{masque:"…"})));
+  /* L'emprise de la pastille, tournée avec le boîtier ; un contour libre n'en a pas. */
+  const q=padsWorld(c1).find(q=>String(q.n)==="2"), e=ms.coulee.emprise;
+  if(!e||e.largeur!==q.w||e.longueur!==q.h||e.rot!==q.rot)
+    throw new Error("emprise : "+JSON.stringify(e)+" pour "+JSON.stringify([q.w,q.h,q.rot]));
+  const rot0=c1.rot; c1.rot=30;
+  const t=SIM_PCB.rfPlateau().composants.find(c=>c.ref==="C1").pads.find(p=>p.pin==="2");
+  c1.rot=rot0;
+  const bord=(u,v)=>Math.abs(t.dist(t.x+u*Math.cos(t.rot)-v*Math.sin(t.rot), t.y+u*Math.sin(t.rot)+v*Math.cos(t.rot)));
+  if(bord(t.w/2,0)>2e-3||bord(0,t.h/2)>2e-3)
+    throw new Error("`rot` ne tourne pas comme la pastille : "+t.rot);
   carteVide();S.rf={};
 });
 

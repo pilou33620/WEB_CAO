@@ -68,6 +68,8 @@ pub fn _db(x: Complex64) -> f64 {
 pub const SIGMA_CU: f64 = 5.8e7;
 pub const MU_0: f64 = 4e-7 * PI;
 pub const MAX_CELLULES: usize = 30000;
+/// Le petit cote d'une emprise vaut au moins ce nombre de cellules.
+const PAS_EMPRISE: f64 = 4.0;
 
 /// Ce que `_ligne` rend (un dict en Python).
 #[derive(Debug, Clone, PartialEq)]
@@ -483,9 +485,38 @@ pub struct Maillage {
     pub lam: f64,
 }
 
+/// Ce qui s'accroche a une zone par une surface : une pastille, le fut d'un via, le bout rond
+/// d'une piste. `rot` en radians, du repere de la pastille a celui de la carte.
+struct Emprise {
+    largeur: f64,
+    longueur: f64,
+    rond: bool,
+    rot: f64,
+}
+
+impl Emprise {
+    /// None quand la page n'en donne pas : l'acces reste un point.
+    fn lire(e: &Json) -> Option<Emprise> {
+        let (largeur, longueur) = (nb_opt(&e["largeur"])?, nb_opt(&e["longueur"])?);
+        (largeur > 0.0 && longueur > 0.0 && largeur.max(longueur).is_finite())
+            .then(|| Emprise { largeur, longueur, rond: e["forme"].as_str() == Some("rond"), rot: _nombre(&e["rot"], 0.0) })
+    }
+
+    /// Distance au bord, negative dedans ; (dx, dy) depuis le centre.
+    fn bord(&self, dx: f64, dy: f64) -> f64 {
+        if self.rond {
+            return dx.hypot(dy) - 0.5 * self.largeur.max(self.longueur);
+        }
+        let (s, c) = self.rot.sin_cos();
+        let (ex, ey) = ((dx * c + dy * s).abs() - 0.5 * self.largeur, (dy * c - dx * s).abs() - 0.5 * self.longueur);
+        ex.max(0.0).hypot(ey.max(0.0)) + ex.max(ey).min(0.0)
+    }
+}
+
 /// Le maillage ADAPTATIF d'une zone de cuivre, en arbre quaternaire.
 ///
-/// Fin pres des acces -- la moitie de la hauteur au plan --, il grossit avec
+/// Fin pres des acces -- la moitie de la hauteur au plan, ou une fraction de
+/// l'`emprise` quand la page la donne --, il grossit avec
 /// la distance jusqu'a λ/40 a la frequence haute ; le bord du cuivre est
 /// raffine a la moitie de la taille visee localement, la ou le courant passe.
 /// Le cuivre est celui du contour, moins ses trous, et -- quand l'outil le
@@ -495,7 +526,8 @@ pub struct Maillage {
 /// (surface c_s et bord libre c_b, tires de deux resolutions MoM), chaque
 /// paire de cellules voisines un lien de conductance g = e / d (longueur de
 /// bord commune sur distance des centres), soit une admittance
-/// g / (R_carre(f) + jw L_carre). Rend None si la couche n'a pas de plan.
+/// g / (R_carre(f) + jw L_carre). Un acces a emprise prend toutes les cellules
+/// qu'elle couvre, un acces sans emprise la seule qui le porte. Rend None si la couche n'a pas de plan.
 pub fn maillage_zone(couches: &[Json], z: &Json, f_max: f64, cache: &mut Cache) -> Res<Option<Maillage>> {
     let pts: Vec<f64> = els(&z["pts"]).iter().map(nb).collect();
     let trous: Vec<Vec<f64>> = els(&z["trous"]).iter().filter(|t| els(t).len() >= 6).map(|t| els(t).iter().map(nb).collect()).collect();
@@ -519,7 +551,12 @@ pub fn maillage_zone(couches: &[Json], z: &Json, f_max: f64, cache: &mut Cache) 
     let lam = 1e3 * tl::C_0 / (f_max * li.eps.sqrt());
     let mut s_max = lam / 40.0;
     let mut s_min = commun_json::min_py(s_max, maxf(&[0.02, h / 2.0]));
-    let acces: Vec<(String, f64, f64)> = els(&z["acces"]).iter().map(|a| (str_py(&a["noeud"]), nb(&a["x"]), nb(&a["y"]))).collect();
+    let acces: Vec<(String, f64, f64, Option<Emprise>)> =
+        els(&z["acces"]).iter().map(|a| (str_py(&a["noeud"]), nb(&a["x"]), nb(&a["y"]), Emprise::lire(&a["emprise"]))).collect();
+    // le pas au bord de chaque acces : l'etalement se joue a l'echelle de l'emprise
+    let mut pas: Vec<f64> = acces.iter()
+        .map(|a| a.3.as_ref().map_or(s_min, |e| (e.largeur.min(e.longueur) / PAS_EMPRISE).max(0.02).min(s_max))).collect();
+    s_min = pas.iter().fold(s_min, |m, p| m.min(*p));
 
     let cuivre = |x: f64, y: f64| -> bool {
         let mut d = _poly_np(x, y, &pts);
@@ -532,12 +569,11 @@ pub fn maillage_zone(couches: &[Json], z: &Json, f_max: f64, cache: &mut Cache) 
         d
     };
 
-    let visee = |cx: f64, cy: f64, s_min: f64, s_max: f64| -> f64 {
-        if acces.is_empty() {
-            return s_max;
-        }
-        let d = acces.iter().fold(f64::INFINITY, |d, a| d.min((cx - a.1).hypot(cy - a.2)));
-        s_max.min(s_min + 0.5 * d)
+    let visee = |cx: f64, cy: f64, pas: &[f64], s_max: f64| -> f64 {
+        acces.iter().zip(pas).fold(s_max, |s, (a, p)| {
+            let (dx, dy) = (cx - a.1, cy - a.2);
+            s.min(p + 0.5 * a.3.as_ref().map_or_else(|| dx.hypot(dy), |e| e.bord(dx, dy).abs()))
+        })
     };
 
     let mut grossier = false;
@@ -572,7 +608,7 @@ pub fn maillage_zone(couches: &[Json], z: &Json, f_max: f64, cache: &mut Cache) 
                     bord |= _croise(qx, qy, s, tr);
                 }
                 let garde = (part > 0.0) || bord;
-                let cible = visee(qx + s / 2.0, qy + s / 2.0, s_min, s_max);
+                let cible = visee(qx + s / 2.0, qy + s / 2.0, &pas, s_max);
                 let fendre = garde && ((s > cible) || (((part < 1.0) || bord) && (s > s_min.max(cible / 2.0)))) && (niv < niv_max);
                 // UNE CELLULE A CHEVAL SUR LE BORD est gardee avec sa FRACTION
                 // de cuivre : sa capacite et sa conduction la suivent.
@@ -600,6 +636,7 @@ pub fn maillage_zone(couches: &[Json], z: &Json, f_max: f64, cache: &mut Cache) 
         grossier = true;
         s_min *= 1.5;
         s_max *= 1.5;
+        pas.iter_mut().for_each(|p| *p *= 1.5);
     }
     if feuilles.is_empty() {
         // plus etroite que tout : une cellule
@@ -710,7 +747,14 @@ pub fn maillage_zone(couches: &[Json], z: &Json, f_max: f64, cache: &mut Cache) 
         r_lien.push(d_mm / e_mm.max(1e-12)); // x R par carre(f)
     }
     let mut ou = Vec::new();
-    for (nom, px_, py_) in &acces {
+    for (nom, px_, py_, emprise) in &acces {
+        if let Some(e) = emprise {
+            let avant = ou.len();
+            ou.extend((0..n_f).filter(|a| e.bord(cx[*a] - px_, cy[*a] - py_) <= 0.0).map(|a| (nom.clone(), a)));
+            if ou.len() > avant {
+                continue;
+            }
+        }
         let xu = ((px_ - x0) / unite).floor() as i64;
         let yu = ((py_ - y0) / unite).floor() as i64;
         let n_ = if 0 <= xu && 0 <= yu { trouve(xu, yu) } else { None };

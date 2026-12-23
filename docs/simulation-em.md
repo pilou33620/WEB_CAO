@@ -1648,7 +1648,7 @@ qu'une plaque surestimerait d'un facteur trois. La matrice est creuse et
 factorisée en LU creuse (scipy) : une coulée de 60 × 60 mm, 6 500 cellules et
 36 vias, se résout en moins d'une seconde ; le plafond est à 30 000 cellules,
 et la fiche dit s'il a fallu desserrer. Chaque contact — un bout de piste, une
-pastille — est un accès accroché à la cellule qui le contient. Étalonné (banc, à 2,44 GHz) : une
+pastille — est un accès accroché aux cellules qu'il couvre. Étalonné (banc, à 2,44 GHz) : une
 zone de 0,3, 1 et 3 mm de large sur 5 mm rend la phase de S₂₁ de la ligne MoM
 de même largeur à 3° près et sa Z d'entrée à 15 % près ; une plage de 3 × 20 mm,
 attaquée sur toute sa largeur, rend le |S₂₁| de la ligne MoM de 3 mm à 5 % près
@@ -1804,8 +1804,10 @@ autres. Une pastille posée dans une **coulée de masse** voit la coulée
 **maillée entière**, sur son cuivre réellement rempli, une seule fois pour
 toutes les pastilles qui s'y posent, et chacun de ses vias la descend au
 plan — celui qu'une de ces pastilles porte déjà n'est compté qu'une fois. Une pastille s'y accroche
-par une seule maille (0,08 mm environ), pas par toute sa surface : son
-inductance d'accès est surestimée, de l'ordre du dixième de nH. Sans aucun via, la masse est idéale et
+par toutes les mailles qu'elle couvre, un via par son fût, une piste qui entre
+dans une zone par sa largeur ; une pastille au contour libre, dont l'emprise
+n'est pas connue, par une seule maille : son inductance d'accès est alors
+surestimée, de l'ordre du dixième de nH. Sans aucun via, la masse est idéale et
 c'est dit.
 
 **Le calcul.** Une analyse nodale : chaque branche devient un quadripôle Y,
