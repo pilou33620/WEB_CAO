@@ -342,12 +342,47 @@ fn la_rugosite_du_plan_ne_touche_que_r_plan() {
     assert!(a1.alpha_c == a0.alpha_c);
 }
 
+/// LA PERTE D'UNE COPLANAIRE, contre une methode des moments a CUIVRE EPAIS.
+///
+/// R / Rs (1/m) par la regle de Wheeler derivee sur une section complete -- panneaux sur tout le
+/// perimetre du ruban et des masses, plan par images, air --, recoupee a 1,5 % par la somme des
+/// carres du courant de surface. Aucune de ces cinq sections n'a servi a ajuster
+/// `_z_air_coplanaire`. La hauteur deduite rendait -25 a -35 % sur les stratifies epais.
+fn coplanaire_contre_cuivre_epais() {
+    // (w, t, h, ecart_g, ecart_d) en mm, Z0 dans l'air, R/Rs
+    let cas = [
+        ((0.8, 0.035, 1.0, 0.25, 0.25), 90.189, 1.8021e3),
+        ((0.25, 0.018, 0.15, 0.12, 0.12), 81.796, 4.2538e3),
+        ((1.5, 0.07, 1.6, 0.3, 0.3), 77.255, 1.1129e3),
+        ((0.6, 0.035, 0.8, 0.18, 0.0), 106.049, 2.2019e3),
+        ((0.5, 0.035, 0.5, 0.2, 0.4), 97.140, 2.2346e3),
+    ];
+    let mm = 1e-3;
+    for ((w, t, h, g, d), z_ref, k_ref) in cas {
+        let nom = format!("w {w} h {h} ecarts {g} / {d}");
+        proche(_z_air_coplanaire(w * mm, t * mm, h * mm, g * mm, d * mm).unwrap(), z_ref, 0.02, &format!("{nom}, Z0 dans l'air"));
+        let o = OptionsPertes { ecarts: (g * mm, d * mm), ..oht(t * mm, Some(h * mm), Some("micro")) };
+        let r = line_losses_detaillees(z_ref, 1.0, w * mm, 4.3, 0.0, 1e10, &o).unwrap();
+        proche(r.r_ac_par_m / r.rs, k_ref, 0.05, &format!("{nom}, R/Rs"));
+    }
+    // Sans ecart, ou l'ecart repousse, le microruban : pas de marche.
+    let (w, t, h) = (0.3e-3, 35e-6, 0.2e-3);
+    let nu = _z_air_microruban(w, t, h).unwrap();
+    assert!(_z_air_coplanaire(w, t, h, 0.0, 0.0).unwrap() == nu);
+    proche(_z_air_coplanaire(w, t, h, 50.0 * h, 50.0 * h).unwrap(), nu, 0.02, "masse repoussee");
+    // Sous une epaisseur de cuivre l'ecart est borne, et la section reste resolue.
+    let o = OptionsPertes { ecarts: (5e-6, 5e-6), ..oht(t, Some(h), Some("micro")) };
+    let d = line_losses_detaillees(50.0, 3.0, w, 4.3, 0.0, 1e9, &o).unwrap().detail.unwrap();
+    assert!(d.hauteur_source == Some("donnee"), "{:?}", d.hauteur_source);
+}
+
 pub fn banc() {
     titre("Les pertes du conducteur : ruban, plan et bords (Wheeler)");
     T("la regle de Wheeler rend la coaxiale exacte", wheeler_sur_la_coaxiale);
     T("plaques paralleles : ruban et plan, R -> 2 Rs/w", plaques_paralleles);
     T("microruban contre Pucel (+-8 %)", microruban_contre_pucel);
     T("triplaque contre Pozar (+-5 %)", triplaque_contre_pozar);
+    T("coplanaire contre une methode des moments a cuivre epais (+-5 %)", coplanaire_contre_cuivre_epais);
     T("la hauteur se deduit de Z0 sans la donner", la_hauteur_se_deduit_de_z0);
     T("l'ancien modele reste disponible au bit pres", l_ancien_modele_reste_disponible);
     T("le continu sous la peau, racine(f) au-dessus", le_continu_et_la_peau);

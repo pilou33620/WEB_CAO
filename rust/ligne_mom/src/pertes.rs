@@ -36,6 +36,22 @@ pub fn dispersion_getsinger(z0_statique: f64, eps_eff_statique: f64, epsilon_r: 
     (eps_f, z_f)
 }
 
+/// La hauteur a donner a `dispersion_getsinger` quand du cuivre de masse borde la piste.
+///
+///     1/h_eq^2 = 1/h^2 + (1/g_g^2 + 1/g_d^2) / 2
+///
+/// Getsinger ne connait que le plan du dessous : f_p = Z0 / (2 mu0 h). Le champ d'une
+/// coplanaire se referme dans l'ecart g, et c'est g, pas h, qui borne alors la dispersion.
+/// Loin (g >> h) on retrouve h, serre (g << h) la ligne reste quasi statique ; un ecart nul ou
+/// absent veut dire « pas de masse de ce cote ». Regle ajustee sur aucune mesure, mais verifiee
+/// sur une solution pleine onde de la section (differences finies ; banc, « une coplanaire se disperse comme la pleine onde »)
+/// quand la couture de vias est a une hauteur h de la fente. Cousue plus loin, la masse du
+/// dessus et le plan forment un guide que ni Getsinger ni cette regle ne voient.
+pub fn hauteur_dispersion(h: f64, ecart_g: f64, ecart_d: f64) -> f64 {
+    let part = |g: f64| if g > 0.0 { 0.5 * (h / g) * (h / g) } else { 0.0 };
+    h / (1.0 + part(ecart_g) + part(ecart_d)).sqrt()
+}
+
 // ==========================================================================
 // LES PERTES DU CONDUCTEUR : LA REGLE DE L'INDUCTANCE INCREMENTALE
 // --------------------------------------------------------------------------
@@ -80,10 +96,15 @@ pub fn dispersion_getsinger(z0_statique: f64, eps_eff_statique: f64, epsilon_r: 
 // (eps_eff = er) est une triplaque, sinon c'est un microruban. La hauteur se
 // DEDUIT de l'impedance : Z0_air = Z0 . racine(eps_eff) ne depend que de w, t
 // et h, et la formule de Z0_air croit avec h -- une dichotomie la retrouve.
-// Sur un coplanaire ou un mode impair, c'est la hauteur du microruban de meme
-// Z0_air, plus basse que la vraie : la perte monte, ce qui est le sens de la
-// physique (le courant se resserre sur les aretes en regard). Quand la
-// hauteur est connue, `hauteur=` la donne et rien n'est deduit.
+// Sur un mode impair, c'est la hauteur du microruban de meme Z0_air, plus
+// basse que la vraie : la perte monte, ce qui est le sens de la physique (le
+// courant se resserre sur les aretes en regard). Quand la hauteur est connue,
+// `hauteur=` la donne et rien n'est deduit.
+//
+// UNE PISTE BORDEE DE MASSE A SA PROPRE SECTION (2.13.0) : la hauteur et les
+// ecarts donnes, la regle se derive sur `_z_air_coplanaire`, les deux aretes de
+// chaque fente reculant ensemble. La hauteur deduite rendait 25 a 35 % de perte
+// en trop peu sur un stratifie de 1,6 mm.
 //
 // REPLI : si la formule ne peut rendre ce Z0_air (impedance hors de sa plage),
 // on prend les plaques paralleles, R = 2 Rs / w, et le detail le dit.
@@ -163,6 +184,64 @@ pub fn _z_air_microruban(w: f64, t: f64, h: f64) -> Option<f64> {
     }
     let fu = 6.0 + (2.0 * PI - 6.0) * (-(30.666 / u).powf(0.7528)).exp();
     Some((ETA_0 / (2.0 * PI)) * (fu / u + (1.0 + 4.0 / (u * u)).sqrt()).ln())
+}
+
+/// K(k) / K(k'), par la moyenne arithmetico-geometrique ; `kp` est k' = racine(1 - k^2).
+fn _k_sur_kp(k: f64, kp: f64) -> f64 {
+    let agm = |x: f64| {
+        let (mut a, mut b) = (1.0f64, x);
+        for _ in 0..60 {
+            if (a - b).abs() <= 1e-15 * a {
+                break;
+            }
+            (a, b) = (0.5 * (a + b), (a * b).sqrt());
+        }
+        a
+    };
+    agm(k) / agm(kp)
+}
+
+/// Z0 dans l'air d'une piste bordee de masse AU-DESSUS D'UN PLAN, cuivre epais, cote par cote.
+///
+/// Chaque cote est la moitie d'une section symetrique, et les deux moities sont en parallele :
+/// 1/Z = (1/Z(g_g) + 1/Z(g_d)) / 2 ; un ecart nul rend la moitie d'un microruban. Une section
+/// symetrique est la forme conforme de Ghione et Naldi (IEEE MTT 35(3), 1987),
+///
+///     Zc = 60 pi / (K(k)/K(k') + K(k3)/K(k3')),   k = w / (w + 2g),
+///     k3 = th(pi w / 4h) / th(pi (w + 2g) / 4h),
+///
+/// qui met un mur magnetique dans la fente et cesse de valoir quand g passe h ; le microruban
+/// prend le relais par une norme d'ordre 16 des deux admittances. Le cuivre epais elargit le
+/// ruban de dw et resserre la fente de 0,9 dw, dw etant celui du microruban ou l'ecart borne la
+/// hauteur (1/h -> coth^2/h + 1,25/g), et ses flancs en regard ajoutent 0,4 fois leur
+/// condensateur plan.
+///
+/// Les trois constantes (1,25 ; 0,9 ; 0,4) sont AJUSTEES sur une methode des moments a cuivre
+/// epais, masses et plan compris : 62 sections, w 0,12-3 mm, t 18-70 um, h 0,1-1,6 mm,
+/// g de 2 t a 5 h. Z0 y tient a 2,5 % et la perte de Wheeler qu'on en derive
+/// a 3,5 %. Elle ne sert qu'aux pertes : Z0 vient du solveur. Rend None hors domaine (g sous 0,7 t).
+pub fn _z_air_coplanaire(w: f64, t: f64, h: f64, ecart_g: f64, ecart_d: f64) -> Option<f64> {
+    let micro = _z_air_microruban(w, t, h)?;
+    let moitie = |g: f64| -> Option<f64> {
+        if !(g > 0.0) {
+            return Some(1.0 / micro);
+        }
+        let cth = 1.0 / (6.517 * w / h).sqrt().tanh();
+        let dw = if t > 0.0 { (t / PI) * (1.0 + 4.0 * E / (t * (cth * cth / h + 1.25 / g))).ln() } else { 0.0 };
+        let (we, ge) = (w + dw, g - 0.9 * dw);
+        if !(ge > 0.0) {
+            return None;
+        }
+        let k = we / (we + 2.0 * ge);
+        let (a, b) = (PI * we / (4.0 * h), PI * (we + 2.0 * ge) / (4.0 * h));
+        // 1 - k3 par les exponentielles : la difference de deux tanh proches de 1 s'annulerait
+        let q = 2.0 * (-2.0 * a).exp() * (1.0 - (-2.0 * (b - a)).exp()) / ((1.0 + (-2.0 * a).exp()) * (1.0 - (-2.0 * b).exp()));
+        let conforme = (_k_sur_kp(k, (1.0 - k * k).sqrt()) + _k_sur_kp(1.0 - q, (q * (2.0 - q)).sqrt())) / (60.0 * PI);
+        let y = conforme + 0.4 * 2.0 * t / (g * ETA_0);
+        Some((y.powi(16) + micro.powi(-16)).powf(1.0 / 16.0))
+    };
+    let z = 2.0 / (moitie(ecart_g)? + moitie(ecart_d)?);
+    (z.is_finite() && z > 0.0).then_some(z)
 }
 
 /// Le dW de Wheeler 1978 (Wadell, eq. 3.5.1), en unites de w : ce dont un
@@ -514,6 +593,9 @@ pub fn djordjevic_sarkar_vec(er_ref: f64, tand_ref: f64, f_ref: f64, freqs: &[f6
 pub struct OptionsPertes {
     pub epaisseur: f64,
     pub hauteur: Option<f64>,
+    /// Les ecarts a la masse coplanaire, a gauche et a droite ; zero : pas de masse de ce cote.
+    /// Lus avec `hauteur`, sur un microruban seulement.
+    pub ecarts: (f64, f64),
     pub topologie: Option<String>,
     pub modele_conducteur: String,
     pub rugosite_rms: f64,
@@ -531,6 +613,7 @@ impl Default for OptionsPertes {
         OptionsPertes {
             epaisseur: 35e-6,
             hauteur: None,
+            ecarts: (0.0, 0.0),
             topologie: None,
             modele_conducteur: "wheeler".into(),
             rugosite_rms: 0.0,
@@ -640,9 +723,17 @@ pub fn _pertes(z0: f64, eps_eff: f64, largeur: f64, epsilon_r: f64, tan_delta: f
         let (mut k_ruban, mut k_plan) = (None, None);
         if let Some(h) = h {
             let pas = 1e-3 * w.min(t_c).min(h);
+            // Sous une epaisseur de cuivre l'ecart est borne, comme `_ecart_retenu` dans le solveur.
+            let borne = |g: f64| if g > 0.0 { g.max(t_c) } else { 0.0 };
+            let (g_g, g_d) = if topo == Topologie::Micro && source == Some("donnee") { (borne(o.ecarts.0), borne(o.ecarts.1)) } else { (0.0, 0.0) };
             let section = |paroi| {
                 move |n: f64| {
                     let (w, t, h) = _recul(topo, paroi, w, t_c, h, n);
+                    if g_g > 0.0 || g_d > 0.0 {
+                        // les deux aretes d'une fente reculent chacune de n
+                        let recule = |g: f64| if g > 0.0 && paroi == Paroi::Ruban { g + 2.0 * n } else { g };
+                        return _z_air_coplanaire(w, t, h, recule(g_g), recule(g_d));
+                    }
                     _z_air_section(topo, w, t, h)
                 }
             };

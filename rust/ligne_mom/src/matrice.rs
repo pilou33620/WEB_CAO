@@ -244,21 +244,16 @@ fn linspace(a: f64, b: f64, n: usize) -> Vec<f64> {
     v
 }
 
-fn signe(u: f64) -> f64 {
-    if u > 0.0 {
-        1.0
-    } else if u < 0.0 {
-        -1.0
-    } else {
-        0.0
-    }
-}
-
 fn centres_largeurs(x: &[f64]) -> (Vec<f64>, Vec<f64>) {
     (x.windows(2).map(|p| 0.5 * (p[1] + p[0])).collect(), x.windows(2).map(|p| p[1] - p[0]).collect())
 }
 
 /// Panneaux sur [x0, x1], resserrés là où la charge se concentre.
+///
+/// LES DEUX ARÊTES SUIVENT UN COSINUS : la charge y diverge en 1/√distance, et
+/// c'est la densité de Tchebychev (voir `section_deux_niveaux`). L'exposant 1,5
+/// des versions précédentes resserrait au CENTRE du ruban, là où il ne se passe
+/// rien : +0,1 à +0,4 % sur Z₀, 3 % en mode impair à 10 µm d'écart.
 ///
 /// `serrer` dit de quel côté :
 ///     "deux"     les deux arêtes — c'est le ruban signal ;
@@ -269,24 +264,21 @@ fn centres_largeurs(x: &[f64]) -> (Vec<f64>, Vec<f64>) {
 /// Un plan coplanaire porte sa charge contre le ruban et la perd vite en
 /// s'éloignant : la resserrer sur la seule arête intérieure met les panneaux
 /// là où il se passe quelque chose, et laisse les larges là où il n'y a rien.
+/// AU CUBE, et non au carré : la bande va à vingt hauteurs, et le premier
+/// panneau, 9 µm au carré sur 1,6 mm de stratifié, coûtait 1 % à 30 µm d'écart.
 pub fn _panneaux_bande(x0: f64, x1: f64, n: usize, serrer: Serrer) -> (Vec<f64>, Vec<f64>) {
     let t: Vec<f64> = match serrer {
-        Serrer::Deux => linspace(-1.0, 1.0, n).iter().map(|&u| 0.5 * (signe(u) * u.abs().powf(1.5) + 1.0)).collect(),
-        Serrer::Gauche => linspace(0.0, 1.0, n).iter().map(|&u| u * u).collect(),
-        Serrer::Droite => linspace(0.0, 1.0, n).iter().rev().map(|&u| 1.0 - u * u).collect(),
+        Serrer::Deux => linspace(0.0, PI, n).iter().map(|&u| 0.5 * (1.0 - u.cos())).collect(),
+        Serrer::Gauche => linspace(0.0, 1.0, n).iter().map(|&u| u * u * u).collect(),
+        Serrer::Droite => linspace(0.0, 1.0, n).iter().rev().map(|&u| 1.0 - u * u * u).collect(),
     };
     let x: Vec<f64> = t.iter().map(|&t| x0 + (x1 - x0) * t).collect();
     centres_largeurs(&x)
 }
 
-/// Le ruban découpé, panneaux resserrés aux bords.
-///
-/// La charge se concentre aux arêtes — elle y diverge, en théorie. Un
-/// découpage régulier y perdrait la moitié de la charge ; l'exposant 1,5
-/// resserre juste ce qu'il faut.
+/// Le ruban découpé, centré en zéro, panneaux resserrés aux deux bords.
 pub fn _panneaux(largeur: f64, n: usize) -> (Vec<f64>, Vec<f64>) {
-    let x: Vec<f64> = linspace(-1.0, 1.0, n).iter().map(|&u| signe(u) * u.abs().powf(1.5) * (largeur / 2.0)).collect();
-    centres_largeurs(&x)
+    _panneaux_bande(-largeur / 2.0, largeur / 2.0, n, Serrer::Deux)
 }
 
 /// Les charges des panneaux sous chaque second membre.

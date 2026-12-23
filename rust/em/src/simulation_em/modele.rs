@@ -11,10 +11,11 @@
 //     microruban COUVERT, dont eps_eff frole er, passait pour une triplaque ;
 //     la hauteur se deduisait de Z0.racine(eps_eff), qui derive avec la
 //     dispersion de Getsinger. On les donne quand la section les connait.
-//     PAS LA HAUTEUR d'une section coplanaire ou d'un mode de paire : la
-//     regle de Wheeler ne voit alors que le microruban, et la hauteur DEDUITE
-//     -- plus basse -- est celle qui rend le courant resserre sur les aretes
-//     en regard. Ni celle d'une triplaque nettement decentree, que la formule
+//     Une piste bordee de masse part avec ses ecarts : la regle de Wheeler se
+//     derive alors sur sa vraie section. PAS LA HAUTEUR d'un mode de paire, ni
+//     d'une triplaque bordee : la hauteur DEDUITE -- plus basse -- est celle
+//     qui rend le courant resserre sur les aretes en regard. Ni celle d'une
+//     triplaque nettement decentree, que la formule
 //     de Wheeler 1978 suppose centree : la deduction rend mieux l'asymetrie.
 //   · RUGOSITE : par couche de cuivre, dans l'empilage. Zero par defaut, et
 //     zero rend K = 1 exactement. Le ruban prend celle de sa couche, le plan
@@ -225,11 +226,16 @@ pub fn _milieu_causal(z0: f64, eps: f64, er: f64, er_f: f64) -> (f64, f64) {
 
 /// Topologie et hauteur pour `line_losses`, EN METRES. Voir l'en-tete :
 /// la hauteur seulement quand la section est le ruban seul face a son ou
-/// ses plans.
+/// ses plans, et les ecarts a la masse quand elle en borde un microruban.
 pub fn _geometrie_pertes(info: &Json, coplanaire: bool, couple: bool) -> Json {
     let triplaque = info["topo"].as_str() == Some("strip");
     let mut kw = obj! {"topologie" => if triplaque { "triplaque" } else { "micro" }};
-    if coplanaire || couple {
+    // la fiche porte les ecarts en millimetres
+    let (e_g, e_d) = (num(info, "ecart_g") * 1e-3, num(info, "ecart_d") * 1e-3);
+    if coplanaire && !couple && info["topo"].as_str() == Some("micro") && (e_g > 0.0 || e_d > 0.0) {
+        poser(&mut kw, "ecart_g", e_g);
+        poser(&mut kw, "ecart_d", e_d);
+    } else if coplanaire || couple {
         return kw;
     }
     if triplaque {
@@ -261,6 +267,7 @@ pub fn options_pertes(kw: &Json, epaisseur: f64) -> tl::OptionsPertes {
     tl::OptionsPertes {
         epaisseur,
         hauteur: kw["hauteur"].as_f64(),
+        ecarts: (num(kw, "ecart_g"), num(kw, "ecart_d")),
         topologie: kw["topologie"].as_str().map(String::from),
         rugosite_rms: num(kw, "rugosite_rms"),
         modele_rugosite: kw["modele_rugosite"].as_str().unwrap_or(&d.modele_rugosite).to_string(),
@@ -286,7 +293,9 @@ pub fn _ligne_a(z_stat: f64, eps_stat: f64, info: &Json, f: f64, w_m: f64, ep_m:
     let (er_f, td_f) = _dielectrique(er, td, f, opts)?;
     let (z0, eps) = _milieu_causal(z_stat, eps_stat, er, er_f);
     let (eps_f, z_f) = if info["topo"].as_str() == Some("micro") {
-        tl::dispersion_getsinger(z0, eps, er_f, num(info, "h"), f)
+        // la fiche porte les ecarts a la masse coplanaire en millimetres
+        let h = tl::hauteur_dispersion(num(info, "h"), num(info, "ecart_g") * 1e-3, num(info, "ecart_d") * 1e-3);
+        tl::dispersion_getsinger(z0, eps, er_f, h, f)
     } else {
         (eps, z0)
     };
@@ -356,4 +365,26 @@ pub fn _modele_via_resolu(mv: &mut ModeleVia, demande: &str, f_max: f64) -> &'st
         return "ligne";
     }
     "pi"
+}
+
+#[cfg(test)]
+mod essais {
+    use super::*;
+
+    /// Une ligne RF bordee de masse reste adaptee : FR-4 de 1,6 mm, piste de 1 mm, masse a
+    /// 0,2 mm. Getsinger sur la hauteur au plan portait Z0 de 50,6 a 61 ohms a 10 GHz ; la
+    /// solution pleine onde de la section (banc de ligne_mom) donne +1,5 % sur eps_eff.
+    #[test]
+    fn une_coplanaire_ne_se_disperse_pas_comme_un_microruban() {
+        let ligne = |ecart_mm: f64, z: f64, eps: f64| {
+            let info = obj! {"topo" => "micro", "h" => 1.6e-3, "er" => 4.3, "tan_delta" => 0.02, "ecart_g" => ecart_mm, "ecart_d" => ecart_mm};
+            let kw = _geometrie_pertes(&info, ecart_mm > 0.0, false);
+            assert!(kw["hauteur"].as_f64() == Some(1.6e-3) && options_pertes(&kw, 35e-6).ecarts == (ecart_mm * 1e-3, ecart_mm * 1e-3));
+            _ligne_a(z, eps, &info, 10e9, 1e-3, 35e-6, &kw, None).unwrap()
+        };
+        let (eps, z, _, _) = ligne(0.2, 50.6, 2.69);
+        assert!((z / 50.6 - 1.0).abs() < 0.015, "Z0 a 10 GHz : {z}");
+        assert!((eps / (2.69 * 1.0154) - 1.0).abs() < 0.012, "eps_eff a 10 GHz : {eps}");
+        assert!(ligne(0.0, 88.6, 3.007).0 > 3.007 * 1.05, "le microruban nu garde sa dispersion");
+    }
 }
