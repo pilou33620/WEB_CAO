@@ -1,5 +1,7 @@
 //! Les essais : les assertions de python/test/banc-oeil.py qui visent ibis, et la non-regression
-//! contre les references figees de essais/ (tirées de l'ancien python/ibis.py, avant son retrait).
+//! contre les references figees de essais/ (tirées de l'ancien python/ibis.py, avant son retrait ;
+//! liaison_io1, liaison_lin et paire_* refaites en 1.6.0, ou un front n'interrompt plus le
+//! precedent avant son propre retard).
 
 use std::collections::HashMap;
 use std::f64::consts::PI;
@@ -148,7 +150,10 @@ fn les_references_numeriques_du_python() {
     let mut cmds = HashMap::new();
     for (nom, coin) in [("IO1", "typ"), ("IO1", "max"), ("IO2", "min")] {
         let m = &lu.modeles[nom];
-        let t = Tampon::new(m, coin).unwrap();
+        let mut t = Tampon::new(m, coin).unwrap();
+        // les references datent d'un C_comp pris a la colonne du coin ; elles jugent le calcul, et
+        // `le_coin_lent_porte_la_plus_grande_capacite` le choix de la valeur
+        t.c_comp = m.c_comp.unwrap()[crate::coin(coin).unwrap()].unwrap();
         let c = commandes(m, &t, dt).unwrap();
         for (sens, k) in [("montant", &c.montant), ("descendant", &c.descendant)] {
             r.verifier(&format!("ku_{nom}_{coin}_{sens}"), &k.0);
@@ -349,7 +354,7 @@ fn un_fichier_ami_se_lit_et_propose_l_egaliseur() {
     assert!(prop.dfe_prises == Some(5) && prop.dfe_max == Some(0.08), "{prop:?}");
     assert_eq!(prop.ctle.as_ref().unwrap().adc_db, [-9.0, -6.0, -3.0, 0.0]);
     proche(prop.rj.unwrap(), 2e-12, 1e-9, "RJ en quadrature");
-    proche(prop.dj.unwrap(), 5e-12, 1e-9, "DJ");
+    proche(prop.dj.unwrap() * 1e12, 10.0, 1e-9, "DJ, en ps crête à crête");
     assert_eq!(prop.sensibilite, Some(0.02));
     // releve sur ibis.py
     assert_eq!(
@@ -357,10 +362,10 @@ fn un_fichier_ami_se_lit_et_propose_l_egaliseur() {
         "{\"notes\": [\"FFE : 3 prises (rangs -1 à 1) tirées des valeurs par défaut de Model_Specific/TX_FFE/Tap…, ramenées à Σ|c| = 1.\", \
          \"DFE : 5 prise(s) d'après Model_Specific/DFE/Taps, amplitude bornée à 0.08 (lue telle quelle, en volts si le modèle les exprime ainsi).\", \
          \"CTLE : gains continus -9, -6, -3, -0 dB essayés, d'après Model_Specific/CTLE/CTLE_Boost_dB ; pôles SUPPOSÉS (fp1 = débit/4, fp2 = débit) — le .ami ne les donne pas.\", \
-         \"RJ 2 ps rms : Tx_Rj et Rx_Rj en quadrature.\", \"DJ 5 ps c-c : somme de Tx_Dj, Tx_DCD, Rx_Dj et Rx_DCD présents.\"], \
+         \"RJ 2 ps rms : Tx_Rj et Rx_Rj en quadrature.\", \"DJ 10 ps c-c : deux fois la somme de Tx_Dj, Tx_DCD, Rx_Dj et Rx_DCD présents (donnés en demi-crête à crête).\"], \
          \"ffe\": [-0.1, 0.7, -0.2], \"ffe_principal\": 1, \"dfe_prises\": 5, \"dfe_max\": 0.08, \
          \"ctle\": {\"forme\": \"pcie3\", \"fp1\": 2500000000.0, \"fp2\": 10000000000.0, \"adc_db\": [-9.0, -6.0, -3.0, -0.0]}, \
-         \"rj\": 2e-12, \"dj\": 5e-12, \"sensibilite\": 0.02}"
+         \"rj\": 2e-12, \"dj\": 1e-11, \"sensibilite\": 0.02}"
     );
     for (faux, message) in [
         ("(a (b (c)", "Fichier AMI incomplet : parenthèses non équilibrées."),
@@ -625,7 +630,110 @@ fn la_gigue_en_ui_et_l_imbrication_bornee() {
     .unwrap();
     let prop = proposer_egaliseur(Some(&a), None, 10e9).unwrap();
     proche(prop.rj.unwrap(), 1e-12, 1e-9, "RJ 0,01 UI à 10 Gb/s");
-    proche(prop.dj.unwrap(), 5e-12, 1e-9, "DJ 0,05 UI à 10 Gb/s");
+    proche(prop.dj.unwrap() * 1e12, 10.0, 1e-9, "DJ ±0,05 UI à 10 Gb/s, en ps crête à crête");
     let profond = format!("(a {}{}", "(".repeat(100_000), ")".repeat(100_001));
     assert_eq!(lire_ami(&profond, "").unwrap_err().message, "Fichier AMI imbriqué sur plus de 64 niveaux : refusé.");
+}
+
+/// Chacun des quatre parametres reserves de gigue deterministe est une DEMI-crete a crete : une
+/// gigue de +-3 ps vaut 6 ps crete a crete.
+#[test]
+fn les_gigues_reservees_sont_en_demi_crete() {
+    for nom in ["Tx_Dj", "Tx_DCD", "Rx_Dj", "Rx_DCD"] {
+        let a = lire_ami(&format!("(m (Reserved_Parameters ({nom} (Usage Info) (Type Float) (Value 3e-12))))"), "").unwrap();
+        let (tx, rx) = if nom.starts_with("Tx") { (Some(&a), None) } else { (None, Some(&a)) };
+        proche(proposer_egaliseur(tx, rx, 10e9).unwrap().dj.unwrap() * 1e12, 6.0, 1e-9, nom);
+    }
+}
+
+const DT: f64 = 10e-12;
+
+/// Une ligne sans retard, adaptee a la source et ouverte au bout : la tension recue est Ku(t).
+fn liaison_ouverte(cmd: &Commandes) -> Liaison {
+    let (t, _) = tampon_lineaire(50.0, 1.0, 0.0, 200e-12, DT, 0.0).unwrap();
+    let canal = [vec![0.0; 3], vec![1.0, 0.0, 0.0], vec![1.0, 0.0, 0.0], vec![0.0; 3]];
+    Liaison::new(canal, 50.0, DT, t, cmd.clone(), None, 0.0)
+}
+
+fn retarder(k: &KuKd, d: usize) -> KuKd {
+    let r = |v: &Vec<f64>| vec![v[0]; d].into_iter().chain(v.iter().copied()).collect();
+    (r(&k.0), r(&k.1))
+}
+
+/// Le retard commun aux tables V(t) ne deplace que l'instant de l'oeil, meme quand il depasse un
+/// bit ; l'ecart entre les deux sens, lui, elargit les « 1 » d'autant.
+#[test]
+fn un_retard_pur_des_tables_n_interrompt_pas_les_fronts() {
+    let (_, cmd) = tampon_lineaire(50.0, 1.0, 0.0, 200e-12, DT, 0.0).unwrap();
+    let bits = [0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0];
+    let ui = 100;
+    // la somme exacte des fronts de la source lineaire, decales de d_m et d_d
+    let exact = |n: usize, d_m: usize, d_d: usize| -> f64 {
+        let front = |k: &KuKd, i: usize, d: usize| if n < i * ui + d { k.0[0] } else { k.0[(n - i * ui - d).min(k.0.len() - 1)] };
+        let mut ku = 0.0;
+        for i in 1..bits.len() {
+            match bits[i] - bits[i - 1] {
+                1 => ku += front(&cmd.montant, i, d_m) - cmd.montant.0[0],
+                -1 => ku += front(&cmd.descendant, i, d_d) - cmd.descendant.0[0],
+                _ => {}
+            }
+        }
+        ku
+    };
+    for (d_m, d_d) in [(0, 0), (40, 40), (180, 180), (330, 330), (180, 210)] {
+        let c = Commandes { montant: retarder(&cmd.montant, d_m), descendant: retarder(&cmd.descendant, d_d), source: String::new() };
+        let v = liaison_ouverte(&c).simuler(&bits, ui, 1e-9);
+        let ecart = v.1.iter().enumerate().map(|(n, x)| (x - exact(n, d_m, d_d)).abs()).fold(0.0, f64::max);
+        assert!(ecart < 2e-3, "retards {d_m} et {d_d} pas : {ecart} V");
+    }
+}
+
+/// Deux formes d'onde du meme front, dont l'une omet le palier de depart : Ku et Kd se retrouvent
+/// quand meme, car les instants des tables sont communs.
+#[test]
+fn les_formes_d_onde_gardent_leur_origine_commune() {
+    let (r, vcc, rf) = (40.0, 2.0, 50.0);
+    // Ku et Kd voulus : deux rampes d'une ns, Kd en avance de 0,3 ns
+    let rampe = |t: f64, debut: f64| ((t - debut) / 1e-9).clamp(0.0, 1.0);
+    let table = |v_f: f64, depuis: f64| -> Vec<[f64; 4]> {
+        (0..=400).map(|k| depuis + k as f64 * 10e-12)
+            .map(|t| {
+                let (ku, kd) = (rampe(t, 1e-9), 1.0 - rampe(t, 0.7e-9));
+                let v = (ku * vcc / r + v_f / rf) / ((ku + kd) / r + 1.0 / rf);
+                [t, v, v, v]
+            })
+            .collect()
+    };
+    let mut m = lire(&fichier("cmos33.ibs"), "", false).unwrap().modeles["OUT33"].clone();
+    m.refs.clear();
+    m.refs.insert("voltage_range".into(), [Some(vcc); 3]);
+    m.c_comp = Some([Some(0.0); 3]);
+    m.tableaux.clear();
+    let vs = [-100.0, 100.0];
+    m.tableaux.insert("pullup".into(), vs.iter().map(|x| [*x, -x / r, -x / r, -x / r]).collect());
+    m.tableaux.insert("pulldown".into(), vs.iter().map(|x| [*x, x / r, x / r, x / r]).collect());
+    let onde = |v_f: f64, depuis: f64| Onde { r_fixture: Some(rf), v_fixture: Some(v_f), v_fixture_min: None, v_fixture_max: None, c_fixture: None,
+                                             table: table(v_f, depuis), autres: Default::default() };
+    m.montant = vec![onde(0.0, 0.0), onde(vcc, 0.6e-9)];
+    m.descendant = Vec::new();
+    let t = Tampon::new(&m, "typ").unwrap();
+    let cmd = commandes(&m, &t, DT).unwrap();
+    // le sens descendant vient de [Ramp] : le palier commun est retire, on recale sur Ku = 1/2
+    let (ku, kd) = &cmd.montant;
+    let i0 = ku.iter().position(|x| *x >= 0.5).unwrap() as f64;
+    for (i, (u, d)) in ku.iter().zip(kd).enumerate() {
+        let t = 1.5e-9 + (i as f64 - i0) * DT;
+        assert!((u - rampe(t, 1e-9)).abs() < 0.02 && (d - 1.0 + rampe(t, 0.7e-9)).abs() < 0.02, "t = {t:e} : Ku {u}, Kd {d}");
+    }
+}
+
+/// C_comp se range par valeur : le coin lent porte la plus grande, quel que soit l'ordre ecrit.
+#[test]
+fn le_coin_lent_porte_la_plus_grande_capacite() {
+    let mut m = lire(&fichier("cmos33.ibs"), "", false).unwrap().modeles["OUT33"].clone();
+    for (a, b) in [(2e-12, 4e-12), (4e-12, 2e-12)] {
+        m.c_comp = Some([Some(3e-12), Some(a), Some(b)]);
+        let c = |coin: &str| Tampon::new(&m, coin).unwrap().c_comp;
+        assert_eq!((c("typ"), c("min"), c("max")), (3e-12, 4e-12, 2e-12));
+    }
 }

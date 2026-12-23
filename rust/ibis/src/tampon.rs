@@ -1,5 +1,8 @@
 //! Le tampon a un coin donne, ses commandes Ku(t), Kd(t), et la liaison dans le temps.
 
+use std::cell::Cell;
+use std::collections::VecDeque;
+
 use crate::abcd::{plafond, resoudre, somme, MAX_ECHANTILLONS};
 use crate::lecture::{Modele, Onde, Rampe};
 use crate::py::{max, min};
@@ -104,8 +107,17 @@ impl Tampon {
             v_pd: ref_(m, "pulldown_ref", col, 0.0)?,
             v_pc: ref_(m, "power_clamp_ref", col, vr)?,
             v_gc: ref_(m, "gnd_clamp_ref", col, 0.0)?,
+            // La norme range C_comp PAR VALEUR, et non par coin comme les courbes et les fronts :
+            // le tampon lent (min) porte la plus grande, le rapide (max) la plus petite.
             c_comp: match &m.c_comp {
-                Some(c) => c[col].ok_or_else(|| sans_valeur("C_comp"))?,
+                Some(c) => {
+                    let v = |k: usize| c[k].ok_or_else(|| sans_valeur("C_comp"));
+                    match col {
+                        1 => max(v(1)?, v(2)?),
+                        2 => min(v(1)?, v(2)?),
+                        _ => v(0)?,
+                    }
+                }
                 None => 0.0,
             },
             pu: courbe(m, "pullup", col),
@@ -332,15 +344,11 @@ fn taille(n: i64) -> Result<usize, ErreurIbis> {
     Ok(n.max(0) as usize)
 }
 
-/// Une forme d'onde (t, v...) sur une grille reguliere de pas dt.
-fn echantillonner(table: &[[f64; 4]], col: usize, dt: f64, duree: Option<f64>) -> Result<Vec<f64>, ErreurIbis> {
+/// Une forme d'onde (t, v...) sur une grille reguliere de pas dt, de t0 a fin : t0 est
+/// l'origine COMMUNE des tables du modele, car leurs retards relatifs sont physiques.
+fn echantillonner(table: &[[f64; 4]], col: usize, dt: f64, t0: f64, fin: f64) -> Result<Vec<f64>, ErreurIbis> {
     let t: Vec<f64> = table.iter().map(|r| r[0]).collect();
     let v: Vec<f64> = table.iter().map(|r| r[1 + col]).collect();
-    let t0 = t[0];
-    let fin = match duree {
-        None => t[t.len() - 1],
-        Some(d) => t0 + d,
-    };
     let n = taille(plafond((fin - t0) / dt)?.saturating_add(1).max(2))?;
     let tt: Vec<f64> = (0..n).map(|k| t0 + dt * k as f64).collect();
     Ok(interp(&tt, &t, &v))
@@ -366,9 +374,13 @@ fn un_moins(ku: &[f64]) -> Vec<f64> {
     ku.iter().map(|k| 1.0 - k).collect()
 }
 
+fn dernier_instant(o: &Onde) -> f64 {
+    o.table[o.table.len() - 1][0]
+}
+
 /// Ku(t) d'une seule forme d'onde, Kd = 1 - Ku. Voir l'en-tete.
-fn commande_une_onde(tampon: &Tampon, onde: &Onde, col: usize, dt: f64, montant: bool) -> Result<KuKd, ErreurIbis> {
-    let v = echantillonner(&onde.table, col, dt, None)?;
+fn commande_une_onde(tampon: &Tampon, onde: &Onde, col: usize, dt: f64, t0: f64, montant: bool) -> Result<KuKd, ErreurIbis> {
+    let v = echantillonner(&onde.table, col, dt, t0, dernier_instant(onde))?;
     let (r_f, v_f, c_tot) = charge(tampon, onde, col);
     let dvdt = gradient(&v, dt);
     let ku: Vec<f64> = (0..v.len())
@@ -393,14 +405,11 @@ fn commande_une_onde(tampon: &Tampon, onde: &Onde, col: usize, dt: f64, montant:
 }
 
 /// (Ku, Kd) de deux formes d'onde sous deux charges : deux equations.
-fn commande_deux_ondes(tampon: &Tampon, a: &Onde, b: &Onde, col: usize, dt: f64) -> Result<Option<KuKd>, ErreurIbis> {
-    let etendue = |o: &Onde| o.table[o.table.len() - 1][0] - o.table[0][0];
-    let duree = min(etendue(a), etendue(b));
-    let mut va = echantillonner(&a.table, col, dt, Some(duree))?;
-    let mut vb = echantillonner(&b.table, col, dt, Some(duree))?;
-    let n = va.len().min(vb.len());
-    va.truncate(n);
-    vb.truncate(n);
+fn commande_deux_ondes(tampon: &Tampon, a: &Onde, b: &Onde, col: usize, dt: f64, t0: f64) -> Result<Option<KuKd>, ErreurIbis> {
+    let fin = min(dernier_instant(a), dernier_instant(b));
+    let va = echantillonner(&a.table, col, dt, t0, fin)?;
+    let vb = echantillonner(&b.table, col, dt, t0, fin)?;
+    let n = va.len();
     let lignes = [(a, va), (b, vb)].map(|(onde, v)| {
         let dv = gradient(&v, dt);
         (v, dv, charge(tampon, onde, col))
@@ -442,22 +451,23 @@ fn commande_rampe(m: &Modele, col: usize, dt: f64, montant: bool) -> Result<Opti
 
 /// {"montant": (Ku, Kd), "descendant": (Ku, Kd), "source": texte}.
 ///
-/// Les deux tableaux sont echantillonnes au pas dt, depuis le debut du
-/// front. Rend ErreurIbis si le modele ne permet pas de les construire.
+/// Les deux tableaux sont echantillonnes au pas dt, depuis la premiere ligne
+/// de toutes les formes d'onde du modele. Rend ErreurIbis si le modele ne permet pas de les construire.
 pub fn commandes(m: &Modele, tampon: &Tampon, dt: f64) -> Result<Commandes, ErreurIbis> {
     let col = crate::coin(&tampon.coin).unwrap_or(0);
+    let t0 = m.montant.iter().chain(&m.descendant).filter(|o| o.table.len() >= 2).map(|o| o.table[0][0]).fold(f64::INFINITY, min);
     let mut sources = Vec::new();
     let mut un_sens = |sens: &str, liste: &[Onde], montant: bool| -> Result<KuKd, ErreurIbis> {
         let liste: Vec<&Onde> = liste.iter().filter(|o| o.table.len() >= 2).collect();
         let mut k = None;
         if liste.len() >= 2 {
-            k = commande_deux_ondes(tampon, liste[0], liste[1], col, dt)?;
+            k = commande_deux_ondes(tampon, liste[0], liste[1], col, dt, t0)?;
             if k.is_some() {
                 sources.push(format!("{sens} : deux formes d'onde"));
             }
         }
         if let (None, Some(o)) = (&k, liste.first()) {
-            k = Some(commande_une_onde(tampon, o, col, dt, montant)?);
+            k = Some(commande_une_onde(tampon, o, col, dt, t0, montant)?);
             sources.push(format!("{sens} : une forme d'onde (Kd = 1 − Ku)"));
         }
         if k.is_none() {
@@ -473,8 +483,17 @@ pub fn commandes(m: &Modele, tampon: &Tampon, dt: f64) -> Result<Commandes, Erre
             )
         })
     };
-    let montant = un_sens("montant", &m.montant, true)?;
-    let descendant = un_sens("descendant", &m.descendant, false)?;
+    let mut montant = un_sens("montant", &m.montant, true)?;
+    let mut descendant = un_sens("descendant", &m.descendant, false)?;
+    // Un sens en formes d'onde, l'autre en [Ramp], qui ne dit aucun retard : celui de la table ne
+    // se compare a rien, il tombe.
+    if sources.iter().any(|s| s.contains("[Ramp]")) {
+        for k in [&mut montant, &mut descendant] {
+            let r = repos(k);
+            k.0.drain(..r);
+            k.1.drain(..r);
+        }
+    }
     Ok(Commandes { montant, descendant, source: sources.join(" ; ") })
 }
 
@@ -571,12 +590,88 @@ fn depart(cmd: &Commandes, dt: f64, sens: Front, ku_actuel: f64) -> f64 {
     premier(ku, a, b, min(x, 1.0)) as f64 * dt
 }
 
+/// Le nombre de pas ou Ku et Kd n'ont pas encore quitte leur valeur de depart, a 1 % pres : le
+/// retard que la table porte avant son front.
+fn repos(k: &KuKd) -> usize {
+    let bouge = |i: &usize| (k.0[*i] - k.0[0]).abs() > 0.01 || (k.1[*i] - k.1[0]).abs() > 0.01;
+    (1..k.0.len()).find(bouge).map_or(0, |i| i - 1)
+}
+
+impl Commandes {
+    /// Un front est-il coupe par le suivant, un bit plus tard ? (Pas etabli a 10 % pres quand
+    /// l'autre sens commence a bouger.)
+    pub fn fronts_coupes(&self, dt: f64, ui: f64) -> bool {
+        let etabli = |k: &KuKd| {
+            let fin = k.0[k.0.len() - 1];
+            k.0.iter().rposition(|x| (x - fin).abs() > 0.1).map_or(0, |i| i + 1)
+        };
+        let coupe = |a: &KuKd, b: &KuKd| etabli(a) as f64 * dt > ui + repos(b) as f64 * dt;
+        coupe(&self.montant, &self.descendant) || coupe(&self.descendant, &self.montant)
+    }
+}
+
+/// L'etat des commandes d'un tampon au fil des pas.
+///
+/// UN RETARD PUR N'INTERROMPT RIEN : un basculement n'agit qu'une fois passe le retard que sa table
+/// porte (`repos`) ; d'ici la, le front precedent continue, et plusieurs basculements peuvent
+/// attendre quand ce retard depasse un bit.
+struct Pilote<'a> {
+    cmd: &'a Commandes,
+    dt: f64,
+    etat_bas: bool,
+    sens: Option<Front>,
+    t_front: f64,
+    ku: f64,
+    /// (front, temps ecoule depuis son basculement)
+    attente: VecDeque<(Front, f64)>,
+    repos: [f64; 2],
+}
+
+impl<'a> Pilote<'a> {
+    fn new(cmd: &'a Commandes, dt: f64, etat_bas: bool) -> Pilote<'a> {
+        let repos = [&cmd.montant, &cmd.descendant].map(|k| repos(k) as f64 * dt);
+        Pilote { cmd, dt, etat_bas, sens: None, t_front: 0.0, ku: k_de(cmd, dt, etat_bas, None, 0.0).0, attente: VecDeque::new(), repos }
+    }
+
+    /// (Ku, Kd) au pas suivant ; `ev` : le front qui bascule a ce pas, et depuis combien de temps.
+    fn pas(&mut self, ev: Option<(Front, f64)>) -> (f64, f64) {
+        let (cmd, dt) = (self.cmd, self.dt);
+        if self.sens.is_some() {
+            self.t_front += dt;
+        }
+        for a in &mut self.attente {
+            a.1 += dt;
+        }
+        self.attente.extend(ev);
+        while let Some(&(f, t)) = self.attente.front() {
+            let r = self.repos[f as usize];
+            if t < r {
+                break;
+            }
+            self.attente.pop_front();
+            self.sens = Some(f);
+            self.t_front = max(depart(cmd, dt, f, self.ku), r) + (t - r);
+        }
+        let (mut ku, mut kd) = k_de(cmd, dt, self.etat_bas, self.sens, self.t_front);
+        // Le moins de 1 % que les fronts en attente ont deja fait : sans lui, un saut.
+        for &(f, t) in &self.attente {
+            let (k, k0) = (k_de(cmd, dt, false, Some(f), t), k_de(cmd, dt, false, Some(f), 0.0));
+            (ku, kd) = (ku + k.0 - k0.0, kd + k.1 - k0.1);
+        }
+        self.ku = ku;
+        (ku, kd)
+    }
+}
+
 fn borne(d: f64) -> f64 {
     // Pas borne : une diode qui s'ouvre fait des sauts de pente, et
     // un Newton nu y oscille.
     let lim = 0.5;
     max(-lim, min(lim, d))
 }
+
+// Le dernier pas de Newton au-dela duquel une resolution compte pour un echec, en volts.
+const RESTE_ADMIS: f64 = 1e-6;
 
 /// Un tampon emetteur, un canal en ondes, des diodes de reception.
 ///
@@ -596,12 +691,14 @@ pub struct Liaison {
     pub rx: Option<Tampon>,
     pub v_ref: f64,
     pub s0: [f64; 4],
+    /// les pas ou le Newton s'est arrete sans converger
+    pub echecs: Cell<usize>,
 }
 
 impl Liaison {
     pub fn new(canal: [Vec<f64>; 4], r0: f64, dt: f64, emetteur: Tampon, cmd: Commandes, recepteur: Option<Tampon>, v_ref: f64) -> Liaison {
         let s0 = [0, 1, 2, 3].map(|q| canal[q][0]);
-        Liaison { l: canal[0].len(), s: canal, r0, dt, em: emetteur, cmd, rx: recepteur, v_ref, s0 }
+        Liaison { l: canal[0].len(), s: canal, r0, dt, em: emetteur, cmd, rx: recepteur, v_ref, s0, echecs: Cell::new(0) }
     }
 
     /// La tension a la broche du recepteur, un echantillon par pas, pour
@@ -615,8 +712,9 @@ impl Liaison {
         let dt = self.dt;
         let l = self.l;
         // -- le point de repos du premier bit -------------------------------
-        let mut etat_bas = bits[0] == 0;
+        let etat_bas = bits[0] == 0;
         let (ku0, kd0) = k_de(&self.cmd, dt, etat_bas, None, 0.0);
+        let mut pilote = Pilote::new(&self.cmd, dt, etat_bas);
         let s_dc = [0, 1, 2, 3].map(|q| somme(&self.s[q]));
         // Le continu : pas de C_comp (v_prec absent), les reponses sommees.
         let (mut a1, mut a2) = self.newton(ku0, kd0, 0.0, 0.0, &s_dc, None, None);
@@ -625,23 +723,14 @@ impl Liaison {
         let mut v1_prec = a1 + s_dc[0] * a1 + s_dc[1] * a2;
         let mut v2_prec = a2 + s_dc[2] * a1 + s_dc[3] * a2;
         let (mut v1, mut v2) = (Vec::with_capacity(n_pas), Vec::with_capacity(n_pas));
-        let (mut sens, mut t_front, mut ku_cour) = (None, 0.0, ku0);
         // Les noyaux renverses, pour l'histoire : sum_k>=1 s[k] a[n-k].
         let histoire = |q: usize, a: &[f64], n: usize| -> f64 {
             self.s[q][1..].iter().rev().zip(&a[n..n + l - 1]).map(|(h, x)| h * x).sum()
         };
         for n in 0..n_pas {
             let (ib, ph) = (n / spu_sim, n % spu_sim);
-            if ph == 0 && ib > 0 && bits[ib] != bits[ib - 1] {
-                let f = if bits[ib] != 0 { Front::Montant } else { Front::Descendant };
-                sens = Some(f);
-                t_front = depart(&self.cmd, dt, f, ku_cour);
-                etat_bas = bits[ib] == 0;
-            } else if sens.is_some() {
-                t_front += dt;
-            }
-            let (ku, kd) = k_de(&self.cmd, dt, etat_bas, sens, t_front);
-            ku_cour = ku;
+            let bascule = ph == 0 && ib > 0 && bits[ib] != bits[ib - 1];
+            let (ku, kd) = pilote.pas(bascule.then_some((if bits[ib] != 0 { Front::Montant } else { Front::Descendant }, 0.0)));
             let j = n + l - 1;
             let h1 = histoire(0, &aa1, n) + histoire(1, &aa2, n);
             let h2 = histoire(2, &aa1, n) + histoire(3, &aa2, n);
@@ -663,6 +752,7 @@ impl Liaison {
         let cc = if v_prec.is_some() { self.em.c_comp } else { 0.0 };
         let v1_prec = v_prec.map_or(0.0, |v| v.0);
         let (mut a1, mut a2) = a.unwrap_or((0.0, 0.0));
+        let mut reste = f64::INFINITY;
         for _ in 0..60 {
             let b1 = s[0] * a1 + s[1] * a2 + h1;
             let b2 = s[2] * a1 + s[3] * a2 + h2;
@@ -691,9 +781,13 @@ impl Liaison {
             let d2 = borne((j11 * f2 - j21 * f1) / det);
             a1 -= d1;
             a2 -= d2;
-            if d1.abs() < 1e-10 && d2.abs() < 1e-10 {
+            reste = max(d1.abs(), d2.abs());
+            if reste < 1e-10 {
                 break;
             }
+        }
+        if !(reste < RESTE_ADMIS) {
+            self.echecs.set(self.echecs.get() + 1);
         }
         (a1, a2)
     }
@@ -720,6 +814,8 @@ pub struct LiaisonPaire {
     s0_1: [f64; 4],
     s0_2: [f64; 4],
     lin_2: Option<[[f64; 2]; 2]>,
+    /// les pas ou le Newton s'est arrete sans converger
+    pub echecs: Cell<usize>,
 }
 
 impl LiaisonPaire {
@@ -760,6 +856,7 @@ impl LiaisonPaire {
             s0_1: [s0[0][0], s0[0][1], s0[1][0], s0[1][1]],
             s0_2: [s0[2][2], s0[2][3], s0[3][2], s0[3][3]],
             lin_2,
+            echecs: Cell::new(0),
         })
     }
 
@@ -794,14 +891,12 @@ impl LiaisonPaire {
         }
         let (dt, l) = (self.dt, self.l);
         let ev = self.evenements(bits, spu_sim, n_pas);
-        let mut etat_bas = [bits[0] == 0, bits[0] == 1];
-        let mut sens = [None, None];
-        let mut t_front = [0.0, 0.0];
+        let etat_bas = [bits[0] == 0, bits[0] == 1];
+        let mut pilotes = [0, 1].map(|x| Pilote::new(&self.cmd[x], dt, etat_bas[x]));
         let (mut ku, mut kd) = ([0.0, 0.0], [0.0, 0.0]);
         for x in 0..2 {
             (ku[x], kd[x]) = k_de(&self.cmd[x], dt, etat_bas[x], None, 0.0);
         }
-        let mut ku_cour = ku;
         let s_dc: [[f64; 4]; 4] = std::array::from_fn(|i| std::array::from_fn(|j| somme(&self.s[i][j])));
         let fois = |s: &[[f64; 4]; 4], a: &[f64; 4]| -> [f64; 4] { std::array::from_fn(|i| (0..4).map(|j| s[i][j] * a[j]).sum()) };
         let mut a = self.newton(&ku, &kd, &[0.0; 4], &s_dc, None, None);
@@ -810,15 +905,7 @@ impl LiaisonPaire {
         let mut v_prec: [f64; 4] = std::array::from_fn(|i| a[i] + sa[i]);
         for n in 0..n_pas {
             for x in 0..2 {
-                if let Some((f, avance)) = ev[x][n] {
-                    sens[x] = Some(f);
-                    t_front[x] = depart(&self.cmd[x], dt, f, ku_cour[x]) + avance;
-                    etat_bas[x] = f == Front::Descendant;
-                } else if sens[x].is_some() {
-                    t_front[x] += dt;
-                }
-                (ku[x], kd[x]) = k_de(&self.cmd[x], dt, etat_bas[x], sens[x], t_front[x]);
-                ku_cour[x] = ku[x];
+                (ku[x], kd[x]) = pilotes[x].pas(ev[x][n]);
             }
             let j = n + l - 1;
             // LE NOYAU A PLAT : l'histoire A[j-L+1:j] (L-1 lignes, 4 colonnes)
@@ -918,6 +1005,7 @@ impl LiaisonPaire {
         let mut a = a.copied().unwrap_or([0.0; 4]);
         let un = |i: usize, j: usize| if i == j { 1.0 } else { 0.0 };
         let (mut i, mut g) = ([0.0; 4], [0.0; 4]);
+        let mut reste = f64::INFINITY;
         for _ in 0..60 {
             let b: [f64; 4] = std::array::from_fn(|r| (0..4).map(|c| s[r][c] * a[c]).sum::<f64>() + h[r]);
             let v: [f64; 4] = std::array::from_fn(|r| a[r] + b[r]);
@@ -942,9 +1030,13 @@ impl LiaisonPaire {
             for r in 0..4 {
                 a[r] -= d[r];
             }
-            if d.iter().all(|x| x.abs() < 1e-10) {
+            reste = d.iter().fold(0.0, |m, x| max(m, x.abs()));
+            if reste < 1e-10 {
                 break;
             }
+        }
+        if !(reste < RESTE_ADMIS) {
+            self.echecs.set(self.echecs.get() + 1);
         }
         a
     }
