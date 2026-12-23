@@ -418,6 +418,8 @@ pub fn _matrices_bloc(couches: &[Json], seg: &Troncon, presents: &[Json], conduc
 
 /// (Kb, Kf) de l'agresseur `a` vers la victime `v`, tires de [C] et [L] et de rien d'autre.
 ///
+/// CONVENTION : (a, v) = (AGRESSEUR, VICTIME), dans cet ordre ; Lm / l[a][a] et Cm / c[v][v].
+///
 /// REND (0, 0) QUAND LA SECTION N'A PAS ETE RESOLUE -- les matrices sont
 /// alors diagonales --, et ce zero-la n'est pas une mesure de decouplage. Le
 /// distinguer est le travail de l'appelant : `mesure`, sur chaque bloc, et

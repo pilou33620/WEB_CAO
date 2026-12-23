@@ -863,6 +863,24 @@ fn des_largeurs_inegales_ne_fabriquent_pas_de_fext() {
     }
 }
 
+/// LA CONVENTION (agresseur, victime) de `coefficients_couple`, prouvee sans aucune reference.
+///
+/// Milieu homogene, largeurs 0,5 / 0,15 mm : Kf = 0 dans les deux sens ecarte le melange des
+/// deux diagonales ; la reciprocite, Kb(A vers B).Z0A = Kb(B vers A).Z0B (tension de la victime
+/// rapportee a celle de l'agresseur), ecarte l'echange des deux roles, qui annule aussi Kf.
+fn la_convention_agresseur_victime_est_reciproque() {
+    let mut geo = j(r#"{"kind": "strip", "t": 1e-6, "epsilon_r": 4.3, "b": 0.5e-3, "y0": 0.25e-3}"#);
+    poser(&mut geo, "conducteurs", vec![obj! {"w" => 0.5e-3, "x" => 0.0}, obj! {"w" => 0.15e-3, "x" => 0.525e-3}]);
+    let r = tl::solve_multiline(&geometrie(&geo)).unwrap();
+    let rang = |e: usize| r.ordre.iter().position(|x| *x == e).unwrap();
+    let (a, b) = (rang(0), rang(1));
+    let ((kb_ab, kf_ab), (kb_ba, kf_ba)) = (ct::coefficients_couple(&r.c, &r.l, a, b), ct::coefficients_couple(&r.c, &r.l, b, a));
+    assert!(kf_ab.abs() < 1e-4 && kf_ba.abs() < 1e-4, "Kf {kf_ab} et {kf_ba}");
+    let (z_a, z_b) = (r.lignes[a].z0, r.lignes[b].z0);
+    assert!(z_b > 1.5 * z_a, "{z_a} {z_b}");
+    assert!((kb_ab * z_a / (kb_ba * z_b) - 1.0).abs() < 1e-3, "{kb_ab}.{z_a} et {kb_ba}.{z_b}");
+}
+
 /// Trois pistes de 0,15 mm sur In1, en triplaque : A et B selectionnees, V collee a B.
 fn doc_trois(y_b: f64, y_v: f64, distance_max: f64) -> Json {
     let mut d = doc_triplaque(0.15, y_b - 0.15, 1e-9);
@@ -1093,6 +1111,8 @@ pub fn banc() {
       le_mode_simple_retrouve_la_triplaque_exacte);
     T("des largeurs inegales : FEXT nul en triplaque, Kb rapporte a l'agresseur",
       des_largeurs_inegales_ne_fabriquent_pas_de_fext);
+    T("coefficients_couple(agresseur, victime) : Kf nul et reciprocite a largeurs inegales",
+      la_convention_agresseur_victime_est_reciproque);
     T("une victime collee au second agresseur est vue, et le verdict la suit",
       une_victime_du_second_agresseur_est_vue_et_jugee);
     T("une victime des deux cotes garde son passage serre, dans tout ordre",
