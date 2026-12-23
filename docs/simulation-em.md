@@ -307,8 +307,8 @@ l'analyse géométrique complétée par un front.
 La coupe de chaque **bloc** du parcours — une portion où les voisines et leurs
 écarts ne changent pas — est résolue par la méthode des moments
 (`rust/ligne_mom`) à partir du design (IPC-2581 ou éditeur PCB) : **[C]**
-et **[L]**, soit C11 (la diagonale de Maxwell, capacité totale), L11 et les
-mutuelles Cm, Lm. La vitesse est `v = c0 / √ε_eff` avec `ε_eff = C11 / C11(vide)`
+et **[L]**, soit les capacités totales (la diagonale de Maxwell), les selfs et
+les mutuelles Cm, Lm. La vitesse est `v = c0 / √ε_eff` avec `ε_eff = C11 / C11(vide)`
 — égale à `1/√(L11·C11)` pour une ligne seule, sans le biais que ce produit de
 deux diagonales prend dès qu'il y a couplage. **T_d** est le retard de la
 victime le long du **couplage**, sommé bloc par bloc.
@@ -339,16 +339,23 @@ longement : la section retombe sur la masse coplanaire seule, plus couplée.
 
 | grandeur | formule |
 | --- | --- |
-| couplage géométrique pur | `k_total = ½ (Cm/C11 + Lm/L11)` |
+| couplage géométrique pur | `k_total = ½ (Cm/Cv + Lm/La)` |
 | NEXT saturé | `Kb = k_total / 2` |
 | NEXT, `2·T_d ≥ t_r` (longement long) | `NEXT = Kb` |
 | NEXT, `2·T_d < t_r` (longement court) | `NEXT = Kb · 2·T_d / t_r` |
-| FEXT | `FEXT = |Kf| · T_d / t_r`, avec `Kf = ½ (Lm/L11 − Cm/C11)` |
+| FEXT | `FEXT = |Kf| · T_d / t_r`, avec `Kf = ½ (Lm/La − Cm/Cv)` |
+
+**Cv est la capacité totale de la VICTIME, La la self de l'AGRESSEUR** (depuis
+`crosstalk` 4.7.0) : le bruit naît de `Lm·dI_agresseur/dt` et de
+`Cm·dV_agresseur/dt` sur l'impédance de la victime. À largeurs égales les deux
+pistes ont les mêmes ; à largeurs inégales le couplage n'est pas symétrique :
+une piste large bruite une piste fine plus que l'inverse, dans le rapport de
+leurs selfs.
 
 Quand l'écart varie le long du longement, chaque bloc compte pour son propre
 Kb : `NEXT = min(Kb_max, Σ Kb·2·dT / t_r)`, ce qui redonne exactement les deux
 cas ci-dessus pour un couplage uniforme. En stripline homogène,
-`Cm/C11 = Lm/L11` et le FEXT s'annule ; en microruban, la différence de vitesse
+`Cm/Cv = Lm/La`, quelles que soient les largeurs, et le FEXT s'annule ; en microruban, la différence de vitesse
 entre les modes pair et impair donne un FEXT bien réel.
 
 #### Les pertes R et G (option)
@@ -500,6 +507,8 @@ fenêtre), cavité sans fin hors de la fenêtre, finesse bornée par le
 maillage, tout vide du plan dans la fenêtre compté. La règle *diaphonie* de
 la vérification de carte fait la même résolution sur l'image des plans
 qu'elle a déjà, une par couple et par fente (la mutuelle sert aux deux sens).
+Une fente qui coupe le plan de bord à bord **dans l'image** n'y laisse aucun
+chemin au retour : elle prend le modèle d'Ott, détour plafonné à 30 mm.
 
 #### La somme des agresseurs
 
@@ -512,6 +521,11 @@ leur côté :
 - **quadratique** : la racine de la somme des carrés (*power sum*) — des
   agresseurs indépendants, ce que rend un scanner comme SIwave en mode RSS
 (*À vérifier* : comportement d'un outil externe, non confirmé ici).
+
+Quand **plusieurs nets** sont sélectionnés, chacun est analysé sur son propre
+parcours : la ligne d'une victime commune donne la paire la plus longée et la
+somme les compte tous ; une victime que seul le second atteint a sa ligne,
+« victime ← agresseur ». La carte locale, elle, reste celle du premier.
 
 La somme a son propre statut, aux mêmes seuils, et **le statut de la paire
 la compte** : une victime qu'aucun agresseur ne met seul en orange peut y
@@ -551,6 +565,8 @@ lequel elle se produit), le longement, l'écart et la couche.
   formules et les mêmes seuils — et la **même section** : une piste de garde ou
   une voisine qui longe le couple sur la même couche est posée avec lui (garde
   cousue à 0 V, non cousue flottante), comme dans l'analyse de piste. Le
+  travail est borné en nombre de sections : au-delà, les paires les plus
+  serrées sont chiffrées et la fiche annonce un résultat **partiel**. Le
   tableau montre d'office les paires orange et rouges (une case affiche aussi
   les vertes) ; un clic sur une ligne centre la vue sur la paire.
 
@@ -873,7 +889,7 @@ nom (LNA_EN pris pour du RF) se voit là.
 | Règle | Ce qu'elle juge | Comment |
 | :--- | :--- | :--- |
 | chemins de retour | chaque via de signal qui change de plan de référence | Même moteur que Current Return Path (`simulation_em`) : plans et leur net au droit du via, vias de masse retenus, inductance de boucle, traversée de cavité quand les plans sont de nets différents — par le modèle modal de la PI (`ligne_mom.cavite_modale` : modes TM, queue inductive, complément de Schur) dès que la page envoie `cavite_rect` et `ponts_carte`, le via au port 0 et chaque pont de la carte (direct, ou chaîne de 0 Ω `ponts_indirects`) à sa position ; et, quand elle envoie aussi `cavite_grille` (le recouvrement balayé en cellules de 0,5 mm), sur sa FORME RÉELLE (`ligne_mom.cavite_grille` : réseau L-C de la paire de plans, modes propres par scipy, queue inductive exacte, correction de Peaceman ; pas choisi selon la taille (`simPasGrille`, 0,25 à 1 mm) et contrôle de convergence au pas double ; bords extérieurs avec leur capacité de débordement (Hammerstad) et leur rayonnement, sommé de façon cohérente sur la sphère par paquets de faces de 2 mm, qui donne le Q de rayonnement de chaque mode et une estimation CISPR 32 du champ que la cavité rayonne (`_rayonnement_cavite`, cavité seule) ; les îlots du recouvrement reliés à la cavité par la self équivalente du réseau multicouche de leurs deux nets (`simReseauNets` côté page, `_liens_par_reseau` côté serveur : plans lus par couverture, pistes, perçages ; 1 nH/mm à défaut), chaque îlot relié aux points où le courant le quitte vraiment (jusqu'à quatre liens), sa self de boucle comptée en PEEC le long du chemin (selfs partielles et mutuelles de Neumann, l'aller et le retour de signes opposés ; la plus petite de la PEEC et de la somme, toutes deux majorantes), et la fourchette du pic quand le via est sur un îlot, du couplage parfait (√L_A − √L_B)² à aucun couplage L_A + L_B. Les envois gros partent en gzip, la grille d'une cavité une seule fois (`simCorpsJson`). Les ponts portent les parasites de la PI (`simPDNParasitesCapa`, `simPDNInductanceMontage`). Toutes les fréquences se résolvent d'un coup (`impedance_traversee_vec`) ; les vias hors parcours chiffrent leur traversée. Le modèle localisé, avec son pont supposé au rayon, n'est plus qu'un repli. Verdict : le pire de la réflexion \|Γ\| = \|Z\| / \|Z + 2Z₀\| (5 % / 10 %) et de la distance du retour face à λ/20 dans le diélectrique (λ/10 pour condamner). Le message donne le front le plus raide que le via supporte |
-| diaphonie | chaque couple de pistes voisines de nets différents, même couche ou couches voisines superposées | Niveau 2 : section à deux conducteurs résolue par la méthode des moments à l'écart réel ; k_total = ½(Cm/C11 + Lm/L11), NEXT = min(Kb max, Σ Kb·2T_d/t_r), FEXT = \|Σ Kf·T_d\| / t_r sous le **t_r global** ; vert < 3 %, orange (vigilance) jusqu'à 7 %, rouge (critique) au-delà, NEXT et FEXT chacun leur statut. Une fente du plan franchie par les deux pistes (image des plans sous la portion en regard) ajoute l'impédance commune du retour **résolu** (`crosstalk.peec_fente`, plan intact dessous, vias de masse et victime sur la couche voisine compris), Ott en repli au-delà de six résolutions et en borne haute de la fourchette. Une garde est jugée cousue d'après les perçages ; un document qui n'en porte aucun la suppose tenue, comme l'onglet Crosstalk, et le note. Hors jeu : la masse, les alimentations (sauf un nœud de découpage), les deux moitiés d'une paire différentielle |
+| diaphonie | chaque couple de pistes voisines de nets différents, même couche ou couches voisines superposées | Niveau 2 : section à deux conducteurs résolue par la méthode des moments à l'écart réel ; k_total = ½(Cm/Cv + Lm/La), NEXT = min(Kb max, Σ Kb·2T_d/t_r), FEXT = \|Σ Kf·T_d\| / t_r sous le **t_r global** ; vert < 3 %, orange (vigilance) jusqu'à 7 %, rouge (critique) au-delà, NEXT et FEXT chacun leur statut. Une fente du plan franchie par les deux pistes (image des plans sous la portion en regard) ajoute l'impédance commune du retour **résolu** (`crosstalk.peec_fente`, plan intact dessous, vias de masse et victime sur la couche voisine compris), Ott en repli au-delà de six résolutions et en borne haute de la fourchette. Une garde est jugée cousue d'après les perçages ; un document qui n'en porte aucun la suppose tenue, comme l'onglet Crosstalk, et le note. Hors jeu : la masse, les alimentations (sauf un nœud de découpage), les deux moitiés d'une paire différentielle |
 | impédance | chaque net de signal | Chaque section (couche, largeur, écarts à la masse coplanaire mesurés dans le cuivre de la couche) par `solve_line` : Z₀, v, C' ; R, L, C, T_d du net. Chaque tronçon réfléchit \|Z − Z_réf\| / (Z + Z_réf) · min(1, 2T_d / t_r), Z_réf la cible pour Horloge, Rapide, RF, l'impédance dominante du net sinon (5 % / 10 %) |
 | fentes | chaque piste de signal au-dessus d'un vide de son plan de référence | Détours d1, d2 le long de la normale (30 mm au plus), impédance de fente d'Ott (`rf_reseau.z_fente`), \|Γ\| comme un via ; dégagement du propre via exclu ; une ligne par net et par plan |
 | couture | chaque cavité entre deux couches d'une même masse | Plus grand trou sans via par transformée de distance (`scipy.ndimage`), pas équivalent √2 · d_max face à λ/20 au genou du front le plus rapide de la carte (λ/10 pour condamner) |
