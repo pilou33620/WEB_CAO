@@ -67,17 +67,17 @@ Plus deux lignes d'étalonnage, de même largeur et avec les mêmes embases :
 
 ### Prévisions de WEB_CAO
 
-`cargo run -p outils --bin banc-crosstalk-mesure` (rampe linéaire de durée t_r, sans pertes ; NEXT / FEXT en % de l'agresseur) :
+`cargo run -p outils --bin banc-crosstalk-mesure` (`crosstalk` 4.7.0 ; rampe linéaire de durée t_r, sans pertes ; NEXT / FEXT en % de l'agresseur) :
 
 | Cas | t_r 0,5 ns | 1 ns | 2,5 ns | 5 ns | 10 ns |
 |---|---|---|---|---|---|
-| 1 | 4,44 / 3,64 | 4,44 / 1,82 | 2,20 / 0,73 | 1,10 / 0,36 | 0,55 / 0,18 |
-| 2 | 0,90 / 1,41 | 0,90 / 0,70 | 0,45 / 0,28 | 0,22 / 0,14 | 0,11 / 0,07 |
+| 1 | 4,41 / 3,93 | 4,41 / 1,97 | 2,16 / 0,79 | 1,08 / 0,39 | 0,54 / 0,20 |
+| 2 | 0,90 / 1,44 | 0,90 / 0,72 | 0,44 / 0,29 | 0,22 / 0,14 | 0,11 / 0,07 |
 | 3 | 0,58 / 0,86 | 0,58 / 0,43 | 0,29 / 0,17 | 0,14 / 0,09 | 0,07 / 0,04 |
-| 4 | 8,43 / 8,91 | 4,56 / 4,35 | 1,89 / 1,73 | 0,95 / 0,86 | 0,47 / 0,43 |
-| 4b | 4,61 / 3,38 | 2,31 / 1,69 | 0,92 / 0,68 | 0,46 / 0,34 | 0,23 / 0,17 |
+| 4 | 8,43 / 8,95 | 4,56 / 4,37 | 1,88 / 1,74 | 0,94 / 0,87 | 0,47 / 0,43 |
+| 4b | 4,53 / 3,40 | 2,26 / 1,70 | 0,91 / 0,68 | 0,45 / 0,34 | 0,23 / 0,17 |
 
-Le cas 4 est la somme des lignes couplées (celles du cas 2, 0,90 / 0,69 à 1 ns) et du **terme d'impédance commune de la fente**. Depuis `crosstalk` 4.6.0 (option B), la page envoie l'image du cuivre des plans autour du franchissement, et le serveur y **résout** le courant de retour (PEEC quasi statique au genou du front : selfs partielles des mailles, capacité entre plans, vias de masse) : self du détour ≈ 4,3 nH, d'où **+3,66 % en NEXT comme en FEXT à 1 ns**, inversement proportionnel au front. Le modèle d'Ott de la 4.5.0 (self ≈ 17 nH, +10,97 %, fourchette 9,2 à 16,7 %) suppose un détour en demi-boucle ; sur une fente étroite, les deux bords portent des courants opposés qui se compensent, et il surestime d'un facteur trois. Il reste la **borne haute de la fourchette (3,7 à 16,7 %)** : la mesure départagera les deux modèles. Pour le **4b**, une part du retour passe par L3 (couplage des deux plans, capacité de la cavité, vias de masse voisins) : le terme existe, **+0,97 % à 1 ns**, et s'ajoute aux lignes calculées sur L3.
+Le cas 4 est la somme des lignes couplées (celles du cas 2, 0,90 / 0,71 à 1 ns) et du **terme d'impédance commune de la fente**. Depuis `crosstalk` 4.6.0 (option B), la page envoie l'image du cuivre des plans autour du franchissement, et le serveur y **résout** le courant de retour (PEEC quasi statique au genou du front : selfs partielles des mailles, capacité entre plans, vias de masse) : self du détour ≈ 4,3 nH, d'où **+3,66 % en NEXT comme en FEXT à 1 ns**, inversement proportionnel au front. Le modèle d'Ott de la 4.5.0 (self ≈ 17 nH, +10,97 %, fourchette 9,2 à 16,7 %) suppose un détour en demi-boucle ; sur une fente étroite, les deux bords portent des courants opposés qui se compensent, et il surestime d'un facteur trois. Il reste la **borne haute de la fourchette (3,7 à 16,7 %)** : la mesure départagera les deux modèles. Pour le **4b**, une part du retour passe par L3 (couplage des deux plans, capacité de la cavité, vias de masse voisins) : le terme existe, **+0,95 % à 1 ns**, et s'ajoute aux lignes calculées sur L3.
 
 L'image des plans des cas 4 et 4b (`docs-sim/cas4.json`, `cas5.json`) a été calculée depuis les zones et les découpes de la carte, avec la règle de la page (cuivre de masse moins découpes), faute de Playwright sur le poste ; `exporter-docs-sim.js` la produit d'elle-même au prochain export.
 
@@ -157,7 +157,7 @@ Ordre de lecture conseillé :
 3. **les cas 1 et 2** : le moteur MoM et les formules du niveau 2. Les trois sources doivent s'accorder à 1 ou 2 dB près ;
 4. **le cas 3 contre le cas 2** : ce que la garde retire. WEB_CAO prévoit −3,8 dB ;
 5. **le cas 4 contre le cas 2** : ce que la fente ajoute. WEB_CAO prévoit **+3,7 % à 1 ns** par le retour résolu (option B, PEEC), et Ott **+11 %** : la fourchette va de l'un à l'autre. C'est ce que la mesure doit trancher ; un écart de plus de 3 dB aux deux appelle une référence pleine onde.
-6. **le cas 4b contre le cas 4** : fente sur un seul plan contre sur les trois. WEB_CAO prévoit pour le 4b 2,31 % de NEXT à 1 ns : le Kb local de la portion où le retour passe sur L3 (1,34 %) **et**, depuis `crosstalk` 4.6.0, le terme du détour résolu avec L3 dessous (+0,97 %), environ quatre fois plus petit que celui du 4. Si le 4b mesure autant que le 4, L3 ne ferme pas le retour aussi bien que le modèle le dit.
+6. **le cas 4b contre le cas 4** : fente sur un seul plan contre sur les trois. WEB_CAO prévoit pour le 4b 2,26 % de NEXT à 1 ns : le Kb local de la portion où le retour passe sur L3 (1,31 %) **et**, depuis `crosstalk` 4.6.0, le terme du détour résolu avec L3 dessous (+0,95 %), environ quatre fois plus petit que celui du 4. Si le 4b mesure autant que le 4, L3 ne ferme pas le retour aussi bien que le modèle le dit.
 
 ---
 
@@ -168,4 +168,4 @@ Avant même la fabrication, faire passer cette carte dans l'outil a mis au jour 
 1. **« Toute la carte » ignorait la piste de garde.** La règle *diaphonie* de la vérification de carte (`analyse_carte`) rendait pour le cas 3 exactement les chiffres du cas 2 (0,90 % / 0,70 % à 1 ns). Elle pose maintenant dans la section du couple tout ce qui le longe — la garde à 0 V quand ses vias la cousent, flottante sinon — et rend, comme « Analyser la piste », **0,58 % / 0,43 %**.
 2. **Le cas S = 3W tombait pile sur le seuil de présélection** (`3 × max(W, H)` = 1,05 mm) et était écarté sans chiffre. L'égalité est maintenant retenue (et 2 % au-dessus), et un couple écarté de peu est nommé avec son écart. Le banc garde une *distance max* de 3 mm pour voir aussi les voisines lointaines.
 3. **Une fente de moins de 1,5 mm sous la piste n'était pas vue.** La sonde du plan avançait par pas de 0,5 mm et écartait tout trou plus court que 1,5 pas (`simXtFentes`, commun à l'éditeur et à la visionneuse). Elle sonde maintenant aussi les arêtes des plans que le parcours coupe : une fente de 0,2 mm est vue, à sa largeur et sa position exactes. La fente du cas 4 reste à 2 mm, pour être mesurable. Une fois vue, l'outil dit que la section n'est pas résoluble sur sa largeur et, **depuis `crosstalk` 4.5.0, chiffre l'effet du détour du courant de retour** : la page mesure les détours d1 / d2 autour de la fente et les plans qui ferment encore le retour, le serveur ajoute l'impédance commune d'Ott avec sa fourchette (le cas 4 passe de 0,9 % à ≈ 12 % à 1 ns). Avant cette version, NEXT et FEXT restaient ceux du cas 2. C'est précisément ce terme que la mesure doit trancher.
-4. **Une classe nommée « RF … » impose un front de 100 ps** (`tr_classes`) quand aucun front n'est saisi : le FEXT du cas 1 sort alors à 18 %. La fiche le dit maintenant en réserve, en tête des hypothèses et en alerte à côté du t_r, et propose la porteuse RF du panneau (t_r = 0,35 / f). Toujours saisir le front de la mesure.
+4. **Une classe nommée « RF … » impose un front de 100 ps** (`tr_classes`) quand aucun front n'est saisi : le FEXT du cas 1 sort alors à près de 20 %. La fiche le dit maintenant en réserve, en tête des hypothèses et en alerte à côté du t_r, et propose la porteuse RF du panneau (t_r = 0,35 / f). Toujours saisir le front de la mesure.
