@@ -1,4 +1,4 @@
-//! Chute de tension continue dans le cuivre -- IR drop : le portage de python/dc_solver.py (2.3.0).
+//! Chute de tension continue dans le cuivre -- IR drop. Portage de python/dc_solver.py (2.3.0), qui a continue ici.
 //!
 //! CE N'EST PAS DE L'ELECTROMAGNETISME. Pas de frequence, pas de champ : un
 //! probleme resistif reel sur les formes de cuivre, a matrice symetrique definie
@@ -12,9 +12,9 @@
 //!                                              pas: Some(0.1e-3), ..Entrees::default() }, None)?;
 //!     r["chute_par_net"]["VCC"]        // 0.0047 V
 //!
-//! TOUTES LES LONGUEURS SONT EN METRES ici, comme dans ligne_mom. C'est
-//! `resoudre_document` qui convertit depuis les millimetres du document
-//! d'echange, et c'est le seul endroit ou la conversion a lieu.
+//! TOUTES LES LONGUEURS SONT EN METRES ici, comme dans ligne_mom. Les deux portes d'entree,
+//! `resoudre_document` et `echauffement_composants`, convertissent depuis les millimetres
+//! du document d'echange, et elles seules.
 //!
 //! Les documents et les resultats sont des valeurs JSON (`Json`, de la caisse ipc2581 : les
 //! dict de Python, ordre des cles compris) : ce sont elles qui arrivent des pages et y
@@ -31,7 +31,7 @@ pub use commun_json::loads;
 use creuse::{gradient_conjugue, Csr, PlusProche};
 use ipc2581::py;
 use commun_json::{elements, float_py, fmt_g, int_py, len_py, max_py, min_py, objet, str_py, ErreurPy, Py};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::f64::consts::PI;
 use std::fmt;
 use std::time::Instant;
@@ -46,7 +46,7 @@ pub const PLACAGE_DEFAUT: f64 = 25e-6; // placage de trou metallise courant
 pub const MAX_NOEUDS: usize = 400000;
 pub const FORMAT: &str = "cao-sim-dc-1";
 pub const FORMAT_RESULTAT: &str = "cao-sim-dc-resultat-1";
-pub const VERSION: &str = "2.3.0";
+pub const VERSION: &str = "2.4.0";
 pub const VERSION_MOTEURS: [(&str, &str); 1] = [("dc_solver", VERSION)];
 
 /// Un dict de Python, cle par cle dans l'ordre.
@@ -240,6 +240,39 @@ pub struct Polygone {
     pub net: String,
     pub epaisseur: f64,
     pub trou: bool,
+    /// les decoupes de CE polygone, et de lui seul
+    pub trous: Vec<Vec<(f64, f64)>>,
+}
+
+impl Polygone {
+    /// La plus petite largeur de la forme (m), sur les normales de ses cotes.
+    /// shortcut: juste pour une forme convexe (piste, pastille) ; un col dans une zone n'est pas vu.
+    fn largeur_mini(&self) -> f64 {
+        let s = &self.sommets;
+        (0..s.len())
+            .filter_map(|i| {
+                let ((x0, y0), (x1, y1)) = (s[i], s[(i + 1) % s.len()]);
+                let l = (x1 - x0).hypot(y1 - y0);
+                (l > 0.0).then(|| {
+                    let d = |p: &(f64, f64)| ((x1 - x0) * (p.1 - y0) - (y1 - y0) * (p.0 - x0)) / l;
+                    s.iter().map(d).fold(f64::MIN, f64::max) - s.iter().map(d).fold(f64::MAX, f64::min)
+                })
+            })
+            .fold(f64::INFINITY, f64::min)
+    }
+}
+
+/// Une suite de couples [x, y].
+fn lire_contour(v: Option<&Json>) -> Py<Vec<(f64, f64)>> {
+    let mut out = Vec::new();
+    for v in elements_ou_rien(v)? {
+        if let Json::Liste(v) = &v {
+            if v.len() >= 2 {
+                out.push((float_py(&v[0])?, float_py(&v[1])?));
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// Les polygones du document -> la forme interne, en metres.
@@ -247,14 +280,7 @@ pub fn normaliser(polygones: &Json) -> Py<Vec<Polygone>> {
     let mut out = Vec::new();
     for p in elements_ou_rien(Some(polygones))? {
         let p = objet(&p)?;
-        let mut sommets = Vec::new();
-        for v in elements_ou_rien(ou(p, "vertices", "sommets"))? {
-            if let Json::Liste(v) = &v {
-                if v.len() >= 2 {
-                    sommets.push((float_py(&v[0])?, float_py(&v[1])?));
-                }
-            }
-        }
+        let sommets = lire_contour(ou(p, "vertices", "sommets"))?;
         if sommets.len() < 3 {
             continue; // un polygone a moins de trois sommets ne porte pas de courant
         }
@@ -268,7 +294,13 @@ pub fn normaliser(polygones: &Json) -> Py<Vec<Polygone>> {
             // les carreaux au lieu de les poser. Sans cela un plan evide se
             // calculerait plein, et la chute ressortirait trop faible -- du
             // mauvais cote, celui qui rassure.
+            //
+            // DEUX FACONS DE LE DIRE. `trous`, dans un polygone, n'evide que lui : le
+            // cuivre pose dans le degagement (un ilot, une piste qui le traverse) reste.
+            // Un polygone `trou` a part evide TOUT ce qu'il recouvre, de son net ou de
+            // tous s'il n'en a pas : la forme des documents d'avant la 2.4.0.
             trou: drapeau(p, "trou") || drapeau(p, "hole"),
+            trous: elements_ou_rien(p.get("trous"))?.iter().map(|t| lire_contour(Some(t))).collect::<Py<_>>()?,
         });
     }
     Ok(out)
@@ -309,20 +341,23 @@ fn parts_des_bords(bords: &[Bord], polygones: &[Polygone], net_de: &[u32], pas: 
     // Le cuivre d'abord, les trous ensuite -- comme la trame.
     for rang in cuivre_puis_trous(polygones) {
         let p = &polygones[rang];
-        let (sx0, sx1, sy0, sy1) = etendue(&p.sommets);
+        let boite = etendue(&p.sommets);
+        let trous: Vec<_> = p.trous.iter().map(|t| (etendue(t), t)).collect();
         let tout_net = p.trou && p.net == "?";
         for (b, c) in bords.iter().zip(cuivre.iter_mut()) {
             if b.couche != p.couche || (!tout_net && b.net != net_de[rang]) {
                 continue;
             }
             let ((xa, ya), (xb, yb)) = (sonde(b, 0), sonde(b, 6 * k - 1));
-            if !(xb >= sx0 && xa <= sx1 && yb >= sy0 && ya <= sy1) {
+            let touche_la = |(sx0, sx1, sy0, sy1): (f64, f64, f64, f64)| xb >= sx0 && xa <= sx1 && yb >= sy0 && ya <= sy1;
+            if !touche_la(boite) {
                 continue;
             }
+            let trous: Vec<_> = trous.iter().filter(|(b, _)| touche_la(*b)).map(|(_, t)| *t).collect();
             let mut touche = 0u64;
             for m in 0..6 * k {
                 let (x, y) = sonde(b, m);
-                if dedans(x, y, &p.sommets) {
+                if dedans(x, y, &p.sommets) && !trous.iter().any(|t| dedans(x, y, t)) {
                     touche |= 1 << m;
                 }
             }
@@ -362,6 +397,8 @@ pub struct Maillage {
     pub couvertures: Vec<f64>,
     /// la part de cuivre de l'arete qui part de chaque noeud vers +x, et vers +y (1 hors bord)
     pub parts: Vec<[f64; 2]>,
+    /// le nombre de carreaux que chaque polygone a poses
+    pub carreaux: Vec<usize>,
     pub pas: f64,
     pub origine: (f64, f64),
     pub taille: (i64, i64),
@@ -485,12 +522,16 @@ pub fn mailler(polygones: &[Polygone], pas: f64) -> Result<Maillage, ErreurDC> {
     for rang in cuivre_puis_trous(polygones) {
         let p = &polygones[rang];
         let c = couches.binary_search(&p.couche).unwrap_or(0);
-        let (sx0, sx1, sy0, sy1) = etendue(&p.sommets);
-        let i0 = 0i64.max((((sx0 - x0) / pas) as i64).saturating_sub(1));
-        let i1 = (nx - 1).min((((sx1 - x0) / pas) as i64).saturating_add(1));
-        let j0 = 0i64.max((((sy0 - y0) / pas) as i64).saturating_sub(1));
-        let j1 = (ny - 1).min((((sy1 - y0) / pas) as i64).saturating_add(1));
-        for (ix, iy) in cases_dedans(&p.sommets, x0, y0, pas, i0, i1, j0, j1) {
+        let cases = |sommets: &[(f64, f64)]| {
+            let (sx0, sx1, sy0, sy1) = etendue(sommets);
+            let i0 = 0i64.max((((sx0 - x0) / pas) as i64).saturating_sub(1));
+            let i1 = (nx - 1).min((((sx1 - x0) / pas) as i64).saturating_add(1));
+            let j0 = 0i64.max((((sy0 - y0) / pas) as i64).saturating_sub(1));
+            let j1 = (ny - 1).min((((sy1 - y0) / pas) as i64).saturating_add(1));
+            cases_dedans(sommets, x0, y0, pas, i0, i1, j0, j1)
+        };
+        let otees: HashSet<(i64, i64)> = p.trous.iter().flat_map(|t| cases(t)).collect();
+        for (ix, iy) in cases(&p.sommets).into_iter().filter(|c| !otees.contains(c)) {
             let cle = (c * nxu + ix as usize) * nyu + iy as usize;
             let deja = grille[cle];
             if p.trou {
@@ -555,6 +596,7 @@ pub fn mailler(polygones: &[Polygone], pas: f64) -> Result<Maillage, ErreurDC> {
         cellules: Vec::with_capacity(n),
         couvertures: Vec::new(),
         parts: vec![[1.0; 2]; n],
+        carreaux,
         pas,
         origine: (x0, y0),
         taille: (nx, ny),
@@ -685,6 +727,11 @@ impl Plot {
         };
         Ok(Plot { x, y, couche, net, boite, rayon: flottant(point, "rayon", "radius", 0.0)? })
     }
+
+    /// Jusqu'ou chercher un noeud quand la forme du plot n'en couvre aucun : deux carreaux au-dela d'elle.
+    fn portee(&self, pas: f64) -> f64 {
+        self.boite.map_or(self.rayon, |b| 0.5 * (b[2] - b[0]).hypot(b[3] - b[1])) + 2.0 * pas
+    }
 }
 
 /// Les noeuds que touche un plot -- pastille, plage, broche.
@@ -703,12 +750,12 @@ impl Plot {
 /// couche. Un point d'injection tombe souvent a cote de la trame d'un carreau
 /// ou deux, et refuser pour cela serait pedant.
 ///
-/// `portee` BORNE CE REPLI, et il faut la donner pour un VIA. Une borne
-/// d'injection qu'on rabat de deux carreaux reste la borne qu'on visait ; un
-/// via rabattu de soixante-dix millimetres est un chemin vertical INVENTE,
-/// entre deux morceaux de cuivre qui ne se touchent pas. Au-dela de `portee`,
-/// on ne rend rien -- et l'appelant a alors de quoi le dire.
-fn noeuds_du_plot(maillage: &Maillage, plot: &Plot, defaut_rayon: Option<f64>, portee: Option<f64>) -> Vec<usize> {
+/// `portee` BORNE CE REPLI. Une borne d'injection qu'on rabat de deux carreaux
+/// reste la borne qu'on visait ; rabattue de trente millimetres parce que sa
+/// piste, plus fine que la trame, a disparu, elle rend 1,4 mV la ou il y en a
+/// 75. Un via rabattu de loin est un chemin vertical INVENTE. Au-dela de
+/// `portee`, on ne rend rien -- et l'appelant a alors de quoi le dire.
+fn noeuds_du_plot(maillage: &Maillage, plot: &Plot, defaut_rayon: Option<f64>, portee: f64) -> Vec<usize> {
     let coords = &maillage.coords;
     let (x, y) = (plot.x, plot.y);
     let Ok(c) = maillage.couches.binary_search(&plot.couche) else { return Vec::new() };
@@ -765,26 +812,17 @@ fn noeuds_du_plot(maillage: &Maillage, plot: &Plot, defaut_rayon: Option<f64>, p
         }
     }
 
-    let pool = match portee {
-        Some(g) => fenetre(x - g, y - g, x + g, y + g),
-        None => (0..coords.len()).filter(|&i| coords[i].2 == plot.couche && net.is_none_or(|n| maillage.nets[i] == n)).collect(),
-    };
     // a distance egale, le plus petit indice : le choix d'avant, quel que soit
     // l'ordre de la fenetre
     let mut mieux: Option<(usize, f64)> = None;
-    for i in pool {
+    for i in fenetre(x - portee, y - portee, x + portee, y + portee) {
         let d = d2(i);
-        if mieux.is_none_or(|(_, m)| d < m) {
+        if d <= portee * portee && mieux.is_none_or(|(_, m)| d < m) {
             mieux = Some((i, d));
         }
     }
-    match (mieux, portee) {
-        (None, _) => Vec::new(),
-        (Some((_, d)), Some(g)) if d > g * g => Vec::new(),
-        (Some((i, _)), _) => vec![i],
-    }
+    mieux.map_or(Vec::new(), |(i, _)| vec![i])
 }
-
 
 // ==========================================================================
 // LA DENSITE DE COURANT, ET CE QU'ELLE ECHAUFFE
@@ -858,10 +896,13 @@ fn noeuds_du_plot(maillage: &Maillage, plot: &Plot, defaut_rayon: Option<f64>, p
 //
 //       g_etalement = 2 * sqrt(Ks * 2h)                       [W/(K.m)]
 //
-//   auquel s'ajoute, pour une couche EXTERIEURE seulement, ce que le conducteur
-//   perd directement par sa propre face nue, h * W. D'ou
+//   (moins sur une carte etroite : l'ailette s'arrete au bord, tanh(D / L)). Entre
+//   la piste et cette nappe, LA CONSTRICTION : la chaleur quitte un ruban etroit
+//   et traverse le stratifie, trois fois moins conducteur en travers, avant
+//   d'atteindre le plan. L'oublier supposait la piste a la temperature du plan :
+//   1,2 a 4 fois trop froid. `resistance_lineique` pose le tout, avec les faces :
 //
-//       dT = p' / g            g = g_etalement (+ h*W si externe)
+//       dT = p' R
 //
 //   LA LONGUEUR D'ETALEMENT sqrt(Ks / 2h) dit sur combien de millimetres la
 //   carte emporte la chaleur : 7 mm sur du FR-4 nu, 24 mm des qu'un plan est la.
@@ -881,8 +922,8 @@ fn noeuds_du_plot(maillage: &Maillage, plot: &Plot, defaut_rayon: Option<f64>, p
 //     dissipe a cote, et h y est constant -- donc sans convection forcee et
 //     sans la montee du rayonnement quand la carte chauffe (ce dernier point
 //     penche du cote prudent).
-//   · h et la conductivite du lamine sont des ORDRES DE GRANDEUR. Vingt pour
-//     cent d'incertitude est la nature de la chose, pas un defaut de ce code.
+//   · h et la conductivite du lamine sont des ORDRES DE GRANDEUR : c'est leur
+//     incertitude qui domine, le modele tient les differences finies a +-10 %.
 //   · LES DEUX CHIFFRES SONT RENDUS. Quand ils s'ecartent beaucoup, c'est que
 //     la carte evacue -- ou n'evacue pas -- et c'est justement ce qu'on veut
 //     savoir. Le panneau les affiche cote a cote.
@@ -903,6 +944,9 @@ pub const K_STRATIFIE_DEFAUT: f64 = 0.8;
 // (4*eps*sigma*T^3 = 5,1 a 20 degres, eps = 0,9).
 pub const H_SURFACE_DEFAUT: f64 = 12.0;
 pub const EPAISSEUR_STRATIFIE_DEFAUT: f64 = 1.6e-3; // m, une carte ordinaire
+// W/(m.K) : le meme FR-4 EN TRAVERS, de la piste vers le plan. Un autre stratifie garde ce
+// rapport de 0,8 a 0,3 : aucune fiche ne donne les deux.
+pub const K_TRAVERS_DEFAUT: f64 = 0.3;
 pub const ALPHA_CUIVRE: f64 = 3.93e-3; // 1/K, coefficient de resistivite du cuivre
 pub const BOUCLE_MAX: f64 = 0.8; // au-dela, c'est un emballement : on borne
 pub const MODELES_THERMIQUES: [&str; 2] = ["etalement", "ipc2221"];
@@ -919,6 +963,11 @@ pub struct Thermique {
     pub nappe: f64,              // W/K
     pub g_etalement: f64,        // W/(K.m)
     pub longueur_etalement: f64, // m
+    pub k_travers: f64,
+    /// par couche, la distance (m) de la piste au plan le plus proche ; 0 ou absente : inconnue
+    pub distance_plan: Vec<f64>,
+    /// la boite de la carte (x0, y0, x1, y1), en m : les ailettes s'y arretent
+    pub carte: Option<[f64; 4]>,
     pub replis: Vec<String>,
 }
 
@@ -975,29 +1024,81 @@ pub fn thermique(brut: Option<&Json>) -> Py<Thermique> {
         nappe: ks,
         g_etalement: 2.0 * (max_py(ks, 0.0) * h2).sqrt(),
         longueur_etalement: if h2 > 0.0 { (ks / h2).sqrt() } else { 0.0 },
+        k_travers: k_stratifie * K_TRAVERS_DEFAUT / K_STRATIFIE_DEFAUT,
+        distance_plan: elements_ou_rien(brut.get("distance_plan"))?.iter().map(|v| float_py(v).unwrap_or(0.0)).collect(),
+        carte: match elements_ou_rien(brut.get("carte"))?.iter().map(float_py).collect::<Py<Vec<_>>>()?[..] {
+            [x0, y0, x1, y1] if x1 > x0 && y1 > y0 => Some([x0, y0, x1, y1]),
+            _ => None,
+        },
         replis,
     })
 }
 
-/// La montee en temperature par etalement dans la carte, en kelvins.
+/// La conductance par metre (C / epsilon) d'un ruban pose SUR un dielectrique d'epaisseur `d` au-dessus d'un
+/// plan, rien au-dessus : la moitie d'un triplaque centre, exacte par transformation conforme, 2 K(k) / K(k'),
+/// k = tanh(pi w / 4d).
+fn forme_externe(w: f64, d: f64) -> f64 {
+    let x = PI * w / (4.0 * d);
+    let k = x.tanh();
+    // Hilberg : K / K' a 1e-5 pres ; la forme en exp(2x) reste juste quand k vaut 1 a l'arrondi
+    2.0 * if k <= 0.5f64.sqrt() {
+        let r = (1.0 - k * k).sqrt().sqrt();
+        PI / (2.0 * (1.0 + r) / (1.0 - r)).ln()
+    } else {
+        ((1.0 + k.sqrt()).powi(2) * (1.0 + (2.0 * x).exp())).ln() / PI
+    }
+}
+
+/// La meme pour un ruban NOYE dans le dielectrique : le microruban dans l'air, 376,73 / Z0 (Hammerstad-Jensen).
+fn forme_interne(w: f64, d: f64) -> f64 {
+    let u = w / d;
+    let f = 6.0 + (2.0 * PI - 6.0) * (-(30.666 / u).powf(0.7528)).exp();
+    2.0 * PI / (f / u + (1.0 + 4.0 / (u * u)).sqrt()).ln()
+}
+
+/// La resistance thermique d'une piste vers l'ambiante, en K.m/W : dT = p' R.
+///
+///   externe : R = 1 / (h W + 1 / (Rc + 1 / (g + h W)))      sa face nue, et le reste a travers la carte
+///   interne : R = Rc + 1 / (g + 2 h W)
+///
+/// g : les deux ailettes de la carte, arretees a ses bords (`bords` : la distance de chacun, en m).
+/// Rc : la CONSTRICTION, de la piste etroite jusqu'a la nappe qui etale. Sans plan, celle d'un ruban sur une
+/// lame isolee (transformation conforme) ; avec un plan, la traversee du dielectrique (`forme_externe`,
+/// `forme_interne`). Le stratifie conduit moins en travers : k = sqrt(kx kz), hauteurs x sqrt(kx / kz).
+/// Un plan ne peut que refroidir : le meilleur des deux chemins.
+/// Contre un calcul 2D par differences finies de la meme section : +-10 % (0,1 a 10 mm de large, plan a 0,1 a
+/// 1,6 mm ou carte nue), +-15 % quand le plan ne couvre qu'une part de la carte.
+fn resistance_lineique(w: f64, externe: bool, couche: i64, bords: [f64; 2], th: &Thermique) -> f64 {
+    let (h, ks_lam) = (th.h_surface, th.k_stratifie * th.epaisseur_stratifie);
+    let (k, s) = ((th.k_stratifie * th.k_travers).sqrt(), (th.k_stratifie / th.k_travers).sqrt());
+    let sortie = |ks: f64, rc: f64| {
+        let l = (ks / (2.0 * h)).sqrt();
+        let g = ks / l * ((bords[0] / l).tanh() + (bords[1] / l).tanh());
+        if externe { 1.0 / (h * w + 1.0 / (rc + 1.0 / (g + h * w))) } else { rc + 1.0 / (g + 2.0 * h * w) }
+    };
+    // une piste noyee voit deux demi-lames
+    let (lames, e) = if externe { (1.0, th.epaisseur_stratifie * s) } else { (2.0, th.epaisseur_stratifie * s / 2.0) };
+    let nue = sortie(ks_lam, -((1.0 - (-PI * w / (2.0 * e)).exp()) / 2.0).ln() / (lames * PI * k));
+    if !(th.cuivre_etaleur > 0.0) {
+        return nue;
+    }
+    let d = usize::try_from(couche).ok().and_then(|c| th.distance_plan.get(c)).filter(|d| **d > 0.0);
+    let d = d.copied().unwrap_or(th.epaisseur_stratifie) * s;
+    min_py(nue, sortie(th.nappe, 1.0 / (k * if externe { forme_externe(w, d) } else { forme_interne(w, d) })))
+}
+
+/// La montee en temperature par etalement dans la carte, en kelvins ; `r` vient de `resistance_lineique`.
 ///
 /// Rend (dT, emballement). `emballement` dit que la boucle resistivite ->
 /// puissance -> temperature a ete BORNEE : le chiffre rendu est alors un
 /// plancher, et la piste est a refaire, pas a lire.
-fn echauffement_etalement(courant: f64, section_m2: f64, largeur_m: f64, externe: bool, th: &Thermique, rho: f64) -> (f64, bool) {
+fn echauffement_etalement(courant: f64, section_m2: f64, r: f64, rho: f64) -> (f64, bool) {
     let i = courant.abs();
     let a = section_m2;
     if !(i > 0.0 && a > 0.0) {
         return (0.0, false);
     }
-    let mut g = th.g_etalement;
-    if externe {
-        g += th.h_surface * max_py(largeur_m, 0.0);
-    }
-    if !(g > 0.0) {
-        return (0.0, false);
-    }
-    let u = i * i * rho / (a * g); // K, cuivre a 20 degres
+    let u = i * i * rho / a * r; // K, cuivre a 20 degres
     let boucle = ALPHA_CUIVRE * u;
     if boucle >= BOUCLE_MAX {
         return (u / (1.0 - BOUCLE_MAX), true);
@@ -1026,12 +1127,14 @@ fn phrase_thermique(th: &Thermique) -> String {
     // -- dans la meme fiche, ce qui est exactement ce qui s'est produit.
     let mut phrase = "Étalement dans la carte : la conduction du stratifié et des plans, que la campagne IPC-2152 a mesurée \
                       et qu'IPC-2221 ignore. Ce n'est pas une simulation thermique — la carte est prise pour une ailette \
-                      plane uniforme, à échange constant, sans composant chaud ni piste voisine qui dissipe ; ±20 % est la \
-                      nature de la chose."
+                      plane uniforme, à échange constant, sans composant chaud ni piste voisine qui dissipe. La traversée du \
+                      stratifié jusqu'au plan est comptée ; contre un calcul 2D par différences finies de la même section, \
+                      l'écart est de ±10 % (±15 % pour un plan partiel). L'échange en surface et la conductivité, rarement \
+                      connus, pèsent davantage."
         .to_string();
     if !th.replis.is_empty() {
         phrase += &format!(
-            " Supposé faute de mieux : {}. IPC-2221 est rendue à côté, et reste plus prudente sauf sur carte nue.",
+            " Supposé faute de mieux : {}. IPC-2221 est rendue à côté, et reste en général plus prudente dès qu'un plan évacue.",
             th.replis.join(", ")
         );
     } else {
@@ -1214,8 +1317,11 @@ fn densite_et_echauffement(maillage: &Maillage, potentiel: &[f64], rho: f64, ext
             // basse (-30 % a 45 degres). cos a = la part du courant moyen de
             // la suite qui franchit la coupe ; section et largeur sont
             // ramenees a la perpendiculaire du courant.
-            let sx = py::sum(suite.iter().map(|v| courants[*v].0));
-            let sy = py::sum(suite.iter().map(|v| courants[*v].1));
+            // Sans ses deux bouts : au bord en escalier, un carreau n'a pas toutes ses
+            // aretes, et cos a sortait 3 % trop petit a 45 degres.
+            let coeur = if suite.len() > 4 { &suite[1..suite.len() - 1] } else { &suite[..] };
+            let sx = py::sum(coeur.iter().map(|v| courants[*v].0));
+            let sy = py::sum(coeur.iter().map(|v| courants[*v].1));
             let norme = py::hypot(sx, sy);
             let mut cos_a = if norme > 0.0 { (if axe == 0 { sx } else { sy }).abs() / norme } else { 1.0 };
             // UNE COUPE RASANTE NE MESURE RIEN : le courant la longe, son flux
@@ -1231,7 +1337,7 @@ fn densite_et_echauffement(maillage: &Maillage, potentiel: &[f64], rho: f64, ext
             // chauffait comme une de 0,8 ou de 1,2 selon ou tombait la trame.
             // Seulement sur la coupe qui barre le courant : une coupe rasante
             // perd aux deux bouts les aretes que l'escalier n'a pas.
-            if franchie > 0.0 && cos_a > 0.71 {
+            if franchie > 0.0 && cos_a > 0.70 {
                 largeur *= franchie / section;
                 section = franchie;
             }
@@ -1239,7 +1345,15 @@ fn densite_et_echauffement(maillage: &Maillage, potentiel: &[f64], rho: f64, ext
             largeur *= cos_a;
             let externe = externes.contains(&cellules[suite[0]].0);
             let ipc = echauffement_ipc2221(total, section * 1e6, externe);
-            let (dt, emballe) = echauffement_etalement(total, section, largeur, externe, th, rho);
+            // du conducteur aux deux bords de la carte, en travers du courant
+            let bords = th.carte.map_or([f64::INFINITY; 2], |c| {
+                let x = |v: &usize| if axe == 0 { maillage.coords[*v].1 } else { maillage.coords[*v].0 };
+                let (a, b) = suite.iter().map(x).fold((f64::MAX, f64::MIN), |(a, b), v| (a.min(v), b.max(v)));
+                let (lo, hi) = if axe == 0 { (c[1], c[3]) } else { (c[0], c[2]) };
+                [(a - lo).max(0.0), (hi - b).max(0.0)]
+            });
+            let r = resistance_lineique(largeur, externe, cellules[suite[0]].0, bords, th);
+            let (dt, emballe) = echauffement_etalement(total, section, r, rho);
             if emballe {
                 emballes += 1;
             }
@@ -1489,6 +1603,12 @@ pub fn resoudre_dc(polygones: &Json, entrees: &Entrees, mut journal: Journal) ->
     if polys.is_empty() {
         return Err(ErreurDC::new("Aucun polygone de cuivre exploitable.", "Un polygone demande au moins trois sommets."));
     }
+    if let Some(p) = polys.iter().find(|p| !(p.epaisseur > 0.0)) {
+        return Err(ErreurDC::new(
+            format!("Épaisseur de cuivre impossible sur le net {} : {} mm.", p.net, fmt_g(p.epaisseur * 1e3, 3)),
+            "Une épaisseur de cuivre est positive : 0,035 mm pour une once.",
+        ));
+    }
     let sources = elements_ou_rien(entrees.sources)?;
     let references = elements_ou_rien(entrees.references)?;
     let vias = elements_ou_rien(entrees.vias)?;
@@ -1558,6 +1678,27 @@ pub fn resoudre_dc(polygones: &Json, entrees: &Entrees, mut journal: Journal) ->
     }
 
     let mut avertissements: Vec<String> = Vec::new();
+    // SOUS QUATRE CARREAUX DE LARGE, une forme est echantillonnee plutot que decrite, et sous un elle peut
+    // disparaitre. Les plans et les grands contours (plus de 64 sommets) ne sont pas mesures.
+    let fines: Vec<(f64, usize)> = (0..polys.len())
+        .filter(|k| !polys[*k].trou && polys[*k].sommets.len() <= 64)
+        .map(|k| (polys[k].largeur_mini(), k))
+        .filter(|(l, _)| *l < 3.999 * pas)
+        .collect();
+    if let Some(&(l, k)) = fines.iter().min_by(|a, b| a.0.total_cmp(&b.0)) {
+        let mm = |v: f64| fmt_g(v * 1e3, 3).replace('.', ",");
+        let perdues = fines.iter().filter(|(_, k)| maillage.carreaux[*k] == 0).count();
+        avertissements.push(format!(
+            "{} forme(s) de cuivre font moins de 4 carreaux de large (la plus fine : {} mm, net {}, pour une trame de {} mm){} : \
+             leur résistance et leur échauffement sont mal connus. Un pas de {} mm les décrirait.",
+            fines.len(),
+            mm(l),
+            polys[k].net,
+            mm(pas),
+            if perdues > 0 { format!(", dont {} absente(s) du maillage", perdues) } else { String::new() },
+            mm(l / 4.0)
+        ));
+    }
     let mut vias_relies = 0usize;
     // CE QU'ON GARDE DE CHAQUE VIA, et pourquoi. Un via relie deja la trame ;
     // ce qui manquait, c'est de pouvoir DIRE apres coup ce qui l'a traverse.
@@ -1590,9 +1731,9 @@ pub fn resoudre_dc(polygones: &Json, entrees: &Entrees, mut journal: Journal) ->
             Some(n) => Some(str_py(n)),
         };
         let mut plot = Plot { x, y, couche: ca, net, boite: None, rayon: 0.0 };
-        let na = noeuds_du_plot(&maillage, &plot, Some(rayon), Some(portee));
+        let mut na = noeuds_du_plot(&maillage, &plot, Some(rayon), portee);
         plot.couche = cb;
-        let nb = noeuds_du_plot(&maillage, &plot, Some(rayon), Some(portee));
+        let mut nb = noeuds_du_plot(&maillage, &plot, Some(rayon), portee);
         if na.is_empty() || nb.is_empty() {
             // UN VIA QUI NE TROUVE PAS SON CUIVRE N'EST PAS UN DETAIL : c'est
             // le chemin vertical qui manque, et le resultat sera celui d'une
@@ -1600,6 +1741,15 @@ pub fn resoudre_dc(polygones: &Json, entrees: &Entrees, mut journal: Journal) ->
             let manque = format!("la couche {}", if na.is_empty() { ca } else { cb });
             vias_ignores.push((v, x, y, ca, cb, format!("aucun cuivre du net sous le via sur {}", manque)));
             continue;
+        }
+        // UN VIA SANS NET ne relie que du cuivre d'un meme net : sinon il mettrait deux nets en court-circuit.
+        if plot.net.is_none() {
+            let Some(commun) = na.iter().map(|i| nets[*i]).find(|n| nb.iter().any(|j| nets[*j] == *n)) else {
+                vias_ignores.push((v, x, y, ca, cb, "il n'a pas de net, et le cuivre de ses deux couches n'est pas du même".to_string()));
+                continue;
+            };
+            na.retain(|i| nets[*i] == commun);
+            nb.retain(|i| nets[*i] == commun);
         }
         let r = resistance_via(v)?;
         if r <= 0.0 {
@@ -1638,7 +1788,8 @@ pub fn resoudre_dc(polygones: &Json, entrees: &Entrees, mut journal: Journal) ->
     for li in &liaisons {
         let li = objet(li)?;
         let bout = |cle: &str| -> Py<Vec<usize>> {
-            Ok(noeuds_du_plot(&maillage, &Plot::lire(li.get(cle).filter(|v| v.vrai()).unwrap_or(&rien))?, None, None))
+            let plot = Plot::lire(li.get(cle).filter(|v| v.vrai()).unwrap_or(&rien))?;
+            Ok(noeuds_du_plot(&maillage, &plot, None, plot.portee(maillage.pas)))
         };
         let (na, nb) = (bout("a")?, bout("b")?);
         let repere = texte(li, "repere", "repere", "?");
@@ -1673,7 +1824,8 @@ pub fn resoudre_dc(polygones: &Json, entrees: &Entrees, mut journal: Journal) ->
     for reference in &references {
         let o = objet(reference)?;
         let couche = entier(o, "couche", "layer")?;
-        let noeuds = noeuds_du_plot(&maillage, &Plot::lire(reference)?, None, None);
+        let plot = Plot::lire(reference)?;
+        let noeuds = noeuds_du_plot(&maillage, &plot, None, plot.portee(maillage.pas));
         if noeuds.is_empty() {
             avertissements.push(format!("Une référence tombe hors du cuivre de la couche {} : elle est ignorée.", couche));
             continue;
@@ -1710,7 +1862,16 @@ pub fn resoudre_dc(polygones: &Json, entrees: &Entrees, mut journal: Journal) ->
             continue;
         }
         let couche = entier(o, "couche", "layer")?;
-        let noeuds = noeuds_du_plot(&maillage, &Plot::lire(src)?, None, None);
+        let plot = Plot::lire(src)?;
+        let noeuds = noeuds_du_plot(&maillage, &plot, None, plot.portee(maillage.pas));
+        // UNE CHARGE OUBLIEE REND UNE CHUTE TROP BELLE : si son net a du cuivre sur cette couche, on refuse.
+        if noeuds.is_empty() && (0..n).any(|i| maillage.coords[i].2 == couche && plot.net.as_deref().is_none_or(|nom| nom == maillage.net(i))) {
+            return Err(ErreurDC::new(
+                format!("La borne {} ne touche aucun cuivre maillé.", texte(o, "repere", "repere", "?")),
+                "Sa piste est plus fine que la trame et a disparu du maillage, ou sa pastille n'est pas routée. Diminuez le pas \
+                 (le quart de la largeur de la piste la plus fine), ou vérifiez le routage.",
+            ));
+        }
         if noeuds.is_empty() {
             avertissements.push(format!("Une injection tombe hors du cuivre de la couche {} : elle est ignorée.", couche));
             continue;
@@ -1956,7 +2117,13 @@ pub fn resoudre_dc(polygones: &Json, entrees: &Entrees, mut journal: Journal) ->
         None => [maillage.couches.first(), maillage.couches.last()].into_iter().flatten().copied().collect(),
         Some(externes) => elements(externes)?.iter().map(int_py).collect::<Py<_>>()?,
     };
-    let th = thermique(entrees.thermique)?;
+    let mut th = thermique(entrees.thermique)?;
+    if th.cuivre_etaleur > 0.0 && !th.distance_plan.iter().any(|d| *d > 0.0) {
+        th.replis.push("distance des pistes au plan (toute l'épaisseur du stratifié)".to_string());
+    }
+    if th.carte.is_none() {
+        th.replis.push("carte sans bord (optimiste si elle est étroite)".to_string());
+    }
     let Echauffements { densites, largeurs, etalement, charte, emballes } = densite_et_echauffement(&maillage, &potentiel, rho, &ext, &th);
     // -- LE CONTROLE DES CULS-DE-SAC ---------------------------------------
     // Voir `_culs_de_sac` : un morceau de cuivre sans issue ne peut porter
@@ -1985,6 +2152,17 @@ pub fn resoudre_dc(polygones: &Json, entrees: &Entrees, mut journal: Journal) ->
              la température rendue pour eux est un PLANCHER, pas une valeur. Élargissez ce cuivre — le modèle n'a plus de \
              solution stable.",
             emballes
+        ));
+    }
+
+    // LA CHUTE EST CELLE DU CUIVRE A 20 DEGRES : a chaud elle monte d'autant que sa resistivite.
+    let chaud = montees.iter().copied().fold(0.0, max_py);
+    if chaud > 10.0 && emballes == 0 {
+        avertissements.push(format!(
+            "La chute est calculée à 20 °C : au point le plus chaud (+{:.0} °C), la résistance du cuivre est plus haute de {:.0} %, et \
+             l'ambiante s'y ajoute.",
+            chaud,
+            100.0 * ALPHA_CUIVRE * chaud
         ));
     }
 
@@ -2138,6 +2316,8 @@ pub fn resoudre_dc(polygones: &Json, entrees: &Entrees, mut journal: Journal) ->
             "nappe" => th.nappe,
             "g_etalement" => th.g_etalement,
             "longueur_etalement" => th.longueur_etalement,
+            "k_travers" => th.k_travers,
+            "distance_plan" => liste_f(&th.distance_plan),
             "replis" => liste_t(&th.replis),
         },
         "modele_thermique" => phrase_thermique(&th),
@@ -2174,7 +2354,15 @@ pub fn resoudre_dc(polygones: &Json, entrees: &Entrees, mut journal: Journal) ->
 //      autour de lui, de nappe Ks et de longueur L = sqrt(Ks / 2h), alimentee
 //      sur le bord d'un disque de rayon a (Bessel modifiees, x = a / L) :
 //
-//          G = 2 h A + 2 pi Ks x K1(x) / K0(x)                        [W/K]
+//          Ge = h A + 2 pi Ks x K1(x) / K0(x)                         [W/K]
+//          G  = h A + 1 / (Rt + 1 / Ge)
+//
+//   3. LA TRAVERSEE Rt, de l'ilot a la nappe qui etale : comme pour les pistes,
+//      l'ilot n'est pas a la temperature du plan. Avec un plan a la distance d,
+//      Rt = 1 / (kz A / d + 4 ln2 k a + Gv) -- le dielectrique, le bord (la
+//      moitie d'un triplaque, k = sqrt(kx kz)) et les vias qui y descendent.
+//      Sans plan, la constriction du bord dans la lame, ln2 / (pi^2 k a). Le
+//      meilleur des deux chemins : un plan ne peut que refroidir.
 //
 //   LA CARTE EST FINIE : l'ailette ne peut pas evacuer plus que les deux faces
 //   de la carte hors de l'ilot, 2 h (A_carte - A) -- sans cette borne, un plan
@@ -2188,9 +2376,11 @@ pub fn resoudre_dc(polygones: &Json, entrees: &Entrees, mut journal: Journal) ->
 //
 //   CE QUE CE CHIFFRE N'EST PAS. L'ilot est pris rond et isotherme sur son
 //   bord, la carte uniforme, sans autre composant qui chauffe a cote, sans le
-//   boitier qui rayonne lui-meme (prudent), sans convection forcee. C'est un
-//   ordre de grandeur, a +-30 % : de quoi savoir si un plot thermique sur
-//   26 mm de disque tient 1 W, pas de quoi signer un dossier thermique.
+//   boitier qui rayonne lui-meme (prudent), sans convection forcee. Contre un
+//   calcul axisymetrique par differences finies (ilots de 20 a 2500 mm2) :
+//   de -15 a +40 %, l'exces venant des grands ilots, dont la chaleur sort en
+//   route. De quoi savoir si un plot thermique sur 26 mm de disque tient 1 W,
+//   pas de quoi signer un dossier thermique.
 // ==========================================================================
 pub const THERMIQUE_COMPOSANTS_MAX: usize = 2000;
 
@@ -2199,7 +2389,10 @@ pub const THERMIQUE_COMPOSANTS_MAX: usize = 2000;
 /// l'ilot en um), comme celui de resoudre_document ; rend des kelvins.
 ///
 /// {"thermique": {...}, "composants": [{"ref", "puissance_w", "surface_mm2",
-///  "source_mm2", "cuivre_um"}]}
+///  "source_mm2", "cuivre_um", "plan_mm", "vias_w_k"}]}
+///
+/// `plan_mm` : de l'ilot au plan le plus proche ; absent, toute l'epaisseur du stratifie.
+/// `vias_w_k` : la conductance des vias qui l'y relient ; absente, nulle.
 pub fn echauffement_composants(doc: &Json) -> Result<Json, ErreurDC> {
     let doc = objet(doc)?;
     let mut brut = Objet::new();
@@ -2239,6 +2432,7 @@ pub fn echauffement_composants(doc: &Json) -> Result<Json, ErreurDC> {
     }
     let (ks, h2) = (th.nappe, 2.0 * th.h_surface);
     let ks_lam = th.k_stratifie * th.epaisseur_stratifie;
+    let k_moyen = (th.k_stratifie * th.k_travers).sqrt();
     let longueur = (ks / h2).sqrt();
     let carte = doc.get("carte_mm2").and_then(|v| float_py(v).ok()).map(|v| v * 1e-6);
     if carte.is_some_and(|c| !(1e-6 <= c && c <= 1.0)) {
@@ -2270,12 +2464,22 @@ pub fn echauffement_composants(doc: &Json) -> Result<Json, ErreurDC> {
         let (a, r0) = ((a_m2 / PI).sqrt(), (s_m2 / PI).sqrt());
         let ks_i = CONDUCTIVITE_CUIVRE_TH * t_cu + ks_lam;
         let r_etal = if a > r0 { (a / r0).ln() / (2.0 * PI * ks_i) } else { 0.0 };
-        let x = a / longueur;
-        let mut ailette = 2.0 * PI * ks * x * k1e(x) / k0e(x); // K1/K0, mise a l'echelle : stable
-        if let Some(carte) = carte {
-            ailette = min_py(ailette, h2 * max_py(carte - a_m2, 0.0));
+        let donne = |cle: &str| c.as_objet().is_some_and(|o| present(o, cle).is_some());
+        let plan = if donne("plan_mm") { lire("plan_mm", 0.01, 20.0)? * 1e-3 } else { th.epaisseur_stratifie };
+        let g_vias = if donne("vias_w_k") { lire("vias_w_k", 0.0, 1e3)? } else { 0.0 };
+        let conductance = |ks: f64, r_trav: f64| {
+            let x = a / (ks / h2).sqrt();
+            let mut ailette = 2.0 * PI * ks * x * k1e(x) / k0e(x); // K1/K0, mise a l'echelle : stable
+            if let Some(carte) = carte {
+                ailette = min_py(ailette, h2 * max_py(carte - a_m2, 0.0));
+            }
+            let face = th.h_surface * a_m2;
+            face + 1.0 / (r_trav + 1.0 / (face + ailette))
+        };
+        let mut g = conductance(ks_lam, 2f64.ln() / (PI * PI * k_moyen * a));
+        if th.cuivre_etaleur > 0.0 {
+            g = max_py(g, conductance(ks, 1.0 / (th.k_travers * a_m2 / plan + 4.0 * 2f64.ln() * k_moyen * a + g_vias)));
         }
-        let g = h2 * a_m2 + ailette;
         let r_tot = r_etal + 1.0 / g;
         let nom: String = c.as_objet().and_then(|o| o.get("ref")).map_or("?".to_string(), str_py).chars().take(40).collect();
         sortie.push(objet! {
@@ -2283,13 +2487,17 @@ pub fn echauffement_composants(doc: &Json) -> Result<Json, ErreurDC> {
             "dT" => p * r_tot, "r_th" => r_tot, "r_etalement" => r_etal, "r_sortie" => 1.0 / g,
         });
     }
-    let mut modele = "Estimation : étalement radial dans l'îlot de cuivre relié aux pastilles, puis sortie par ses deux faces et \
-                      par l'ailette de la carte (modèle d'étalement, Bessel K0/K1), bornée par les faces de la carte hors de \
-                      l'îlot. Îlot pris rond, carte uniforme, sans voisin qui chauffe ni convection forcée : un ordre de \
-                      grandeur, ±30 %."
+    let mut modele = "Estimation : étalement radial dans l'îlot de cuivre relié aux pastilles, traversée du stratifié jusqu'au plan, puis \
+                      sortie par ses deux faces et par l'ailette de la carte (modèle d'étalement, Bessel K0/K1), bornée par les \
+                      faces de la carte hors de l'îlot. Îlot pris rond, carte uniforme, sans voisin qui chauffe ni convection \
+                      forcée : un ordre de grandeur, de −15 à +40 % contre un calcul par différences finies."
         .to_string();
-    if !th.replis.is_empty() {
-        modele += &format!(" Supposé faute de mieux : {}.", th.replis.join(", "));
+    let mut replis = th.replis.clone();
+    if th.cuivre_etaleur > 0.0 && comps.iter().any(|c| c.as_objet().is_some_and(|o| present(o, "plan_mm").is_none())) {
+        replis.push("distance de l'îlot au plan (toute l'épaisseur du stratifié)".to_string());
+    }
+    if !replis.is_empty() {
+        modele += &format!(" Supposé faute de mieux : {}.", replis.join(", "));
     }
     Ok(objet! {
         "composants" => Json::Liste(sortie),
@@ -2297,7 +2505,7 @@ pub fn echauffement_composants(doc: &Json) -> Result<Json, ErreurDC> {
             "k_stratifie" => th.k_stratifie, "h_surface" => th.h_surface,
             "epaisseur_stratifie_mm" => th.epaisseur_stratifie * 1e3,
             "cuivre_etaleur_um" => th.cuivre_etaleur * 1e6,
-            "longueur_etalement_mm" => longueur * 1e3, "replis" => liste_t(&th.replis),
+            "longueur_etalement_mm" => longueur * 1e3, "replis" => liste_t(&replis),
         },
         "modele" => modele,
     })
@@ -2305,8 +2513,8 @@ pub fn echauffement_composants(doc: &Json) -> Result<Json, ErreurDC> {
 
 /// Le document d'echange (en MILLIMETRES) -> le resultat (en volts).
 ///
-/// C'est le seul endroit ou la conversion mm -> m a lieu, comme
-/// `simulation_em.simuler` est le seul a la faire pour les sections.
+/// C'est ici que la conversion mm -> m a lieu, comme `simulation_em.simuler` la fait pour
+/// les sections.
 pub fn resoudre_document(doc: &Json, journal: Journal) -> Result<Json, ErreurDC> {
     let Json::Objet(d) = doc else {
         return Err(ErreurDC::new("Le document envoyé n'est pas un objet JSON.", ""));
@@ -2377,6 +2585,9 @@ pub fn resoudre_document(doc: &Json, journal: Journal) -> Result<Json, ErreurDC>
         for cle in ["epaisseur_stratifie", "cuivre_etaleur", "longueur_etalement"] {
             th.get_mut(cle).map(par_mm);
         }
+        if let Some(Json::Liste(l)) = th.get_mut("distance_plan") {
+            l.iter_mut().for_each(par_mm);
+        }
     }
     Ok(resultat)
 }
@@ -2402,16 +2613,12 @@ fn lire_document_dc(doc: &Objet) -> Result<Lu, ErreurDC> {
     let mut polys = Vec::new();
     for p in elements_ou_rien(ou(doc, "polygones", "polygons"))? {
         let p = objet(&p)?;
-        let mut sommets = Vec::new();
-        for v in elements_ou_rien(ou(p, "vertices", "sommets"))? {
-            if let Json::Liste(v) = &v {
-                if v.len() >= 2 {
-                    sommets.push(Json::Liste(vec![(float_py(&v[0])? * mm).into(), (float_py(&v[1])? * mm).into()]));
-                }
-            }
-        }
+        let contour = |v: Option<&Json>| -> Py<Json> {
+            Ok(Json::Liste(lire_contour(v)?.iter().map(|(x, y)| Json::Liste(vec![(x * mm).into(), (y * mm).into()])).collect()))
+        };
         polys.push(objet! {
-            "vertices" => Json::Liste(sommets),
+            "vertices" => contour(ou(p, "vertices", "sommets"))?,
+            "trous" => Json::Liste(elements_ou_rien(p.get("trous"))?.iter().map(|t| contour(Some(t))).collect::<Py<_>>()?),
             "couche" => entier(p, "couche", "layer")?,
             "net" => texte(p, "net", "net", "?"),
             "epaisseur" => flottant(p, "epaisseur", "thickness", 0.035)? * mm,
@@ -2499,8 +2706,9 @@ fn lire_document_dc(doc: &Objet) -> Result<Lu, ErreurDC> {
         vias.push(via);
     }
 
-    // LE BLOC THERMIQUE ARRIVE EN MILLIMETRES comme le reste, et il n'y a que
-    // DEUX longueurs dedans : l'epaisseur de stratifie et le cuivre etaleur.
+    // LE BLOC THERMIQUE ARRIVE EN MILLIMETRES comme le reste. Ses longueurs :
+    // l'epaisseur de stratifie, le cuivre etaleur, `distance_plan` (par couche,
+    // de la piste au plan le plus proche) et `carte` (la boite x0, y0, x1, y1).
     // La conductivite est en W/(m.K) et l'echange en W/(m2.K) -- ce sont des
     // grandeurs du SI, elles ne se convertissent pas. Les melanger ici serait
     // diviser une conductivite par mille en silence, ce qui rendrait une carte
@@ -2518,6 +2726,11 @@ fn lire_document_dc(doc: &Objet) -> Result<Lu, ErreurDC> {
             if let Some(v) = present(th_doc, cle) {
                 th.insert(cle.to_string(), Json::Flottant(float_py(v)? * mm));
             }
+        }
+        for cle in ["distance_plan", "carte"] {
+            // une couche sans plan est nulle : elle garde son rang
+            let l = elements_ou_rien(th_doc.get(cle))?.iter().map(|v| Json::Flottant(float_py(v).unwrap_or(0.0) * mm)).collect();
+            th.insert(cle.to_string(), Json::Liste(l));
         }
         thermique = Some(Json::Objet(th));
     }
