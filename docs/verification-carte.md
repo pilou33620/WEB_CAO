@@ -16,12 +16,13 @@ passe **toute la carte, tous les nets, sans sélection**, et rend la liste de ce
 qui mérite un regard, du plus grave au moins grave, chaque ligne cliquable pour
 aller voir sur le cuivre.
 
-Elle couvre seize familles de règles :
+Elle couvre dix-sept familles de règles :
 
 | Règle | Ce qu'elle cherche | Sévérité |
 | :--- | :--- | :--- |
 | **Angles des pistes** | angles aigus, angles droits, jonctions en T ou en étoile, segments hors 45° | critique / vigilance / vigilance / info |
-| **Bouts de piste orphelins** | piste reliée à rien, bout libre au départ d'une pastille (antenne), moignon, dépassement après un coin | critique ou vigilance, et à sa cadence sur un signal |
+| **Bouts de piste orphelins** | piste reliée à rien, bout libre au départ d'une pastille (antenne), via d'où rien ne repart, moignon, dépassement après un coin | critique ou vigilance, et à sa cadence sur un signal |
+| **Courts-circuits** | une piste qui touche une piste ou une pastille d'un autre net, sur la même couche | critique |
 | **Empilage** | couche de signal sans plan collé contre elle, deux couches de signal face à face, alimentation loin de sa masse, empilage dissymétrique | selon le cas (constat de carte) |
 | **Impédance des nets** | Z₀, R, L, C de chaque net ; les tronçons qui s'écartent de la référence | à la cadence |
 | **Chemins de retour** | chaque via de signal qui change de plan de référence : son courant de retour a-t-il un chemin court ? | à la cadence |
@@ -30,9 +31,9 @@ Elle couvre seize familles de règles :
 | **Diaphonie** | chaque couple de pistes voisines de nets différents, sur la même couche ou entre deux couches voisines, et la somme des agresseurs d'une victime | niveau 2, au t_r global |
 | **Paires différentielles** | Z_diff le long de la paire (masse coplanaire comprise), écart de longueur, plan sous une seule moitié, vias en nombre différent | à la cadence |
 | **Découplage** | un condensateur vers la masse au pied de chaque broche d'alimentation de circuit intégré, par le chemin réel ; sa résonance selon sa valeur | à la cadence |
-| **Bord de carte** | cuivre trop près du détourage, piste rapide qui longe le bord, clôture de vias, règle des 20 H | critique / vigilance, à la cadence, info |
+| **Bord de carte** | tout cuivre trop près du détourage ou hors du contour, piste rapide qui longe le bord, clôture de vias, règle des 20 H | critique / vigilance, à la cadence, info |
 | **Moignons de vias** | le bout de perçage que le signal n'emprunte pas | à la cadence |
-| **Branches en T** | une dérivation vers une deuxième charge, hors pastille | à la cadence |
+| **Branches en T** | une dérivation vers une deuxième charge, hors pastille, à travers les vias | à la cadence |
 | **Quartz** | pistes longues vers l'oscillateur, autre chose que la masse dessous | vigilance / critique |
 | **Protection ESD** | un signal de connecteur sans protection vers la masse à moins de 10 mm | vigilance, info si le connecteur n'a rien de protégé |
 | **Courant des rails** | ce que la piste la plus étroite d'un rail tient (IPC-2221) face au courant donné ; les étranglements | vigilance / critique, info sans courant |
@@ -52,8 +53,8 @@ regarder (P01x274 : 20 s, dont 10 pour la diaphonie et 8 pour les impédances).
    fermez-la.
 2. Vérifiez l'**empilage** dans le panneau « La carte » : les règles
    électriques en ont besoin (plans de référence, épaisseurs, εr). Sans
-   empilage, seuls les angles, les bouts orphelins, le découplage, le quartz,
-   la protection ESD et le courant des rails sont jugés, et le rapport le dit.
+   empilage, seuls les angles, les bouts orphelins, les courts-circuits, le
+   découplage, le quartz, la protection ESD et le courant des rails sont jugés, et le rapport le dit.
 3. `Simulation EM…` → famille **Audit de la carte** → onglet **Vérification**.
 4. Réglez si besoin (§ 3), puis **▶ Vérifier la carte**.
 
@@ -236,6 +237,7 @@ traverse, le versement où elle entre.
 | :--- | :--- | :--- |
 | rien : l'autre bout est libre aussi | **Piste isolée**, reliée à rien | critique |
 | une pastille | **Bout libre** : la piste est une antenne | vigilance |
+| un via d'où rien ne repart (ni piste, ni plan, ni broche) | **Via qui ne mène nulle part** | vigilance |
 | un embranchement, à moins de 0,5 mm (ou 2 w) | **Dépassement** après un coin | vigilance |
 | un embranchement, plus loin | **Moignon** en bout de branche | vigilance |
 
@@ -250,6 +252,16 @@ critique dès que le front descend à 1 ns.
 
 **Corriger** : raccorder la piste, la raccourcir jusqu'à l'embranchement, ou
 la supprimer.
+
+### Courts-circuits
+
+Une piste dont le cuivre recouvre, de plus de 0,02 mm, une piste ou une pastille
+d'un **autre net** sur la même couche : **critique**, une ligne par couple de
+nets, au premier contact. Un **pont de nets** voulu n'est pas un défaut : deux
+pastilles d'un même composant qui se recouvrent, un repère `NT1`, une valeur ou
+une empreinte « net tie ». Ce n'est pas un contrôle d'isolement : le DRC de
+l'éditeur juge les écarts, ici seul le contact compte. Le contact d'une piste
+avec le **plan** d'un autre net n'est pas contrôlé.
 
 ### Empilage
 
@@ -506,8 +518,12 @@ masse (via au pied de la pastille) ; ajouter un petit condensateur (10 nF,
 ### Bord de carte
 
 - **Fabrication** (tous nets) : le détourage met à nu le cuivre trop proche du
-  bord — **0,25 mm** critique, **0,5 mm** vigilance. Une ligne par net et par
-  couche, au point le plus proche.
+  bord — **0,25 mm** critique ; jusqu'à **0,5 mm**, vigilance pour une piste ou
+  un via, info pour un plan. Une ligne par net et par couche, au point le plus
+  proche. Les pastilles d'un **connecteur** au bord (carte enfichable, embase
+  coudée) sortent en info. Une piste **hors du contour**, ou dans une découpe,
+  est critique ; un composant entièrement dehors, une vigilance (pas encore
+  placé, ou contour faux).
 - **CEM** (nets de signal et nœuds de découpage) : le champ d'une piste
   déborde d'environ 5 h de son axe ; près du bord, il déborde du plan de
   référence et rayonne. On cumule par net la longueur qui court à moins de
@@ -554,7 +570,8 @@ signal entre les couches extrêmes du perçage.
 Un net qui se ramifie **hors pastille** vers une deuxième charge n'est plus une
 ligne : à chaque embranchement, les deux branches les plus longues font le
 tronc, les autres sont des dérivations, et une dérivation qui mène à une
-pastille pend comme un moignon — 2T_d / t_r face au front (10 % vigilance,
+pastille pend comme un moignon, de la longueur de cuivre qui la sépare de sa
+charge **la plus lointaine**, vias traversés compris — 2T_d / t_r face au front (10 % vigilance,
 20 % critique). Un bout de piste posé au milieu d'un segment compte comme un
 embranchement. Une dérivation qui finit dans le vide est un **orphelin** (règle
 à part).
@@ -582,7 +599,8 @@ dessous et autour (anneau de garde relié à la masse de l'oscillateur).
 Chaque **signal** d'un connecteur (repère J, P, CN, CONN, X) doit trouver, à
 moins de **10 mm** de sa broche, une protection vers la masse : un composant
 qui touche ce net et la masse, repère D, TVS, ESD, Z, DZ, ou valeur ESD, TVS,
-PESD, USBLC, SMAJ, SMBJ, PRTR, TPD, RCLAMP… Une ligne par connecteur :
+PESD, USBLC, SMAJ, SMBJ, PRTR, TPD, RCLAMP… Une **LED** en repère D ne protège
+rien : elle ne compte pas. Une ligne par connecteur :
 
 - protégé en partie, ou protégé trop loin : **vigilance** ;
 - aucun signal protégé : **info** — c'est sans doute un connecteur interne
@@ -603,6 +621,13 @@ résout, qui reste l'outil pour un chiffre exact.
   critique.
 - Sans courant : un **étranglement** (piste plus de deux fois plus étroite que
   le reste du rail) sort en **info**, avec le courant qu'elle tient.
+
+Une **dérivation** ne porte pas tout le courant du rail. Quand le tracé dit
+qu'un tronçon est le seul chemin du rail, il est jugé au courant entier ; quand
+il ne le dit pas, le constat le précise (« si tout le courant du rail y
+passe »), et une dérivation vers des pièces qui ne consomment rien n'est pas
+condamnée. La largeur des **versements** n'est pas jugée : l'onglet Chute DC,
+si.
 
 **Corriger** : élargir la piste, la doubler sur une autre couche, ou passer le
 rail en plan.
@@ -700,6 +725,15 @@ coup d'œil, et le constat choisi reste marqué par-dessus.
   tous deux à 868 MHz).
 - **Courant** : pas de courant par rail sans le champ « courant d'un rail »
   (ni l'éditeur ni la visionneuse n'en envoient) ; IPC-2221, pas l'étalement.
+  Un versement trop étroit n'est jamais signalé.
+- **Nets non routés** : ils ne sont pas contrôlés ; le chevelu et le DRC de
+  l'éditeur le font.
+- **Courts-circuits** : le contact d'une piste avec le plan d'un autre net
+  n'est pas jugé.
+- **Paires différentielles** : l'écart de longueur ignore la hauteur des vias.
+- **Grande carte** : le cuivre des surfaces est lu sur une image dont le pas
+  croît avec la carte ; une fente plus étroite que ce pas peut échapper, et une
+  note du rapport donne alors le pas.
 - **Protection ESD** : un connecteur interne et un connecteur de façade se
   ressemblent ; seule la protection partielle trahit la façade.
 - **Vias de couture** : le pire trou de chaque cavité, pas la liste de tous.
@@ -749,7 +783,7 @@ coup d'œil, et le constat choisi reste marqué par-dessus.
 | 7. Découplage : chemin réel, inductance de boucle, valeur et résonance | **fait** |
 | 8. Bord de carte : détourage, pistes rapides, clôture de vias, 20 H | **fait** |
 | 9. Paires différentielles : Z_diff avec masse coplanaire, écart de longueur, plan sous les deux moitiés, vias | **fait** |
-| Bouts de piste orphelins, pistes isolées, dépassements | **fait** |
+| Bouts de piste orphelins, pistes isolées, dépassements, courts-circuits | **fait** |
 | Classes de nets, « Lent par défaut », nœud de découpage bruyant (schéma → PCB), classe Antenne, porteuse RF | **fait** |
 | Moignons de vias, branches en T, quartz, protection ESD, courant des rails | **fait** |
 | Dérogations, comparaison de révisions dans la page, tous les constats peints, classement mémorisé par fichier | **fait** |
@@ -764,7 +798,7 @@ Le détail, avec ce que chaque point réutilisera, est dans
 
 | Où | Quoi |
 | :--- | :--- |
-| `rust/analyse_carte` | les règles : `angles`, `orphelins`, `empilage`, `impedances`, `retours`, `fentes`, `coutures` (et la clôture du bord), `diaphonie`, `paires_diff`, `decouplages` (`_Chemins`), `bords`, `moignons_vias`, `branches_t` (`_graphe_topo`), `quartz`, `esd`, `courants` ; `_Surfaces` peint le cuivre des surfaces une fois ; `analyser_document` les enchaîne et rend la durée de chacune |
+| `rust/analyse_carte` | les règles : `angles`, `orphelins`, `courts_circuits`, `empilage`, `impedances`, `retours`, `fentes`, `coutures` (et la clôture du bord), `diaphonie`, `paires_diff`, `decouplages` (`_Chemins`), `bords`, `moignons_vias`, `branches_t` (`_graphe_net`), `quartz`, `esd`, `courants` ; `_Surfaces` peint le cuivre des surfaces une fois ; `analyser_document` les enchaîne et rend la durée de chacune |
 | `web_cao` | route `POST /api/analyse-carte` (plafond 32 Mo) |
 | `commun/simulation-em.js` | famille « Audit de la carte », réglages, rapport, marque sur la carte, export |
 | `visionneuse-ipc2581/js/07-simulation.js`, `editeur-pcb/js/19-simulation.js` | `carteEntiere()` : ce que chaque outil envoie |
@@ -787,6 +821,6 @@ l'empilage, les fiches de via de chaque net de signal (même format que
 Current Return Path), la nature de chaque net, les nœuds bruyants, les paires
 différentielles, la masse de référence, les `courants` par rail (facultatif)
 et les réglages (dont `porteuse_rf` et `fmax`). Bancs :
-`rust/analyse_carte/tests/banc` (25 cas), `rust/serveur/tests/bancs`, et
+`rust/analyse_carte/tests/banc` (37 cas), `rust/serveur/tests/bancs`, et
 les essais des deux harnais (15 « Vérification de la carte » dans l'éditeur,
 3 dans la visionneuse, 4 avec le contre-perçage).
