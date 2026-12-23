@@ -3,7 +3,8 @@
 
 use crate::base::*;
 use crate::commun::*;
-use crate::surfaces::{anneau, boucher_trous, distance_edt, Surfaces};
+use crate::surfaces::{anneau, boucher_trous, distance_edt, Surfaces, PAS_MIN_MM};
+use crate::topologie as topo;
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -379,6 +380,9 @@ pub fn fentes(k: &Carte, surf: &Surfaces, notes: &mut Vec<String>) -> Regle {
             }
         }
     }
+    if pas > PAS_MIN_MM {
+        notes.push(format!("Grande carte : le cuivre des plans est lu au pas de {pas:.2} mm ; une fente plus étroite peut échapper à la vérification."));
+    }
     let mut sans_image: BTreeSet<String> = BTreeSet::new();
     let mut vus: HashSet<(&str, usize, i64, i64)> = HashSet::new();
     // (net, plan) -> (rang du pire, constat, nombre)
@@ -502,6 +506,7 @@ pub fn fentes(k: &Carte, surf: &Surfaces, notes: &mut Vec<String>) -> Regle {
 pub const AIRE_PLAN_MM2: f64 = 100.0;
 pub const AIRE_COMMUNE_MM2: f64 = 25.0;
 pub const BANDE_BORD_MM: f64 = 2.0;
+const TOILE_MM: f64 = 3.0; // plus que la bande et que les distances jugées au bord
 
 /// `doc.get("contour") or {}`
 fn contour<'a>(doc: &Doc<'a>) -> R<&'a Json> {
@@ -520,6 +525,36 @@ fn nets_de_signal(doc: &Doc) -> Vec<String> {
     s.into_iter().collect()
 }
 
+/// La distance de chaque pixel de la carte à son bord, en mm (0 dehors) ; None sans contour.
+///
+/// L'image des surfaces s'arrête au cuivre, et un plan se tient en retrait du bord : on peint
+/// le contour sur une toile plus large, sans quoi aucun pixel n'est dehors. Exacte jusqu'à
+/// `TOILE_MM`.
+fn _distance_bord(doc: &Doc, surf: &Surfaces, unite: f64) -> R<Option<Vec<f64>>> {
+    let ct = contour(doc)?;
+    if els(&ct["o"]).len() < 6 {
+        return Ok(None);
+    }
+    let m = (TOILE_MM / surf.pas).ceil() as usize;
+    let toile = surf.elargie(m);
+    let mut dedans = vec![0i32; toile.h * toile.w];
+    toile.peindre(&mut dedans, &anneau(&ct["o"], unite)?, 1);
+    for t in els(&ct["t"]) {
+        if commun_json::len_py(t)? >= 6 {
+            toile.peindre(&mut dedans, &anneau(t, unite)?, 0);
+        }
+    }
+    let masque: Vec<bool> = dedans.iter().map(|x| *x != 0).collect();
+    if !masque.contains(&true) {
+        return Ok(None);
+    }
+    if !masque.contains(&false) {
+        return Ok(Some(vec![f64::INFINITY; surf.h * surf.w])); // le bord est plus loin que la toile
+    }
+    let d = distance_edt(&masque, toile.h, toile.w);
+    Ok(Some((0..surf.h * surf.w).map(|q| d[(q / surf.w + m) * toile.w + q % surf.w + m] * surf.pas).collect()))
+}
+
 pub fn coutures(k: &Carte, surf: &Surfaces) -> Regle {
     let (doc, couches, reg, unite) = (k.doc, k.couches, k.reg, k.unite);
     let a2 = surf.pas * surf.pas;
@@ -536,21 +571,7 @@ pub fn coutures(k: &Carte, surf: &Surfaces) -> Regle {
         trous.push((flr(t, "x")? * unite, flr(t, "y")? * unite, str_ou_vide(&t["n"]), lo, hi));
     }
     let (mut out, mut cavites) = (Vec::new(), 0usize);
-    let mut bord: Option<Vec<f64>> = None;
-    let ct = contour(doc)?;
-    if els(&ct["o"]).len() >= 6 {
-        let mut dedans = vec![0i32; h * w];
-        surf.peindre(&mut dedans, &anneau(&ct["o"], unite)?, 1);
-        for t in els(&ct["t"]) {
-            if commun_json::len_py(t)? >= 6 {
-                surf.peindre(&mut dedans, &anneau(t, unite)?, 0);
-            }
-        }
-        if dedans.iter().any(|x| *x != 0) {
-            let masque: Vec<bool> = dedans.iter().map(|x| *x != 0).collect();
-            bord = Some(distance_edt(&masque, h, w).into_iter().map(|d| d * surf.pas).collect());
-        }
-    }
+    let bord = _distance_bord(doc, surf, unite)?;
     let mut ids: Vec<(&String, i32)> = surf.ids.iter().map(|(g, id)| (g, *id)).collect();
     ids.sort();
     for (g, gid) in ids {
@@ -1028,7 +1049,8 @@ pub fn decouplages(k: &Carte, notes: &mut Vec<String>, resoudre: bool) -> Regle 
     }
     let rangs = _rangs(couches);
     // LE PLAN DE RÉFÉRENCE sous la couche du CI : le plus proche, et la hauteur de la boucle
-    // au-dessus de lui (mm). Il ne compte que là où son cuivre est dessiné, s'il l'est.
+    // au-dessus de lui (mm), prise à la face du cuivre côté plan, là où le courant coule en haute
+    // fréquence (`boucles` compte la distance entre rubans). Il ne compte que là où son cuivre est dessiné, s'il l'est.
     // shortcut: un seul plan, celui du CI -- un condensateur posé de l'autre côté de la carte
     // est compté sur ce plan ; le plan d'alimentation ne participe pas au retour.
     let plan_de = |c: &Json| -> R<Option<(f64, Option<&Json>)>> {
@@ -1042,7 +1064,7 @@ pub fn decouplages(k: &Carte, notes: &mut Vec<String>, resoudre: bool) -> Regle 
         }
         let Some((h, p)) = best else { return Ok(None) };
         let nom = &couches[p]["name"];
-        Ok(Some((h + ep_cuivre(couches, i)? / 2.0, k.surf.and_then(|s| s.image(nom).map(|_| nom)))))
+        Ok(Some((h, k.surf.and_then(|s| s.image(nom).map(|_| nom)))))
     };
     let couvert = |nom: Option<&Json>, pts: &[(f64, f64)]| -> bool {
         match (nom, k.surf) {
@@ -1225,6 +1247,17 @@ pub const BORD_VIGILANCE_MM: f64 = 0.5;
 pub const BORD_H: f64 = 5.0;
 pub const PAS_BORD_MM: f64 = 0.1;
 
+/// Ce qui s'approche du détourage sans être une piste : les vias d'un net, les pastilles
+/// d'un composant.
+struct AuBord<'a> {
+    cu: f64,
+    x: f64,
+    y: f64,
+    c: &'a Json,
+    n: String,
+    nombre: usize,
+}
+
 pub fn bords(k: &Carte, notes: &mut Vec<String>) -> Regle {
     let (doc, couches, reg, unite) = (k.doc, k.couches, k.reg, k.unite);
     let ct = contour(doc)?;
@@ -1255,9 +1288,22 @@ pub fn bords(k: &Carte, notes: &mut Vec<String>) -> Regle {
                 .or_default().insert(e);
         }
     }
+    // dans la carte et hors de ses découpes : la parité des traversées
+    let dedans = |x: f64, y: f64| aretes.iter().filter(|(x1, y1, x2, y2)| (*y1 > y) != (*y2 > y) && x < x1 + (y - y1) / (y2 - y1) * (x2 - x1)).count() % 2 == 1;
+    let distance = |ids: &BTreeSet<usize>, px: f64, py: f64| {
+        minf(&ids.iter().map(|e| {
+            let (x1, y1, x2, y2) = aretes[*e];
+            let (dx, dy) = (x2 - x1, y2 - y1);
+            let l2 = (dx * dx + dy * dy).max(1e-12);
+            let f = (((px - x1) * dx + (py - y1) * dy) / l2).clamp(0.0, 1.0);
+            (px - (x1 + f * dx)).hypot(py - (y1 + f * dy))
+        }).collect::<Vec<_>>())
+    };
     let rang = _rangs(couches);
     let mut hauteurs: HashMap<usize, f64> = HashMap::new();
 
+    // (net, couche) -> (longueur, x, y, couche) des pistes qui sortent de la carte
+    let mut hors: IndexMap<(&str, String), (f64, f64, f64, &Json)> = IndexMap::new();
     // (net, couche) -> (cuivre au bord, x, y)
     let mut fab: IndexMap<(&str, String), (f64, f64, f64, &Json)> = IndexMap::new();
     // net -> (longueur, au plus près, x, y, couche, limite, rang)
@@ -1287,10 +1333,13 @@ pub fn bords(k: &Carte, notes: &mut Vec<String>) -> Regle {
         for c in _cases(CASE_MM, t.x1, t.y1, t.x2, t.y2, lim)? {
             ids.extend(grille.get(&c).into_iter().flatten());
         }
+        let l = t.longueur();
         if ids.is_empty() {
+            if !dedans(t.x1, t.y1) {
+                hors.entry((&t.n, cle(&t.c))).or_insert((0.0, t.x1, t.y1, &t.c)).0 += l;
+            }
             continue;
         }
-        let l = t.longueur();
         // np.linspace(0, 1, n) : k × pas, le dernier posé à 1
         let n = ((l / PAS_BORD_MM) as usize + 1).max(2);
         let pas_t = 1.0 / (n - 1) as f64;
@@ -1299,15 +1348,13 @@ pub fn bords(k: &Carte, notes: &mut Vec<String>) -> Regle {
             (t.x1 + (t.x2 - t.x1) * f, t.y1 + (t.y2 - t.y1) * f)
         }).collect();
         // la distance de chaque point au plus proche des segments retenus
-        let d: Vec<f64> = pts.iter().map(|&(px, py)| {
-            minf(&ids.iter().map(|e| {
-                let (x1, y1, x2, y2) = aretes[*e];
-                let (dx, dy) = (x2 - x1, y2 - y1);
-                let l2 = (dx * dx + dy * dy).max(1e-12);
-                let f = (((px - x1) * dx + (py - y1) * dy) / l2).clamp(0.0, 1.0);
-                (px - (x1 + f * dx)).hypot(py - (y1 + f * dy))
-            }).collect::<Vec<_>>())
-        }).collect();
+        let d: Vec<f64> = pts.iter().map(|&(px, py)| distance(&ids, px, py)).collect();
+        // un point posé sur le trait lui-même est au bord, pas dehors
+        let dehors = (0..n).filter(|q| d[*q] > EPS_MM && !dedans(pts[*q].0, pts[*q].1)).collect::<Vec<_>>();
+        if let Some(&q) = dehors.first() {
+            hors.entry((&t.n, cle(&t.c))).or_insert((0.0, pts[q].0, pts[q].1, &t.c)).0 += l * dehors.len() as f64 / n as f64;
+            continue;
+        }
         let q = (0..d.len()).fold(0, |m, q| if d[q] < d[m] { q } else { m });
         let cu = d[q] - t.w / 2.0;
         let cle_f = (t.n.as_str(), cle(&t.c));
@@ -1326,6 +1373,104 @@ pub fn bords(k: &Carte, notes: &mut Vec<String>) -> Regle {
         }
     }
     let mut out = Vec::new();
+    for ((n, _), (l, x, y, c)) in &hors {
+        out.push(obj! {"regle" => "bord", "severite" => "critique", "frequences" => Vec::<Json>::new(), "x" => x / unite, "y" => y / unite, "c" => *c, "n" => *n,
+                       "msg" => format!("{l:.1} mm de piste hors de la carte (au-delà du contour ou dans une découpe) : le détourage la coupe")});
+    }
+    // LES VIAS ET LES PASTILLES, une ligne par composant, une par net pour les vias.
+    let (broches, trous) = (topo::_broches(k)?, topo::_lieux_des_vias(k)?);
+    let (mut vias, mut pieces): (IndexMap<String, AuBord>, IndexMap<String, AuBord>) = (IndexMap::new(), IndexMap::new());
+    let mut lieux_vus: HashSet<(i64, i64)> = HashSet::new();
+    for t in doc.liste("pastilles") {
+        let (x, y, n) = (flr(t, "x")? * unite, flr(t, "y")? * unite, str_ou_vide(&t["n"]));
+        // un trou nu de la visionneuse, sans couche ni net, n'est pas du cuivre
+        if nul(&t["c"]) && n.is_empty() {
+            continue;
+        }
+        let r = fl_ou(&t["r"], 0.0)? * unite;
+        let mut ids: BTreeSet<usize> = BTreeSet::new();
+        for c in _cases(CASE_MM, x, y, x, y, BORD_VIGILANCE_MM + r)? {
+            ids.extend(grille.get(&c).into_iter().flatten());
+        }
+        let d = if ids.is_empty() { 9e9 } else { distance(&ids, x, y) };
+        let cu = if d > EPS_MM && !dedans(x, y) { -1.0 } else { d - r };
+        if cu >= BORD_VIGILANCE_MM {
+            continue;
+        }
+        let lieu = (round0(x / EPS_MM), round0(y / EPS_MM));
+        let repere = topo::_broche_en(&broches, x, y).map(|cp| str_ou_vide(&cp["ref"]));
+        let (table, nom) = match repere {
+            Some(r) => (&mut pieces, r),
+            None if trous.contains(&(round0(x / topo::GRAIN_MM), round0(y / topo::GRAIN_MM))) => (&mut vias, n.clone()),
+            None => (&mut pieces, String::new()),
+        };
+        let o = table.entry(nom).or_insert(AuBord { cu: 9e9, x, y, c: &t["c"], n: n.clone(), nombre: 0 });
+        o.nombre += lieux_vus.insert(lieu) as usize; // une pastille traversante a une ligne par couche
+        if cu < o.cu {
+            (o.cu, o.x, o.y, o.c, o.n) = (cu, x, y, &t["c"], n);
+        }
+    }
+    let au_bord = |sev: &str, o: &AuBord, msg: String| {
+        obj! {"regle" => "bord", "severite" => sev, "frequences" => Vec::<Json>::new(), "x" => o.x / unite, "y" => o.y / unite,
+              "c" => if nul(o.c) { "toutes".j() } else { o.c.clone() }, "n" => &o.n, "msg" => msg}
+    };
+    let sev_de = |cu: f64| if cu < BORD_CRITIQUE_MM { "critique" } else { "vigilance" };
+    for o in vias.values() {
+        let combien = format!("{} via{}", o.nombre, s_si(o.nombre));
+        out.push(au_bord(sev_de(o.cu), o, if o.cu == -1.0 {
+            format!("{combien} hors de la carte ou dans une découpe : le détourage les coupe")
+        } else {
+            format!("{combien} trop près du bord de carte, au plus près {:.2} mm de cuivre à bord : le détourage peut le mettre à nu", maxf(&[o.cu, 0.0]))
+        }));
+    }
+    for (repere, o) in &pieces {
+        let qui = format!("{}{} pastille{}", if repere.is_empty() { String::new() } else { format!("{repere} : ") }, o.nombre, s_si(o.nombre));
+        let connecteur = RE_CONNECTEUR.is_match(repere);
+        out.push(if connecteur {
+            // une embase de bord de carte a ses pastilles au bord, ou au-delà : exprès
+            au_bord("info", o, format!("{qui} à moins de {BORD_VIGILANCE_MM} mm du bord de carte ; normal pour une embase de bord, à vérifier sinon"))
+        } else if o.cu == -1.0 {
+            au_bord("vigilance", o, format!("{qui} hors de la carte : composant pas encore placé, ou contour faux"))
+        } else {
+            au_bord(sev_de(o.cu), o, format!("{qui} trop près du bord de carte, au plus près {:.2} mm de cuivre à bord : le détourage peut le mettre à nu",
+                                             maxf(&[o.cu, 0.0])))
+        });
+    }
+    // LES PLANS ET VERSEMENTS, lus dans leur image au pixel près : une ligne par net.
+    if let Some(surf) = k.surf {
+        if let Some(bord) = _distance_bord(doc, surf, unite)? {
+            // net -> (distance, pixel, couches)
+            let mut plans: IndexMap<i32, (f64, usize, Vec<&str>)> = IndexMap::new();
+            for (c, img) in &surf.images {
+                let mut ici: HashMap<i32, (f64, usize)> = HashMap::new();
+                for (q, id) in img.iter().enumerate().filter(|(_, id)| **id != 0) {
+                    let e = ici.entry(*id).or_insert((9e9, 0));
+                    if bord[q] < e.0 {
+                        *e = (bord[q], q);
+                    }
+                }
+                let mut ici: Vec<_> = ici.into_iter().filter(|(_, (d, _))| d + surf.pas / 2.0 < BORD_VIGILANCE_MM).collect();
+                ici.sort_by_key(|e| e.0);
+                for (id, (d, q)) in ici {
+                    let e = plans.entry(id).or_insert((9e9, 0, Vec::new()));
+                    e.2.push(c);
+                    if d < e.0 {
+                        (e.0, e.1) = (d, q);
+                    }
+                }
+            }
+            for (id, (d, q, cs)) in plans {
+                let n = surf.ids.iter().find(|(_, v)| **v == id).map_or("", |(n, _)| n);
+                let (x, y) = surf.point((q / surf.w) as f64, (q % surf.w) as f64);
+                let ou_ = if d <= surf.pas { "jusqu'au bord de la carte, ou au-delà".to_string() } else { format!("à {:.2} mm du bord de carte", d - surf.pas / 2.0) };
+                // un versement se tient couramment à 0,3 mm du bord : au-delà du seuil critique, info
+                out.push(obj! {"regle" => "bord", "severite" => if d + surf.pas / 2.0 < BORD_CRITIQUE_MM { "critique" } else { "info" },
+                               "frequences" => Vec::<Json>::new(), "x" => x / unite, "y" => y / unite, "c" => cs.join(", "), "n" => n,
+                               "msg" => format!("Plan ou versement {ou_} : le détourage peut mettre son cuivre à nu, et deux plans s'y toucher (0,25 à 0,5 mm \
+                                                 selon le fabricant)")});
+            }
+        }
+    }
     for ((n, _), (cu, x, y, c)) in &fab {
         out.push(obj! {"regle" => "bord", "severite" => if *cu < BORD_CRITIQUE_MM { "critique" } else { "vigilance" },
                        "frequences" => Vec::<Json>::new(), "x" => x / unite, "y" => y / unite, "c" => *c, "n" => *n,
@@ -1471,8 +1616,9 @@ pub fn paires_diff(k: &Carte) -> Regle {
         let zdc = &reg["zdiff_classes"];
         let zt = [doc.classe(p), doc.classe(q)].iter().find_map(|c| zdc.get(c)).and_then(Json::as_f64).unwrap_or_else(|| num(reg, "zdiff"));
         n_paires += 1;
-        // (Z, L, v, couplé ?)
-        let mut pieces: Vec<(f64, f64, f64, bool)> = Vec::new();
+        // (côté, section) -> (Z, L, v, couplé ?) : les morceaux de même section se cumulent
+        // AVANT la pondération, sinon une paire coupée en dix réfléchit dix fois moins
+        let mut pieces: IndexMap<(bool, Vec<u64>), (f64, f64, f64, bool)> = IndexMap::new();
         let (mut couple, mut bancal) = (0.0, 0.0);
         let rangs: BTreeSet<usize> = par.keys().filter(|(n, _)| *n == p || *n == q).map(|(_, i)| *i).collect();
         for i in rangs {
@@ -1495,7 +1641,7 @@ pub fn paires_diff(k: &Carte) -> Regle {
                         let c_nom = &couches[i]["name"];
                         let (eg, ed) = (_ecart_exterieur(k, c_nom, a, b), _ecart_exterieur(k, c_nom, b, a));
                         let cle_c = vec![0, i as u64, bits(round(a.5, 3)), bits(round(b.5, 3)), bits(round(lg.1, 2)), bits(eg), bits(ed)];
-                        let r = *cache.entry(cle_c).or_insert_with(|| {
+                        let r = *cache.entry(cle_c.clone()).or_insert_with(|| {
                             let (geo, _) = se::section_de_couche(couches, i as i64, a.5, ep, eg, Some(ed), &[], false);
                             let mut geo = geo?;
                             poser(&mut geo, "conducteurs", vec![obj! {"w" => a.5 * 1e-3, "x" => 0.0, "masse" => false},
@@ -1508,19 +1654,20 @@ pub fn paires_diff(k: &Carte) -> Regle {
                             Some((pr.z_diff, C0 / maxf(&[pr.eps_eff_impair, 1.0]).sqrt()))
                         });
                         if let Some(r) = r {
-                            pieces.push((r.0, lg.0, r.1, true));
+                            pieces.entry((true, cle_c)).or_insert((r.0, 0.0, r.1, true)).1 += lg.0;
                             couple += lg.0;
                         }
                         bancal += desequilibre(i, a, b, &lg);
                     }
                     if la - minf(&[cov, la]) > 0.01 {
-                        let r = *cache.entry(vec![1, i as u64, bits(round(a.5, 3))]).or_insert_with(|| {
+                        let cle_s = vec![1, i as u64, bits(round(a.5, 3))];
+                        let r = *cache.entry(cle_s.clone()).or_insert_with(|| {
                             let (geo, _) = se::section_de_couche(couches, i as i64, a.5, ep, 0.0, Some(0.0), &[], false);
                             let r = tl::solve_line(&se::geometrie(&geo?)).ok()?;
                             Some((2.0 * r.z0, C0 / maxf(&[r.eps_eff, 1.0]).sqrt()))
                         });
                         if let Some(r) = r {
-                            pieces.push((r.0, la - minf(&[cov, la]), r.1, false));
+                            pieces.entry((moi == p, cle_s)).or_insert((r.0, 0.0, r.1, false)).1 += la - minf(&[cov, la]);
                         }
                     }
                 }
@@ -1529,6 +1676,7 @@ pub fn paires_diff(k: &Carte) -> Regle {
         if pieces.is_empty() {
             continue;
         }
+        let pieces: Vec<_> = pieces.into_values().collect();
         let v_ref = premier_max(&pieces, |x| x.1).unwrap().2;
         let dl = (long(p) - long(q)).abs();
         let dt = dl * 1e-3 / v_ref;

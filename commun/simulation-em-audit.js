@@ -12,11 +12,11 @@
    --------------------------------------------------------------------------
    Toute la carte, tous les nets, sans sélection, jugée par le serveur
    (rust/analyse_carte, route /api/analyse-carte) : les angles des
-   pistes et les bouts orphelins, l'empilage, puis l'impédance de chaque net,
+   pistes, les bouts orphelins et les courts-circuits, l'empilage, puis l'impédance de chaque net,
    le chemin de retour de chaque via, les fentes des plans de référence, les
    vias de couture, la diaphonie, les paires différentielles, le découplage
-   et le bord de carte. Les règles électriques se jugent à TROIS FRÉQUENCES,
-   chacune avec le front effectif du net — min(front de sa classe, 10 % de la
+   et le bord de carte. Les règles électriques se jugent à LA CADENCE de la
+   classe du net, avec son front effectif — min(front de sa classe, 10 % de la
    période) —, au genou 0,35 / t_r. Un constat de CARTE (l'empilage) n'a ni
    net ni position : `n` et `x` valent null.
 
@@ -87,10 +87,16 @@ const SIM_CARTE_REGLES={
                  "un peu de bain. Un chanfrein à 45° règle les deux."},
   orphelin:{titre:"Bouts de piste orphelins",
         pourquoi:"Du cuivre qui ne mène nulle part : une piste reliée à rien, "+
-                 "un bout libre au départ d'une pastille (antenne), un moignon "+
-                 "ou un dépassement après un coin. Sur un net de signal, jugé "+
+                 "un bout libre au départ d'une pastille (antenne), un via d'où "+
+                 "rien ne repart, un moignon ou un dépassement après un coin. Sur un net de signal, jugé "+
                  "aussi à sa cadence : son aller-retour 2T_d en % du "+
                  "front."},
+  court_circuit:{titre:"Courts-circuits",
+        pourquoi:"Une piste qui touche une piste ou une pastille d'un AUTRE "+
+                 "net sur la même couche : le cuivre les relie, quoi qu'en dise "+
+                 "le schéma. Un pont de nets voulu (NT1, « net tie ») n'est pas "+
+                 "un défaut. Le contact d'une piste avec le plan d'un autre net "+
+                 "n'est pas contrôlé ici, ni les nets restés non routés."},
   jonction:{titre:"Jonctions",
         pourquoi:"Un T ou une étoile hors pastille : des coins intérieurs à "+
                  "la gravure, et une impédance qui chute au branchement."},
@@ -159,7 +165,8 @@ const SIM_CARTE_REGLES={
                  "bord. CEM : une piste qui court près du bord y déborde du plan "+
                  "de référence et rayonne, jugée par la longueur exposée face à "+
                  "λ/20 ; une cavité de masse s'y ouvre, et sa clôture de vias se "+
-                 "juge au même λ/20. Et la règle des 20 H pour un plan "+
+                 "juge au même λ/20. Tout le cuivre y passe : pistes, vias, "+
+                 "pastilles, plans, et ce qui est hors du contour. Et la règle des 20 H pour un plan "+
                  "d'alimentation."},
   moignon_via:{titre:"Moignons de vias", unite:"λ/20",
         pourquoi:"Un via percé plus loin que les couches que le signal "+
@@ -169,7 +176,8 @@ const SIM_CARTE_REGLES={
                  "extrêmes y remédient."},
   branche:{titre:"Branches en T",
         pourquoi:"Un net qui se ramifie hors pastille vers une deuxième "+
-                 "charge : la dérivation pend comme un moignon, son aller-retour "+
+                 "charge : la dérivation pend comme un moignon, jusqu'à sa charge "+
+                 "la plus lointaine, vias traversés compris ; son aller-retour "+
                  "2T_d en % du front. Routez en chaîne, ou terminez."},
   quartz:{titre:"Quartz",
         pourquoi:"Un circuit à gain élevé et à très haute impédance : pistes "+
@@ -178,13 +186,15 @@ const SIM_CARTE_REGLES={
   esd:{titre:"Protection ESD des connecteurs",
         pourquoi:"Chaque signal qui sort par un connecteur doit trouver une "+
                  "protection vers la masse (diode, TVS, réseau ESD) à moins de "+
-                 "10 mm de la broche. Un connecteur dont aucun signal n'est "+
+                 "10 mm de la broche ; une LED n'en est pas une. Un connecteur dont aucun signal n'est "+
                  "protégé est sans doute interne : info."},
   courant:{titre:"Courant et largeur des rails",
         pourquoi:"Ce que la piste la plus étroite d'un rail tient à +10 °C "+
                  "(IPC-2221, plus prudente que l'étalement de l'onglet Chute "+
                  "DC). Avec un courant donné, le verdict ; sans, les "+
-                 "étranglements."}
+                 "étranglements. Une dérivation ne porte pas tout le courant du "+
+                 "rail : quand le tracé ne dit pas sa part, le constat le dit. La "+
+                 "largeur des versements n'est pas jugée."}
 };
 
 /* ---------- Ce qui dure d'une vérification à l'autre, dans ce navigateur :
@@ -622,8 +632,8 @@ function simRendreCarte(){
   if(SIM_CARTE.res)return simFicheCarte();
   return '<p class="simEtat">Vérifie toute la carte, sans sélection.<br>'+
     "<small>Les angles des pistes sur tous les nets — aigus, droits, "+
-    "jonctions en T, segments hors 45° —, les bouts de piste orphelins et "+
-    "l'empilage ; puis, à la cadence de chaque classe, l'impédance de chaque net, le "+
+    "jonctions en T, segments hors 45° —, les bouts de piste orphelins, "+
+    "les courts-circuits et l'empilage ; puis, à la cadence de chaque classe, l'impédance de chaque net, le "+
     "chemin de retour de chaque via qui change de couche, les fentes des plans "+
     "de référence, les vias de couture, la diaphonie, les paires "+
     "différentielles, le découplage, le bord de carte, les moignons de vias "+
