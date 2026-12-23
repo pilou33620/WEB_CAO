@@ -2647,6 +2647,9 @@ function simDocPcb(liste,opts){
          part — mais sans eux il n'y a pas de Z différentielle. */
       voisinage:simVoisinagePcb(liste),
       paires:simPairesPcb(),
+      /* Une portion du net : la partenaire se borne à ce qui est en regard.
+         Le net entier : le serveur juge sur la géométrie. */
+      ...(net&&sel.length<S.tracks.filter(t=>t.net===net).length?{partenaire_entiere:false}:{}),
       /* LE TEMPS DE MONTÉE est déjà en SECONDES dans la saisie, comme les
          fréquences y sont en hertz : l'unité du champ ne dit que dans quoi on
          l'écrit. Zéro veut dire « déduis-le de la bande ». */

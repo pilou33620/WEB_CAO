@@ -4036,6 +4036,9 @@ function simDocIpc(liste,netIdx,opts,seul){
          que l'autre moitié d'une paire n'est pas toujours sélectionnée. */
       voisinage:simVoisinageIpc(g.envoi,g.objets),
       paires:simPairesIpc(),
+      /* Une portion du net : la partenaire se borne à ce qui est en regard.
+         Le net entier : le serveur juge sur la géométrie. */
+      ...(N&&new Set(g.objets.map(o=>o.piste)).size<(N.pistes||[]).length+(N.arcs||[]).length?{partenaire_entiere:false}:{}),
       /* LE TEMPS DE MONTÉE est déjà en SECONDES dans la saisie, comme les
          fréquences y sont en hertz : l'unité du champ ne dit que dans quoi on
          l'écrit. Zéro veut dire « déduis-le de la bande ». */

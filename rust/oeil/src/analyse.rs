@@ -100,7 +100,13 @@ pub fn agresseurs_du_couplage(couplage: &Json, p: &Params, o: &Json, partenaire:
             (Some(zv), Some(za)) if zv > 0.0 && za > 0.0 => 0.5 * (zv + za) / za,
             _ => 1.0,
         };
-        morceaux.entry(voisin).or_default().push((0.25 * (k_c + k_l) * f_z, 0.5 * (k_l - k_c) * f_z, td, 1.0));
+        // les propres de chaque ligne quand le couplage les donne : ni meme vitesse ni largeurs egales a supposer
+        let direct = match (fl("l_mutuelle"), fl("l_voisine"), fl("c_mutuelle"), fl("c_victime")) {
+            (Some(lm), Some(la), Some(cm), Some(cv)) if la > 0.0 && cv > 0.0 => Some((lm.abs() / la, cm.abs() / cv)),
+            _ => None,
+        };
+        let (k_l, k_c) = direct.unwrap_or((k_l * f_z, k_c * f_z));
+        morceaux.entry(voisin).or_default().push((0.25 * (k_c + k_l), 0.5 * (k_l - k_c), td, 1.0));
     }
     let mut sortie = Vec::new();
     for (voisin, m) in &morceaux {
@@ -271,6 +277,10 @@ pub fn analyser_avec(doc: &Json, journal: Option<&mut dyn FnMut(&str)>, racines_
     if diff {
         abcds = res.abcd_dd.clone();
         if abcds.is_empty() || !sd["partenaire"].vrai() {
+            // la paire peut exister et la cascade l'avoir refusee : c'est sa raison qui compte
+            if let Some(m) = els(&rj["avertissements"]).iter().filter_map(|a| a.as_str()).find(|a| a.starts_with("Paramètres S de la paire non calculés")) {
+                return Err(ErreurOeil::new(m, "L'œil d'une paire se lit dans ses paramètres S."));
+            }
             return Err(ErreurOeil::new(
                 "Aucune paire différentielle trouvée pour la sélection.",
                 "Sélectionnez les deux pistes de la paire, ou nommez la Piste 2.",

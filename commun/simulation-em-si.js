@@ -3164,6 +3164,7 @@ function simDocDiff(piste1, piste2, opts){
       ports:[{id:1, impedance:opts.z0||50}, {id:2, impedance:opts.z0||50}],
       voisinage:voisinage,
       paires:[[nom1, nom2]],
+      partenaire_entiere:true,   // les deux pistes sont désignées : leur différence de longueur compte
       cible_diff:opts.cibleDiff||saisie.cibleDiff||100,
       analyse:{
         f_debut:opts.f1, f_fin:opts.f2, points:opts.points,

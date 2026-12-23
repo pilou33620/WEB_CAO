@@ -415,7 +415,10 @@ fn les_voisines_du_couplage_deviennent_des_agresseurs() {
     let (eo, ee) = (n(&f["eps_eff_impair"]), n(&f["eps_eff_pair"]));
     let (co, ce) = (eo.sqrt() / zo, ee.sqrt() / ze);
     let (lo, le) = (zo * eo.sqrt(), ze * ee.sqrt());
-    let (kc, kl) = ((co - ce) / (co + ce), (le - lo) / (le + lo));
+    // les propres de chaque ligne ; les modes, arrondis dans la fiche, les recoupent
+    let (kc, kl) = (n(&f["c_mutuelle"]) / n(&f["c_victime"]), n(&f["l_mutuelle"]) / n(&f["l_voisine"]));
+    proche((co - ce) / (co + ce), kc, 1e-3, "Cm / C par les modes");
+    proche((le - lo) / (le + lo), kl, 1e-3, "Lm / L par les modes");
     let td = n(&f["longueur"]) * 1e-3 * (0.5 * (eo + ee)).sqrt() / C_0;
     let n2 = crosstalk::niveau2(&[(0.25 * (kc + kl), 0.5 * (kl - kc), td, 1.0)], 1.5e-9, crosstalk::SEUIL_ORANGE, crosstalk::SEUIL_ROUGE, 1.0);
     proche(n(&a["next"]), n(&n2["next"]), 1e-6, "NEXT du niveau 2");

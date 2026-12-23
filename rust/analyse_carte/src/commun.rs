@@ -297,16 +297,7 @@ pub fn _plus_vite(reg: &Json, doc: &Doc, nets: &[String]) -> (Option<String>, St
 /// La permittivité moyenne des diélectriques entre deux couches, 4,3 à défaut.
 pub fn _er_entre(couches: &[Json], a: usize, b: usize) -> R<f64> {
     let (lo, hi) = tri2(a, b);
-    let mut ers = Vec::new();
-    for c in couches.iter().take(hi + 1).skip(lo) {
-        if c["type"].as_str() == Some("dielectric") {
-            let e = fl_ou(&c["epsilon_r"], 0.0)?;
-            if e > 0.0 {
-                ers.push(e);
-            }
-        }
-    }
-    Ok(if ers.is_empty() { 4.3 } else { py::sum(ers.iter().copied()) / ers.len() as f64 })
+    Ok(em::crosstalk::eps_moyen(&couches[lo.min(couches.len())..(hi + 1).min(couches.len())]))
 }
 
 pub fn _gamma(g: f64) -> &'static str {

@@ -409,6 +409,15 @@ fn la_diaphonie_entre_pistes_inegales() {
         let (x, _) = agresseurs_du_couplage(&couplage, &p, &obj! {}, None, None);
         proche(n(&x[0]["next"]), lm / (2.0 * la), 1e-4, &format!("NEXT, L victime {lv:e}, agresseur {la:e}"));
         assert!(n(&x[0]["fext"]) < 1e-9, "{}", dumps(&x[0]));
+        // un microruban : [C] plus faible de 20 % sur la mutuelle, vitesses differentes. Les propres
+        // que donne le couplage remplacent la supposition de meme vitesse.
+        let mut f = couplage["paires"][0].clone();
+        for (cle, v) in [("l_mutuelle", lm), ("l_voisine", la), ("c_mutuelle", 0.8 * cm), ("c_victime", cv)] {
+            poser(&mut f, cle, v);
+        }
+        let (x, _) = agresseurs_du_couplage(&obj! {"paires" => vec![f]}, &p, &obj! {}, None, None);
+        proche(n(&x[0]["next"]), 0.25 * (lm / la + 0.8 * cm / cv), 1e-4, "NEXT, propres de chaque ligne");
+        assert!(n(&x[0]["fext"]) > 0.0);
     }
 }
 

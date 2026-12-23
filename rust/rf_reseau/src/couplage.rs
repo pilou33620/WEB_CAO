@@ -568,7 +568,7 @@ pub fn y_section(couches: &[Json], section: &Section, objs: &[Json], freqs: &[f6
     };
     let e_bas = cote(&membres[0], &objs[0], false);
     let e_haut = cote(&membres[membres.len() - 1], &objs[objs.len() - 1], true);
-    let (geo, info) = se::section_de_couche(couches, couche, nb(&o0["width"]), ep, e_bas, Some(e_haut), &[], false);
+    let (geo, info) = se::section_de_couche(couches, couche, nb(&o0["width"]), ep, e_bas, Some(e_haut), &se::_plans_absents(o0), false);
     let Some(mut geo) = geo else {
         return Ok(None);
     };
