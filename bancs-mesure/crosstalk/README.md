@@ -71,13 +71,13 @@ Plus deux lignes d'étalonnage, de même largeur et avec les mêmes embases :
 
 | Cas | t_r 0,5 ns | 1 ns | 2,5 ns | 5 ns | 10 ns |
 |---|---|---|---|---|---|
-| 1 | 4,41 / 3,93 | 4,41 / 1,97 | 2,16 / 0,79 | 1,08 / 0,39 | 0,54 / 0,20 |
-| 2 | 0,90 / 1,44 | 0,90 / 0,72 | 0,44 / 0,29 | 0,22 / 0,14 | 0,11 / 0,07 |
+| 1 | 4,43 / 3,94 | 4,43 / 1,97 | 2,17 / 0,79 | 1,08 / 0,39 | 0,54 / 0,20 |
+| 2 | 0,90 / 1,45 | 0,90 / 0,72 | 0,44 / 0,29 | 0,22 / 0,14 | 0,11 / 0,07 |
 | 3 | 0,58 / 0,86 | 0,58 / 0,43 | 0,29 / 0,17 | 0,14 / 0,09 | 0,07 / 0,04 |
-| 4 | 8,43 / 8,95 | 4,56 / 4,37 | 1,88 / 1,74 | 0,94 / 0,87 | 0,47 / 0,43 |
-| 4b | 4,53 / 3,40 | 2,26 / 1,70 | 0,91 / 0,68 | 0,45 / 0,34 | 0,23 / 0,17 |
+| 4 | 8,43 / 8,95 | 4,56 / 4,37 | 1,89 / 1,74 | 0,94 / 0,87 | 0,47 / 0,43 |
+| 4b | 4,54 / 3,40 | 2,27 / 1,70 | 0,91 / 0,68 | 0,45 / 0,34 | 0,23 / 0,17 |
 
-Le cas 4 est la somme des lignes couplées (celles du cas 2, 0,90 / 0,71 à 1 ns) et du **terme d'impédance commune de la fente**. Depuis `crosstalk` 4.6.0 (option B), la page envoie l'image du cuivre des plans autour du franchissement, et le serveur y **résout** le courant de retour (PEEC quasi statique au genou du front : selfs partielles des mailles, capacité entre plans, vias de masse) : self du détour ≈ 4,3 nH, d'où **+3,66 % en NEXT comme en FEXT à 1 ns**, inversement proportionnel au front. Le modèle d'Ott de la 4.5.0 (self ≈ 17 nH, +10,97 %, fourchette 9,2 à 16,7 %) suppose un détour en demi-boucle ; sur une fente étroite, les deux bords portent des courants opposés qui se compensent, et il surestime d'un facteur trois. Il reste la **borne haute de la fourchette (3,7 à 16,7 %)** : la mesure départagera les deux modèles. Pour le **4b**, une part du retour passe par L3 (couplage des deux plans, capacité de la cavité, vias de masse voisins) : le terme existe, **+0,95 % à 1 ns**, et s'ajoute aux lignes calculées sur L3.
+Le cas 4 est la somme des lignes couplées (celles du cas 2, 0,90 / 0,71 à 1 ns) et du **terme d'impédance commune de la fente**. Depuis `crosstalk` 4.6.0 (option B), la page envoie l'image du cuivre des plans autour du franchissement, et le serveur y **résout** le courant de retour (PEEC quasi statique au genou du front : selfs partielles des mailles, capacité entre plans, vias de masse) : self du détour ≈ 4,3 nH, d'où **+3,66 % en NEXT comme en FEXT à 1 ns**, inversement proportionnel au front. Le modèle d'Ott de la 4.5.0 (self ≈ 17 nH, +10,97 %, fourchette 9,2 à 16,7 %) suppose un détour en demi-boucle ; sur une fente étroite, les deux bords portent des courants opposés qui se compensent, et il surestime d'un facteur trois. Il reste la **borne haute de la fourchette (3,7 à 16,7 %)** : la mesure départagera les deux modèles. Pour le **4b**, une part du retour passe par L3 (couplage des deux plans, capacité de la cavité, vias de masse voisins) : le terme existe, **+0,96 % à 1 ns**, et s'ajoute aux lignes calculées sur L3.
 
 L'image des plans des cas 4 et 4b (`docs-sim/cas4.json`, `cas5.json`) a été calculée depuis les zones et les découpes de la carte, avec la règle de la page (cuivre de masse moins découpes), faute de Playwright sur le poste ; `exporter-docs-sim.js` la produit d'elle-même au prochain export.
 

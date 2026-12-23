@@ -367,7 +367,9 @@ pub fn _cascade_differentielle(
             let f_modes = c.filter(|_| micro).map(|c| {
                 let mp = &c["matrices_paire"];
                 let w = if mp.vrai() { 0.5 * (num(mp, "largeur_p") + num(mp, "largeur_n")) } else { w_m * 1e3 };
-                _dispersion_paire(er, w * 1e-3 / h_m, num(c, "ecart") * 1e-3 / h_m, f_flt * 1e-9 * h_m * 1e3)
+                // une masse coplanaire serree retient le champ : la hauteur qui disperse est celle de la ligne seule
+                let h_d = tl::hauteur_dispersion(h_m, num(seg, "ecart_g") * 1e-3, num(seg, "ecart_d") * 1e-3);
+                _dispersion_paire(er, w * 1e-3 / h_m, num(c, "ecart") * 1e-3 / h_m, f_flt * 1e-9 * h_d * 1e3)
             });
             let disperse = |eps: f64, f_k: f64| er - (er - eps) / (1.0 + f_k);
             if let Some((f_o, f_e)) = f_modes {

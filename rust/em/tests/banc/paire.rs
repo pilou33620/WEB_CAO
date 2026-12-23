@@ -439,7 +439,7 @@ fn les_deux_modes_dispersent_chacun_a_sa_facon() {
     poser(&mut d, "analyse", j(r#"{"f_debut": 1e9, "f_fin": 2e10, "points": 401, "f_centre": 1e9}"#));
     let r = sim(&d);
     let c = &r["couplage"]["chaleur"][0];
-    let phase = |quoi: &str| {
+    let phase = |r: &Json, quoi: &str| {
         let (mut cumul, mut avant) = (0.0, 0.0);
         for (k, m) in els(&r["s_diff"][quoi]).iter().enumerate() {
             let a = n(&m[2][1]).atan2(n(&m[2][0]));
@@ -451,16 +451,26 @@ fn les_deux_modes_dispersent_chacun_a_sa_facon() {
         }
         -cumul.to_degrees()
     };
-    let attendue = |e0: f64, z: f64| {
+    let attendue = |e0: f64, z: f64, h: f64| {
         let ph = |f: f64| 360.0 * f * 0.05 * tl::dispersion_getsinger(z, e0, er, h, f).0.sqrt() / tl::C_0;
         ph(20e9) - ph(1e9)
     };
     let (z_d, z_c) = (n(&c["z_diff"]), n(&c["z_commune"]));
-    let (pd, pc) = (phase("s_dd"), phase("s_cc"));
-    let (ad, ac) = (attendue(n(&c["eps_eff_impair"]), z_d), attendue(n(&c["eps_eff_pair"]), z_c));
+    let (pd, pc) = (phase(&r, "s_dd"), phase(&r, "s_cc"));
+    let (ad, ac) = (attendue(n(&c["eps_eff_impair"]), z_d, h), attendue(n(&c["eps_eff_pair"]), z_c, h));
     assert!((pd / ad - 1.0).abs() < 0.01 && (pc / ac - 1.0).abs() < 0.01, "phases {pd} {ad} ; {pc} {ac}");
     let statique = 360.0 * 19e9 * 0.05 * n(&c["eps_eff_pair"]).sqrt() / tl::C_0;
     assert!(pc > statique + 5.0, "mode commun non disperse : {pc} contre {statique} en statique");
+
+    // UNE MASSE SERREE DE PART ET D'AUTRE retient le champ : la paire disperse sous la hauteur
+    // reduite de la ligne seule, pas sous celle du plan.
+    let mut d = paire(vec![avec_gaps(_pis(0.0, 0.0, 50.0, 0.0, "D_P"), 0.0, 0.1)], vec![avec_gaps(_pis(0.0, 0.45, 50.0, 0.45, "D_N"), 0.1, 0.0)]);
+    poser(&mut d, "analyse", j(r#"{"f_debut": 1e9, "f_fin": 2e10, "points": 401, "f_centre": 1e9}"#));
+    let r = sim(&d);
+    let c = &r["couplage"]["chaleur"][0];
+    let (e0, z, pc) = (n(&c["eps_eff_pair"]), n(&c["z_commune"]), phase(&r, "s_cc"));
+    let (reduite, pleine) = (attendue(e0, z, tl::hauteur_dispersion(h, 0.1e-3, 0.0)), attendue(e0, z, h));
+    assert!((pc - reduite).abs() < 0.5 * (pc - pleine).abs(), "phase {pc} : {reduite} sous la hauteur reduite, {pleine} sous le plan");
 }
 
 /// VINGT MILLIMETRES ILLISIBLES AU MILIEU : les S rendus etaient ceux d'une
