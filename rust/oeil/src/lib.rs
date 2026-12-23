@@ -54,7 +54,7 @@
 //!        voir `appliquer_boitiers` ; un boitier nul rend l'oeil d'avant ;
 //!    10. en differentiel, les DEUX BRINS de la paire, chacun son tampon, son
 //!        modele, son coin, son boitier ([Diff Pin]) et le tdelay du brin
-//!        inverse ; le MODE COMMUN qui en sort, et l'oeil d'une paire
+//!        direct ; le MODE COMMUN qui en sort, et l'oeil d'une paire
 //!        symetrique pour comparer -- voir `simuler_paire`, `mode_commun` ;
 //!        le vdiff du recepteur devient son seuil ;
 //!    11. le fichier .ami d'un modele IBIS-AMI, LU et montre, et l'egaliseur
@@ -153,7 +153,7 @@
 //!                                               parametres {nom ou chemin:
 //!                                               valeur}}},
 //!           boitier (bool, vrai par defaut), decalage_n (s, retard du brin
-//!           inverse : remplace le tdelay), r_charge_mc (ohm, impedance de mode
+//!           inverse : remplace -tdelay), r_charge_mc (ohm, impedance de mode
 //!           commun du recepteur, 0 = flottant), ami_regler (bool),
 //!           couplage_ac {c (F, par brin), esr (ohm), esl (H), boitier ("0402"
 //!           ...), position "emetteur"|"recepteur"}}
@@ -188,7 +188,7 @@ pub use trace::*;
 pub use em::simulation_em::base::{dumps, loads, Json, Objet};
 pub use ibis::{Complex64, M2, M4};
 
-pub const VERSION: &str = "2.4.1";
+pub const VERSION: &str = "2.5.0";
 pub const FORMAT_RESULTAT: &str = "cao-oeil-resultat-1";
 // UN FICHIER IBIS VOYAGE DANS LA REQUETE, en texte : quelques megaoctets pour
 // les plus gros composants, deux fois si l'emetteur et le recepteur en ont

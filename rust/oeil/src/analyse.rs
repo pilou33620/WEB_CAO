@@ -93,7 +93,14 @@ pub fn agresseurs_du_couplage(couplage: &Json, p: &Params, o: &Json, partenaire:
         let k_c = (c_o - c_e) / (c_o + c_e);
         let k_l = (l_e - l_o) / (l_e + l_o);
         let td = lg * 1e-3 * (0.5 * (eo + ee)).sqrt() / C_0;
-        morceaux.entry(voisin).or_default().push((0.25 * (k_c + k_l), 0.5 * (k_l - k_c), td, 1.0));
+        // LARGEURS INEGALES : les modes ne donnent que la moyenne des deux pistes, alors que le bruit
+        // va comme Lm / L_agresseur et Cm / C_victime. A meme vitesse L va comme Z et C comme 1 / Z,
+        // d'ou un seul facteur, 1 entre deux pistes pareilles.
+        let f_z = match (fl("z0"), fl("z0_voisine")) {
+            (Some(zv), Some(za)) if zv > 0.0 && za > 0.0 => 0.5 * (zv + za) / za,
+            _ => 1.0,
+        };
+        morceaux.entry(voisin).or_default().push((0.25 * (k_c + k_l) * f_z, 0.5 * (k_l - k_c) * f_z, td, 1.0));
     }
     let mut sortie = Vec::new();
     for (voisin, m) in &morceaux {
@@ -405,6 +412,10 @@ pub fn analyser_avec(doc: &Json, journal: Option<&mut dyn FnMut(&str)>, racines_
             nl = Some(n);
         }
     }
+    if nl.as_ref().is_some_and(|n| n.pas_grossier) {
+        av.push("Débit trop bas devant le front du tampon IBIS : le pas de simulation enjambe les surtensions, l'excursion vue est \
+                 sous-estimée. Elles ne dépendent pas du débit : jugez-les à un débit plus élevé.".into());
+    }
     let asym_nl = nl.as_ref().map(|n| nb(&n.infos["asymetrie"]));
     if let Some(a) = asym_nl.filter(|a| *a > 0.05) {
         av.push(format!(
@@ -432,6 +443,12 @@ pub fn analyser_avec(doc: &Json, journal: Option<&mut dyn FnMut(&str)>, racines_
         m.borrow_mut().fermer();
     }
     let mut r = r?;
+    let echecs = nl.as_ref().map_or(0, |n| {
+        n.liaison.as_ref().map_or(0, |l| l.echecs.get()) + n.liaison_paire.as_ref().map_or(0, |l| l.echecs.get())
+    });
+    if echecs > 0 {
+        av.push(format!("Le calcul des tampons IBIS n'a pas convergé sur {echecs} pas de temps : l'œil est à prendre avec réserve."));
+    }
     let mut manque = Vec::new();
     if p.rj_ui == 0.0 && p.dj_ui == 0.0 && p.bruit_v == 0.0 {
         manque.push("sans gigue aléatoire ni bruit");
