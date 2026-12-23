@@ -318,7 +318,7 @@ pub fn simuler(doc: &mut Json, mut journal: Option<&mut dyn FnMut(&str)>, garder
 
         let cle = _cle_section(obj);
         if !cache.contains_key(&cle) {
-            let (geo, info) = section_de_couche(&couches, indice, largeur, ep, gap_g, Some(gap_d), &[], false);
+            let (geo, info) = section_de_couche(&couches, indice, largeur, ep, gap_g, Some(gap_d), &_plans_absents(obj), false);
             let calc = match geo {
                 None => SectionCalc::refus(info),
                 Some(geo) => match tl::solve_line(&geometrie(&geo)) {
@@ -365,7 +365,7 @@ pub fn simuler(doc: &mut Json, mut journal: Option<&mut dyn FnMut(&str)>, garder
                                 fmt_g(tl::FLANCS_EN_REGARD, 6)));
                         }
                         if info["topo"].as_str() == Some("strip") && num(&info, "dissym") > 0.4 && !vus.contains(&cle) {
-                            vus.insert(cle);
+                            vus.insert(cle.clone());
                             avertissements.push(
                                 "Triplaque nettement dissymétrique : le ruban n'est\
                                  \x20pas à mi-hauteur entre ses plans. C'est calculé\
@@ -390,7 +390,7 @@ pub fn simuler(doc: &mut Json, mut journal: Option<&mut dyn FnMut(&str)>, garder
                     }
                 },
             };
-            cache.insert(cle, calc);
+            cache.insert(cle.clone(), calc);
         }
 
         let c = &cache[&cle];

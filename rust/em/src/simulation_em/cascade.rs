@@ -7,6 +7,7 @@ use super::modele::*;
 use super::modes::*;
 use super::mutuelle::_mutuelle_paire;
 use super::retour::_impedance_traversee;
+use super::topologie::_plans_absents;
 use super::transition::ModeleVia;
 use super::{touchstone, ErreurSimulation};
 use ligne_mom as tl;
@@ -220,14 +221,15 @@ pub fn _cascade_differentielle(
     let mut surlong: Option<LigneSeule> = None;
     if let Some(long) = brins.brin_long.filter(|_| quatre) {
         // LA LIGNE SEULE DU BRIN LE PLUS LONG, celle de son dernier troncon.
-        if let Some(der) = segments.iter().filter(|s| valide(s)).last() {
+        if let Some((i_d, der)) = segments.iter().enumerate().filter(|(_, s)| valide(s)).last() {
+            let absents = _plans_absents(if long == "n" { objs_n.last().unwrap_or(&Json::Nul) } else { &objets[i_d] });
             let (couche_l, larg_l) = if long == "n" {
                 (brins.couche_n.unwrap_or_else(|| numd(der, "couche", 0.0) as i64),
                  brins.largeur_n.filter(|w| *w != 0.0).unwrap_or_else(|| numd(der, "largeur", 0.2)))
             } else {
                 (numd(der, "couche", 0.0) as i64, numd(der, "largeur", 0.2))
             };
-            surlong = _ligne_seule(couches, couche_l, larg_l, numd(der, "cuivre", 0.035), &mut cache_seul);
+            surlong = _ligne_seule(couches, couche_l, larg_l, numd(der, "cuivre", 0.035), &absents, &mut cache_seul);
             if surlong.is_none() {
                 avertissements.push(
                     "Surlongueur de la paire non modélisée : la section du brin \

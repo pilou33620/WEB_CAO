@@ -5,7 +5,7 @@ use super::chaleur::*;
 use super::longement::*;
 use super::scenes::*;
 use super::section::{geometrie, section_de_couche};
-use super::topologie::_couture_max;
+use super::topologie::{_couches_sans, _couture_max, _plans_absents};
 use ligne_mom as tl;
 use std::collections::HashMap;
 
@@ -58,6 +58,8 @@ pub fn _couplage(couches: &[Json], objets: &[Json], doc: &Json, analyse: &Json, 
     let mut cache_local = CacheLocal::new();
     let mut regroupement: f64 = 0.0;
     for (k_s, scene) in scenes.iter().enumerate() {
+        let absents = _plans_absents(scene);
+        let couches: &[Json] = &_couches_sans(couches, &absents);
         let partenaire = _partenaire_de(&str_ou_vide(&scene["net"]), voisinage, declarees);
         // AU-DELA DU PLAFOND, OU QUAND LA SECTION ENTIERE NE SE RESOUT PAS, la
         // paire garde ses sections locales : sans elles la cascade
@@ -85,7 +87,7 @@ pub fn _couplage(couches: &[Json], objets: &[Json], doc: &Json, analyse: &Json, 
         // scenes de meme dessin dont l'une porte une garde tenue et l'autre la
         // meme garde FLOTTANTE se seraient partage le meme resultat -- et c'est
         // justement ce que cette page cherche a distinguer.
-        let cle = format!("{:?}", (couche, round(epaisseur, 6) + 0.0,
+        let cle = format!("{:?}", (&absents, couche, round(epaisseur, 6) + 0.0,
                                    round(e_g, 6) + 0.0, round(e_d, 6) + 0.0,
                                    poses.iter().map(|p| (round(num(p, "x"), 6) + 0.0, round(num(p, "w"), 6) + 0.0, p["garde"].vrai(),
                                                          p["flottant"].vrai())).collect::<Vec<_>>()));

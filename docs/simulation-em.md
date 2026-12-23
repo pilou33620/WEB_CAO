@@ -223,6 +223,10 @@ Ce qu'il ne voit pas, et le panneau le dit sous chaque résultat :
   quelques gigahertz sur stratifié courant, l'écart se creuse. Une paire
   microruban disperse **par mode** (Kirschning et Jansen 1984, 1,4 % jusqu'à
   25 GHz·mm) : le mode impair d'une paire serrée ne disperse presque pas ;
+- un **plan percé sous un tronçon** ne se voit que si la page le nomme
+  (`plans_absents`, par tronçon, les couches de l'empilage sans cuivre dessous) :
+  la section prend alors le plan suivant, pour la piste, la paire et les
+  longements entre couches ;
 - un **tronçon sans impédance calculable** : la cascade se refuse, avec la
   raison, plutôt que de rendre les S d'une piste plus courte ;
 - le **couplage aux pistes voisines** est calculé, mais **à part** : la Z

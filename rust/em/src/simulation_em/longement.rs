@@ -33,6 +33,7 @@
 // ==========================================================================
 
 use super::base::*;
+use super::topologie::{_couches_sans, _plans_absents};
 use super::discontinuites::_z_empilage;
 use super::topologie::{_ecarts, _extremites};
 
@@ -384,6 +385,8 @@ pub fn _superposes(objets: &[Json], voisinage: &[Json], couches: &[Json]) -> (Ve
         }
         let Some(axe_v) = _axe(victime) else { continue };
         let boite_v = _boite(&axe_v, ECART_COUPLAGE_MAX + w_v / 2.0);
+        // un plan perce sous ce troncon ne blinde pas
+        let couches = &_couches_sans(couches, &_plans_absents(victime));
         for agresseur in voisinage {
             let couche_a = ent(&agresseur["layer"], -1);
             if couche_a < 0 || couche_a == couche {

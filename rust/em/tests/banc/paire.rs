@@ -487,6 +487,78 @@ fn le_touchstone_garde_ses_frequences() {
     assert!(lues.iter().zip(els(&r["freqs"])).all(|(l, f)| (l - n(f)).abs() < 0.01), "frequences arrondies");
 }
 
+/// LE PLAN PERCE SOUS LA MOITIE DE LA PISTE : `plans_absents` par troncon.
+///
+/// Attendu independant : deux analyses separees, l'une sur l'empilage entier,
+/// l'autre sur un empilage ou cette couche n'est plus un plan ; la liaison des
+/// deux est leur produit de matrices.
+fn un_plan_absent_sous_un_troncon() {
+    let empilage = |role: &str| vec![_cu("TOP", "signal"), _di("pp", 0.2, 4.3), _cu("L2", role), _di("ame", 0.8, 4.3), _cu("L3", "plane")];
+    let doc = |p: Vec<Json>, v: Vec<Json>, role: &str| {
+        let mut d = _doc_couplage_p(p, v, Some(empilage(role)), Some(j(r#"[["D_P", "D_N"]]"#)));
+        poser(&mut d, "net", "D_P");
+        d
+    };
+    let perce = |mut o: Json| {
+        poser(&mut o, "plans_absents", vec!["L2"]);
+        o
+    };
+    let bout = |x: f64, y: f64, net: &str| _pis(x, y, x + 20.0, y, net);
+    let calcule = |mut d: Json| match simuler(&mut d, None, true, None) {
+        Ok(r) => r,
+        Err(e) => panic!("{e}"),
+    };
+    let mele = calcule(doc(vec![bout(0.0, 0.0, "D_P"), perce(bout(20.0, 0.0, "D_P"))],
+                           vec![bout(0.0, 0.45, "D_N"), perce(bout(20.0, 0.45, "D_N"))], "plane"));
+    let couvert = calcule(doc(vec![bout(0.0, 0.0, "D_P")], vec![bout(0.0, 0.45, "D_N")], "plane"));
+    let nu = calcule(doc(vec![bout(0.0, 0.0, "D_P")], vec![bout(0.0, 0.45, "D_N")], "signal"));
+    let z = |r: &Resultat, i: usize| (n(&r.json["segments"][i]["z0"]), n(&r.json["couplage"]["chaleur"][i]["z_diff"]));
+    assert!(z(&mele, 0) == z(&couvert, 0) && z(&mele, 1) == z(&nu, 0),
+            "{:?} {:?} contre {:?} {:?}", z(&mele, 0), z(&mele, 1), z(&couvert, 0), z(&nu, 0));
+    assert!(z(&mele, 1).0 > 1.3 * z(&mele, 0).0, "le plan perce ne se voit pas : {:?}", z(&mele, 1));
+    let produit = |a: &tl::Abcd, b: &tl::Abcd| -> tl::Abcd {
+        std::array::from_fn(|i| std::array::from_fn(|k| a[i][0] * b[0][k] + a[i][1] * b[1][k]))
+    };
+    for (quoi, m, a, b) in [("ligne", &mele.abcd, &couvert.abcd, &nu.abcd), ("paire", &mele.abcd_dd, &couvert.abcd_dd, &nu.abcd_dd)] {
+        assert!(!m.is_empty() && m.len() == a.len());
+        for k in 0..m.len() {
+            let p = produit(&a[k], &b[k]);
+            for i in 0..4 {
+                let (vu, du) = (m[k][i / 2][i % 2], p[i / 2][i % 2]);
+                assert!((vu - du).norm() < 1e-6 * du.norm().max(1e-3), "{quoi}, point {k} : {vu} contre {du}");
+            }
+        }
+    }
+    // LA PARTENAIRE SUR L3, que le plan L2 blinde ou non selon le troncon.
+    let v = vec![_pis_c(0.0, 0.0, 20.0, 0.0, "D_N", 4)];
+    let vus = |o: Json| els(&sim(&doc(vec![o], v.clone(), "plane"))["couplage"]["superposes"]).len();
+    assert!(vus(bout(0.0, 0.0, "D_P")) == 0 && vus(perce(bout(0.0, 0.0, "D_P"))) == 1, "le plan perce blinde encore");
+    for mauvais in [r#""L2""#, "[3]", r#"["a","b","c","d","e","f"]"#] {
+        let mut o = bout(0.0, 0.0, "D_P");
+        poser(&mut o, "plans_absents", j(mauvais));
+        assert!(simuler(&mut doc(vec![o], vec![], "plane"), None, false, None).is_err_and(|e| !e.interne), "{mauvais} accepte");
+    }
+}
+
+/// `l_victime`, `l_voisine`, `c_victime`, `c_voisine`, contre deux attendus
+/// independants : loin l'une de l'autre, chaque piste a la self et la capacite
+/// de sa ligne seule (Z0 racine(eps) / c et racine(eps) / (c Z0)) ; et de pres,
+/// Z_impair = racine((L - Lm) / (C + Cm)).
+fn les_diagonales_du_longement() {
+    let doc = |y: f64, w: f64| sim(&_doc_couplage(vec![_pis(0.0, 0.0, 20.0, 0.0, "SIG")], vec![_pis_l(0.0, y, 20.0, y, "VOI", 0, w)]));
+    let r = doc(3.0, 0.5);
+    let large = sim(&_doc_couplage(vec![_pis_l(0.0, 0.0, 20.0, 0.0, "SIG", 0, 0.5)], vec![]));
+    let f = &r["couplage"]["paires"][0];
+    for (seg, l, c) in [(&r["segments"][0], "l_victime", "c_victime"), (&large["segments"][0], "l_voisine", "c_voisine")] {
+        let (z, k) = (n(&seg["z0_statique"]), n(&seg["eps_eff_statique"]).sqrt() / tl::C_0);
+        proche(n(&f[l]), z * k, 0.01, l);
+        proche(n(&f[c]), k / z, 0.01, c);
+    }
+    let f = &doc(0.35, 0.25)["couplage"]["paires"][0];
+    let z = ((n(&f["l_victime"]) - n(&f["l_mutuelle"])) / (n(&f["c_victime"]) + n(&f["c_mutuelle"]))).sqrt();
+    proche(z, n(&f["z_impair"]), 1e-3, "Z impair");
+}
+
 pub fn banc() {
     titre("Ce que le calcul ne couvre pas");
     T("bilan d'impact physique HF et zone de vigilance du retour", bilan_impact_physique_hf_et_zone_de_vigilance);
@@ -502,5 +574,7 @@ pub fn banc() {
     T("les deux modes dispersent chacun a sa facon", les_deux_modes_dispersent_chacun_a_sa_facon);
     T("un troncon illisible refuse la cascade", un_troncon_illisible_refuse_la_cascade);
     T("le Touchstone garde ses frequences sur une bande etroite", le_touchstone_garde_ses_frequences);
+    T("un plan absent sous un troncon change sa section, et elle seule", un_plan_absent_sous_un_troncon);
+    T("les diagonales L et C du longement sont celles de chaque piste", les_diagonales_du_longement);
     T("un moignon double sur deux couches n'est pas une derivation", un_moignon_double_sur_deux_couches_n_est_pas_une_derivation);
 }

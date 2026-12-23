@@ -39,7 +39,7 @@ use super::base::*;
 use super::longement::_paire_nommee;
 use super::scenes::_ecarts_masse_du_groupe;
 use super::section::{geometrie, section_de_couche};
-use super::topologie::_couture_max;
+use super::topologie::{_couture_max, _plans_absents};
 use std::collections::HashMap;
 
 pub const MAX_SECTIONS_LOCALES: usize = 32; // resolutions de section locales par scene
@@ -108,7 +108,7 @@ pub fn _section_locale(couches: &[Json], scene: &Json, w_v: f64, w_a: f64, ecart
         _couture_max(t_r));
     let couche = scene["couche"].as_f64().unwrap_or(0.0) as i64;
     let ep = num(scene, "epaisseur");
-    let cle = format!("{:?}", (couche, round(ep, 6) + 0.0, round(w_v, 4) + 0.0,
+    let cle = format!("{:?}", (_plans_absents(scene), couche, round(ep, 6) + 0.0, round(w_v, 4) + 0.0,
                                round(w_a, 4) + 0.0, round(ecart, 4) + 0.0, if cote >= 0 { 1 } else { -1 },
                                round(e_g, 4) + 0.0, round(e_d, 4) + 0.0));
     if let Some(v) = cache.get(&cle) {

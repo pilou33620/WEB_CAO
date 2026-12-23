@@ -7,6 +7,7 @@ use super::modele::*;
 use super::modes::*;
 use super::mutuelle::{ECART_VIAS_PAIRE_MAX, _via_de_la_partenaire};
 use super::section::{geometrie, section_de_couche};
+use super::topologie::{_couches_sans, _plans_absents};
 use super::transition::{GeoVia, ModeleVia};
 use super::ErreurSimulation;
 use ligne_mom as tl;
@@ -86,12 +87,12 @@ pub struct LigneSeule {
 pub type CacheSeul = HashMap<String, Option<LigneSeule>>;
 
 /// La section d'un brin SEUL sur sa couche (ni masse coplanaire ni
-/// voisine) : {z0, eps, info, largeur, ep, couche}, en cache, ou None.
-pub fn _ligne_seule(couches: &[Json], couche: i64, largeur_mm: f64, ep_mm: f64, cache: &mut CacheSeul) -> Option<LigneSeule> {
-    let cle = format!("{:?}", (couche, round(largeur_mm, 4) + 0.0, round(ep_mm, 4) + 0.0));
+/// voisine), les plans `absents` sous elle sautes : {z0, eps, info, largeur, ep, couche}, en cache, ou None.
+pub fn _ligne_seule(couches: &[Json], couche: i64, largeur_mm: f64, ep_mm: f64, absents: &[String], cache: &mut CacheSeul) -> Option<LigneSeule> {
+    let cle = format!("{:?}", (absents, couche, round(largeur_mm, 4) + 0.0, round(ep_mm, 4) + 0.0));
     if !cache.contains_key(&cle) {
         let mut v = None;
-        let (geo, info) = section_de_couche(couches, couche, largeur_mm, ep_mm, 0.0, Some(0.0), &[], false);
+        let (geo, info) = section_de_couche(couches, couche, largeur_mm, ep_mm, 0.0, Some(0.0), absents, false);
         if let Some(geo) = geo {
             if let Ok(r) = tl::solve_line(&geometrie(&geo)) {
                 if r.z0 > 0.0 {
@@ -604,6 +605,18 @@ pub fn _brins_de_la_paire(
     // -- les troncons que la partenaire ne longe pas -------------------------
     if let Some(cn) = sortie.couche_n {
         let mut cache = CacheSeul::new();
+        // les plans perces sous le bout de N le plus proche du troncon
+        let absents_n = |i: usize| -> Vec<String> {
+            let (Some(a), Some(b)) = (_bout(&objets[i], "start"), _bout(&objets[i], "end")) else { return Vec::new() };
+            let (x, y) = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+            let a_n = |o: &Json| -> f64 {
+                let (Some(p), Some(q)) = (_bout(o, "start"), _bout(o, "end")) else { return f64::INFINITY };
+                let (ux, uy) = (q.0 - p.0, q.1 - p.1);
+                let t = (((x - p.0) * ux + (y - p.1) * uy) / maxf(&[ux * ux + uy * uy, 1e-12])).clamp(0.0, 1.0);
+                py::hypot(x - p.0 - t * ux, y - p.1 - t * uy)
+            };
+            objs_n.iter().min_by(|o, v| a_n(o).total_cmp(&a_n(v))).map_or(Vec::new(), |o| _plans_absents(o))
+        };
         for (i, seg) in segments.iter().enumerate() {
             let c = chaleur.get(i).unwrap_or(&Json::Nul);
             if numd(seg, "z0", 0.0) <= 0.0 || (c.vrai() && c["z_diff"].vrai()) {
@@ -613,7 +626,7 @@ pub fn _brins_de_la_paire(
                 continue;
             }
             let largeur = sortie.largeur_n.filter(|w| *w != 0.0).unwrap_or_else(|| numd(seg, "largeur", 0.2));
-            if let Some(ls) = _ligne_seule(couches, cn, largeur, numd(seg, "cuivre", 0.035), &mut cache) {
+            if let Some(ls) = _ligne_seule(couches, cn, largeur, numd(seg, "cuivre", 0.035), &absents_n(i), &mut cache) {
                 sortie.seuls_n.insert(i, ls);
             }
         }
@@ -631,6 +644,10 @@ pub fn _brins_de_la_paire(
         for i in sortie.seuls_n.keys().copied().collect::<Vec<_>>() {
             let seg = &segments[i];
             let k = ent(&seg["couche"], -1);
+            // un plan perce sous la piste ou sous sa partenaire ne les separe pas
+            let mut absents = _plans_absents(&objets[i]);
+            absents.extend(absents_n(i));
+            let couches = &_couches_sans(couches, &absents);
             if k < 0 || i >= objets.len() || !_plan_entre(couches, k, cn).is_empty() {
                 continue;
             }

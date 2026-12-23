@@ -3,7 +3,7 @@
 
 use super::base::*;
 use super::longement::*;
-use super::topologie::{_couture, _ecarts};
+use super::topologie::{_couture, _ecarts, _plans_absents};
 
 struct Trouve {
     j_obj: usize,
@@ -40,6 +40,7 @@ struct Voisin {
 struct Scene {
     couche: i64,
     net: String,
+    absents: Vec<String>,
     voisins: Vec<Voisin>,
     longueur_victime: f64,
     w: f64,
@@ -151,10 +152,11 @@ pub fn _scenes_paralleles(objets: &[Json], voisinage: &[Json], refs: &Noms, decl
             continue;
         }
 
-        let k = match scenes.iter().position(|s| s.couche == couche && s.net == net_v) {
+        let absents = _plans_absents(victime);
+        let k = match scenes.iter().position(|s| s.couche == couche && s.net == net_v && s.absents == absents) {
             Some(k) => k,
             None => {
-                scenes.push(Scene { couche, net: net_v.clone(), voisins: Vec::new(),
+                scenes.push(Scene { couche, net: net_v.clone(), absents, voisins: Vec::new(),
                                     longueur_victime: 0.0, w: 0.0, g: 0.0, d: 0.0,
                                     // CE QUI LONGE, TRONCON PAR TRONCON. La scene MOYENNE les
                                     // ecarts sur toute la longueur -- c'est ce qu'il faut pour
@@ -294,7 +296,7 @@ pub fn _scenes_paralleles(objets: &[Json], voisinage: &[Json], refs: &Noms, decl
         // garde quand la section est pleine.
         voisins.sort_by(|a, b| a.0.total_cmp(&b.0));
         sortie.push((total, obj! {
-            "couche" => sc.couche, "net" => sc.net,
+            "couche" => sc.couche, "net" => sc.net, "plans_absents" => sc.absents,
             "voisins" => voisins.into_iter().map(|v| v.1).collect::<Vec<Json>>(),
             "longueur_victime" => total,
             "parts" => sc.parts, "parts_v" => sc.parts_v,
@@ -640,6 +642,10 @@ pub fn _fiche_longement(scene: &Json, pose: &Json, i_v: usize, i_a: usize, r: &l
         "eps_eff_pair" => round(paire.eps_eff_pair, 4),
         "c_mutuelle" => paire.c_mutuelle,
         "l_mutuelle" => paire.l_mutuelle,
+        // LES DIAGONALES [L] ET [C] DE MAXWELL de la meme reduction, en H/m et
+        // F/m comme les mutuelles : le bruit va comme Lm / L_voisine et Cm / C_victime.
+        "l_victime" => l_p[0][0], "l_voisine" => l_p[1][1],
+        "c_victime" => c_p[0][0], "c_voisine" => c_p[1][1],
         // Z0 DE CHAQUE PISTE DANS LA SECTION, les autres a la masse : ce n'est
         // PAS son impedance isolee -- une voisine tenue a zero volt lui prend
         // du champ -- et le panneau doit pouvoir le nommer ainsi.

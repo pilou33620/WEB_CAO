@@ -160,7 +160,7 @@ pub fn _ecarts(obj: &Json) -> (f64, f64) {
 
 /// La cle du cache de section : (couche, largeur, epaisseur, ecart gauche, ecart droit),
 /// les flottants par leurs bits.
-pub type CleSection = (i64, [u64; 4]);
+pub type CleSection = (i64, [u64; 4], Vec<String>);
 
 /// La cle du cache de section : tout ce dont la section droite depend.
 ///
@@ -176,7 +176,28 @@ pub fn _cle_section(obj: &Json) -> CleSection {
     (ent(&obj["layer"], 0),
      [b(nb(&obj["width"])),
       b(_nombre(&obj["copper_thickness"], 0.035)),
-      b(g), b(d)])
+      b(g), b(d)],
+     _plans_absents(obj))
+}
+
+/// Les couches de l'empilage qui n'ont PAS de cuivre sous ce troncon, nommees par la page
+/// (`plans_absents`) : la section les saute et prend le plan suivant.
+pub fn _plans_absents(obj: &Json) -> Vec<String> {
+    let mut noms: Vec<String> = els(&obj["plans_absents"]).iter().filter_map(|n| n.as_str()).filter(|n| !n.is_empty()).map(String::from).collect();
+    noms.sort();
+    noms.dedup();
+    noms
+}
+
+/// L'empilage tel qu'un troncon le voit : ces couches-la n'y sont plus des plans.
+pub fn _couches_sans(couches: &[Json], absents: &[String]) -> Vec<Json> {
+    couches.iter().map(|c| {
+        let mut c = c.clone();
+        if c["name"].as_str().is_some_and(|n| absents.iter().any(|a| a == n)) {
+            poser(&mut c, "role", "signal");
+        }
+        c
+    }).collect()
 }
 
 /// (depart, arrivee) d'un objet, ou None s'il ne porte pas ses points.

@@ -68,6 +68,15 @@ pub fn doc_valide(doc: &Json) -> Result<(Vec<Json>, Vec<Json>, Json), ErreurSimu
             "Restreignez la sélection."));
     }
 
+    // LES COUCHES SANS CUIVRE SOUS UN TRONCON, nommees par la page : la section
+    // les saute. Une liste de noms, pas plus longue que l'empilage.
+    for o in objets.iter().chain(els(&doc["voisinage"])) {
+        let noms = &o["plans_absents"];
+        if !nul(noms) && (noms.as_liste().is_none() || els(noms).len() > couches.len() || els(noms).iter().any(|n| n.as_str().is_none())) {
+            return Err(ErreurSimulation::new("« plans_absents » doit être une liste de noms de couches de l'empilage.", ""));
+        }
+    }
+
     let a = &doc["analyse"];
     let (mut f1, mut f2) = (nb(&a["f_debut"]), nb(&a["f_fin"]));
     let mut points = nb(&a["points"]) as i64;
