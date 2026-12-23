@@ -24,9 +24,10 @@
 
    CE QUE LE SERVEUR REND, PAR PAIRE (agresseur, victime) : [C] et [L] par la
    méthode des moments sur la coupe de chaque bloc, puis
-     k_total = ½ (Cm/C11 + Lm/L11)        le couplage géométrique pur
+     k_total = ½ (Cm/Cv + Lm/La)          le couplage géométrique pur
+                 (Cv : capacité totale de la victime, La : self de l'agresseur)
      NEXT    = Kb si 2·T_d ≥ t_r, Kb·2·T_d / t_r sinon   (Kb = k_total / 2)
-     FEXT    = |Kf|·T_d / t_r              (Kf = ½ (Lm/L11 − Cm/C11))
+     FEXT    = |Kf|·T_d / t_r              (Kf = ½ (Lm/La − Cm/Cv))
    et un STATUT DRC — vert sous 3 %, orange jusqu'à 7 %, rouge au-delà, les
    deux seuils réglables — pour le NEXT, pour le FEXT, et pour la paire (le
    pire des deux).
@@ -744,6 +745,10 @@ function simXtCarteFiche(){
     ((d.paires_total||0)>paires.length?" · les "+paires.length+
       " plus couplées affichées":"")+" · "+
     (d.pertes?"pertes R, G":"sans pertes")+"</span>";
+  if(d.partiel)
+    h+='<p class="simErr">Résultat <b>partiel</b> : budget de calcul épuisé, '+
+       d.partiel.longements+" longement(s) non chiffré(s), à partir de "+
+       simNb(d.partiel.ecart_min,3)+" mm d’écart. Ce n’est pas un couplage nul.</p>";
   h+='<p><label class="simSuivre"><input type="checkbox" id="simXtCarteTout"'+
      (C.tout?" checked":"")+"> montrer aussi les paires vertes</label> "+
      '<label class="simSuivre" title="'+esc("Colorer sur le layout la "+
@@ -756,7 +761,8 @@ function simXtCarteFiche(){
                    .filter(x=>C.tout||x.s.paire!=="vert");
   if(!vues.length)
     return h+'<p class="simNote">Aucune paire n’atteint le seuil orange '+
-      "sous ce front : tout est vert.</p></div>";
+      "sous ce front"+(d.partiel?" parmi celles qui ont été chiffrées"
+                                :" : tout est vert")+".</p></div>";
   h+='<table class="simTab simXtN2"><thead><tr><th>victime ← agresseur</th>'+
      "<th>couche</th><th>longueur</th><th>écart</th>"+
      "<th>k<sub>total</sub></th><th>NEXT</th><th>FEXT</th><th>statut</th>"+
@@ -956,9 +962,10 @@ function simXtResume(r){
      simNb(r.longueur,2)+" mm"+
      (graves.length?" · <b>"+graves.length+" réserve(s)</b>":"")+"</p>";
   h+='<p class="simXtMethode">Méthode : la coupe de chaque bloc → [C] et [L] '+
-     "par la méthode des moments → k<sub>total</sub> = ½(C<sub>m</sub>/C₁₁ + "+
-     "L<sub>m</sub>/L₁₁), K<sub>b</sub> = k<sub>total</sub>/2, K<sub>f</sub> = "+
-     "½(L<sub>m</sub>/L₁₁ − C<sub>m</sub>/C₁₁) → NEXT = K<sub>b</sub> si "+
+     "par la méthode des moments → k<sub>total</sub> = ½(C<sub>m</sub>/C<sub>v</sub> + "+
+     "L<sub>m</sub>/L<sub>a</sub>), K<sub>b</sub> = k<sub>total</sub>/2, K<sub>f</sub> = "+
+     "½(L<sub>m</sub>/L<sub>a</sub> − C<sub>m</sub>/C<sub>v</sub>), v la victime et "+
+     "a l’agresseur → NEXT = K<sub>b</sub> si "+
      "2T<sub>d</sub> ≥ t<sub>r</sub>, K<sub>b</sub>·2T<sub>d</sub>/t<sub>r</sub> "+
      "sinon ; FEXT = |K<sub>f</sub>|·T<sub>d</sub>/t<sub>r</sub>, T<sub>d</sub> "+
      "sommé bloc par bloc le long du couplage.</p>";
@@ -1035,6 +1042,10 @@ function simXtAvertissements(r){
    statut de la paire, puis ce qui explique le chiffre — T_d, la saturation,
    où le couplage se fabrique, le longement et l'écart.
    ========================================================================== */
+/* UNE VICTIME QUE SEUL UN AUTRE AGRESSEUR DE LA SÉLECTION ATTEINT porte son nom. */
+function simXtAutreAgresseur(r,c,f){
+  return c.agresseur&&c.agresseur!==r.principal?" ← "+f(c.agresseur):"";
+}
 function simXtTableauCouples(r){
   const liste=(r.couples||[]).filter(c=>!c.non_calcule);
   const nc=simXtNonCalcules(r);
@@ -1053,6 +1064,7 @@ function simXtTableauCouples(r){
     const ou=simXtGeoOu(r,c.victime);
     h+="<tr"+(c.confirmee?"":' class="simXtHors"')+">"+
        "<td>"+(c.rang||"")+"</td><td><b>"+esc(c.victime)+"</b>"+
+       simXtAutreAgresseur(r,c,esc)+
        (c.superposee?' <span class="simTag">superposée '+
                      simNb(c.longueur_superposee,1)+" mm</span>":"")+
        /* LE TERME DE FENTE, DIT À PART : le niveau de la paire le contient,
@@ -2076,7 +2088,7 @@ function simXtMasse(r){
        chercher dans le cuivre la cause d'une alarme qui vient d'un champ. */
     (m.ecarte?" ("+esc(m.ecarte)+")":"")+
     ". Ces contrôles sont "+
-    "INDÉPENDANTS du couplage : le blindage est déjà dans la matrice S, et le "+
+    "INDÉPENDANTS du couplage : le blindage est déjà dans [C] et [L], et le "+
     "compter deux fois serait le compter faux.</span>";
   if(!(m.mesure||[]).length)
     return h+'<p class="simErr">Rien n\'a pu être examiné : la page n\'envoie '+
@@ -2145,7 +2157,7 @@ function simXtExportCsv(){
          "NEXT_sature;longement_mm;ecart_mm;confirmee;non_calcule;FEXT_plafonne");
   for(const c of (r.couples||[])){
     const s=simXtStatuts(c);
-    l.push([c.victime, n(100*(c.k_total||0)), n(100*(c.next||0)),
+    l.push([c.victime+simXtAutreAgresseur(r,c,String), n(100*(c.k_total||0)), n(100*(c.next||0)),
             n(c.next_db), s.next, n(100*(c.fext||0)), n(c.fext_db), s.fext,
             c.somme?n(100*c.somme.next):"", c.somme?n(100*c.somme.fext):"",
             s.somme||"", s.paire, n(c.td_ps||0), c.sature?"oui":"non", n(c.longement),
@@ -2255,7 +2267,7 @@ function simXtRapportTexte(r){
       continue;
     }
     const s=simXtStatuts(c);
-    t("  "+c.victime+(c.confirmee?"":" (sous le seuil de confirmation)")+
+    t("  "+c.victime+simXtAutreAgresseur(r,c,String)+(c.confirmee?"":" (sous le seuil de confirmation)")+
       "   k_total "+simXtPct(c.k_total)+" %"+
       "   NEXT "+simXtPct(c.next)+" % ("+simXtDb(c.next_db)+" dB, "+s.next+
       (c.sature?", saturé":"")+")"+

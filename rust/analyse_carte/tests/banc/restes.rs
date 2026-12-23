@@ -22,7 +22,8 @@ fn type_composant_ipc() {
 /// plan) rejoint la méthode des images d'analyse_carte à 5 %.
 fn fil_fin() {
     let r = tl::section_deux_niveaux(&[tl::Ruban { x: 0.0, y: 0.2e-3, w: 20e-6 }, tl::Ruban { x: 2e-3, y: 0.4e-3, w: 20e-6 }], None, 1.0, 30, 8).unwrap();
-    let kb = xt::coefficients_couple(&r.c, &r.l, 0, 1).0;
+    // le ruban 0 est la victime (h_v = 0,2) : (agresseur, victime) = (1, 0)
+    let kb = xt::coefficients_couple(&r.c, &r.l, 1, 0).0;
     let ki = analyse_carte::_kb_larges_faces(0.2, 0.4, 2.0, 0.02, 0.02);
     assert!((kb / ki - 1.0).abs() < 0.05, "{kb} {ki}");
 }

@@ -399,7 +399,8 @@ section que l'onglet Crosstalk, et le même chiffre. Puis, au
 **niveau 2** — un échelon unitaire, des lignes adaptées, et le **t_r global**
 de la carte (1 ns par défaut) :
 
-- **k_total** = ½ (Cm/C11 + Lm/L11), le couplage géométrique pur ;
+- **k_total** = ½ (Cm/Cv + Lm/La), le couplage géométrique pur (Cv : capacité
+  totale de la victime ; La : self de l'agresseur) ;
 - **NEXT** = Kb si 2T_d ≥ t_r, Σ Kb · 2T_d / t_r sinon (Kb = k_total / 2) ;
 - **FEXT** = |Σ Kf · T_d| / t_r — il croît avec la longueur.
 
@@ -437,6 +438,16 @@ Le moteur est celui de l'onglet **Crosstalk** : même section MoM
 (`crosstalk.niveau2`), mêmes seuils. Le bouton **▶ Toute la carte** de l'onglet
 fait tourner cette règle seule et en montre le tableau, paire par paire ; le
 t_r global et les deux seuils se règlent indifféremment ici ou là-bas.
+
+**Le travail est borné, en nombre et non à l'horloge** : 12 000 sections à deux
+conducteurs (une section à quatre en vaut quatre) et 50 000 longements par
+couche, les plus serrés d'abord. Au-delà, le rapport le dit — « Diaphonie
+PARTIELLE », `bilan.diaphonie.partiel` : combien de longements ne sont pas
+chiffrés, et à partir de quel écart. La même carte rend donc le même résultat
+sur toute machine.
+
+Une couche extérieure sans masque déclaré est supposée **vernie** (25 µm,
+εr 3,8), comme dans l'onglet Crosstalk.
 
 Hors jeu : la masse (ni victime ni agresseur — mais une piste de masse qui
 longe un couple est posée dans sa section, voir plus haut), les alimentations

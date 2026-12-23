@@ -6,7 +6,19 @@ use crate::regles::FENTE_MAX_MM;
 use crate::surfaces::Surfaces;
 use std::sync::Arc;
 
-pub const SECTIONS_MAX: usize = 3000; // résolutions MoM de la diaphonie, cache compris
+pub const SECTIONS_MAX: usize = 3000; // résolutions des larges faces ; au-delà, la méthode des images
+// LE TRAVAIL EST BORNÉ, ET EN NOMBRE, PAS À L'HORLOGE : la même carte rend le même résultat sur
+// toute machine. L'unité est une section à deux conducteurs, 13 ms de calcul ; le coût croît
+// comme le carré du nombre de conducteurs (mesuré : 13, 25, 41, 74 et 110 ms de 2 à 6). Au-delà,
+// les couples les plus serrés sont chiffrés, les autres comptés et annoncés.
+pub const BUDGET_SECTIONS: usize = 12_000;
+pub const LONGEMENTS_MAX: usize = 50_000; // longements retenus par couche, les plus serrés d'abord
+static BUDGET: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(BUDGET_SECTIONS);
+
+/// Le banc règle le budget le temps d'un cas, comme `crosstalk::regler_peec_fentes_max`.
+pub fn regler_budget_sections(n: usize) {
+    BUDGET.store(n, std::sync::atomic::Ordering::Relaxed);
+}
 // LE MAILLAGE DES SECTIONS DE LA DIAPHONIE, ALLÉGÉ : la moitié des panneaux et des points de
 // quadrature de `ligne_mom`. Une carte réelle en demande plus de mille (Leko : 1 744, 8 min
 // au maillage plein, 2 min 30 ici) ; l'écart sur Kb reste sous 0,5 %, loin des seuils de 3
@@ -84,10 +96,11 @@ pub fn _kb_larges_faces(h_v: f64, h_a: f64, x_lat: f64, w_v: f64, w_a: f64) -> f
     let lv = (2.0 * h_v / (w_v / 4.0)).ln();
     let la = (2.0 * h_a / (w_a / 4.0)).ln();
     let lm = 0.5 * ((x_lat * x_lat + (h_v + h_a) * (h_v + h_a)) / maxf(&[x_lat * x_lat + (h_v - h_a) * (h_v - h_a), 1e-12])).ln();
+    // la mutuelle se rapporte a la self de l'AGRESSEUR, comme `crosstalk.coefficients_couple`
     if !(lv > 0.0 && la > 0.0) {
         return 0.0;
     }
-    maxf(&[0.0, minf(&[1.0, lm / (lv * la).sqrt()])]) / 2.0
+    maxf(&[0.0, minf(&[1.0, lm / la])]) / 2.0
 }
 
 /// Ce qui est posé dans la section avec le couple : (x signé, largeur, garde, flottant, net).
@@ -154,7 +167,7 @@ fn duo(a: &str, b: &str) -> (String, String) {
 /// `section_de_couche` et `crosstalk.coefficients_couple`), à l'écart réel de chaque
 /// longement -- arcs compris, en cordes de 5°. Le niveau est celui du NIVEAU 2 -- un échelon
 /// unitaire, des lignes adaptées, `crosstalk.niveau2` :
-///     k_total = ½ (Cm/C11 + Lm/L11) ;
+///     k_total = ½ (Cm/C_victime + Lm/L_agresseur) ;
 ///     NEXT = Kb si 2 T_d ≥ t_r, Σ Kb·2Td / t_r sinon ;
 ///     FEXT = |Σ Kf·Td| / t_r, plafonné à 50 % (`fext_sature`).
 /// t_r est le front GLOBAL de la carte (1 ns par défaut, réglable), et chaque niveau se juge
@@ -207,6 +220,8 @@ pub fn diaphonie(doc: &Doc, couches: &[Json], reg: &Json, unite: f64, notes: &mu
     // leurs longements. Ils ne sont pas chiffres, et le rapport le DIT -- un couple dessine
     // a S = 3,5 W qui disparait du tableau se lit « rien ne couple », ce qui est faux.
     let mut ecartes_proches: IndexMap<((String, String), usize), Json> = IndexMap::new();
+    // LES LONGEMENTS HORS BUDGET : leur nombre, et l'écart du plus serré d'entre eux
+    let mut hors_budget: (usize, f64) = (0, f64::INFINITY);
     // LES VIAS DE CHAQUE NET, EN MM : c'est avec eux qu'une piste de garde est jugee COUSUE
     // (posee a zero volt) ou FLOTTANTE (posee isolee, elle transfere) -- le meme critere
     // lambda/10 au genou que l'analyse de piste.
@@ -316,6 +331,7 @@ pub fn diaphonie(doc: &Doc, couches: &[Json], reg: &Json, unite: f64, notes: &mu
         };
 
         let mut vus: HashSet<(usize, usize)> = HashSet::new();
+        let mut proches: Vec<(usize, usize, (f64, f64, (f64, f64)))> = Vec::new();
         for cellule in grille.values() {
             for u in 0..cellule.len() {
                 for w_ in u + 1..cellule.len() {
@@ -331,8 +347,7 @@ pub fn diaphonie(doc: &Doc, couches: &[Json], reg: &Json, unite: f64, notes: &mu
                     if lg.0 < 0.05 || !(lg.1 > 0.0) {
                         continue;
                     }
-                    let sens: Vec<(&Seg, &Seg)> = [(a, b), (b, a)].into_iter().filter(|(v, g)| joue(&v.0, false) && joue(&g.0, true)).collect();
-                    if sens.is_empty() {
+                    if !(joue(&a.0, false) && joue(&b.0, true) || joue(&b.0, false) && joue(&a.0, true)) {
                         continue;
                     }
                     if lg.1 > smax {
@@ -348,22 +363,34 @@ pub fn diaphonie(doc: &Doc, couches: &[Json], reg: &Json, unite: f64, notes: &mu
                         }
                         continue;
                     }
-                    // CE QUI LONGE LE COUPLE ENTRE DANS SA SECTION -- gardes et voisines --,
-                    // repéré depuis l'axe de `a` puis ramené au repère de la section : la
-                    // victime en x = 0, l'agresseur en x = −d (c'est la convention de
-                    // `section`).
-                    let extras = intercales(ka, kb)?;
-                    let x_b = _decalage(a, b);
-                    for (v_, g_) in sens {
-                        let (x_g, dx) = if std::ptr::eq(v_, a) { (x_b, 0.0) } else { (-x_b, -x_b) };
-                        let sg_ = if x_g > 0.0 { -1.0 } else { 1.0 };
-                        let ex: Vec<Extra> = extras.iter().map(|(x, w, garde, flottant, net)| (round(sg_ * (x + dx), 4), round(*w, 4), *garde, *flottant, net.clone())).collect();
-                        // LA PORTION DE L'AGRESSEUR EN REGARD part aussi : c'est le long
-                        // d'elle qu'on cherche les fentes du plan que les deux franchissent.
-                        couples.entry((v_.0.clone(), g_.0.clone(), i)).or_default().push(Morceau {
-                            l: lg.0, s: lg.1, w_v: v_.5, w_a: g_.5, pt: lg.2, portion: _portion(v_, g_), ex, portion_a: _portion(g_, v_) });
-                    }
+                    proches.push((ka, kb, lg));
                 }
+            }
+        }
+        if proches.len() > LONGEMENTS_MAX {
+            let mut rangs: Vec<usize> = (0..proches.len()).collect();
+            rangs.sort_by(|p, q| proches[*p].2.1.total_cmp(&proches[*q].2.1));
+            // comptés comme plus bas, un par sens
+            hors_budget = (hors_budget.0 + 2 * (rangs.len() - LONGEMENTS_MAX), hors_budget.1.min(proches[rangs[LONGEMENTS_MAX]].2.1));
+            rangs.truncate(LONGEMENTS_MAX);
+            rangs.sort_unstable();
+            proches = rangs.into_iter().map(|p| proches[p]).collect();
+        }
+        for (ka, kb, lg) in proches {
+            let (a, b) = (&segs[ka], &segs[kb]);
+            // CE QUI LONGE LE COUPLE ENTRE DANS SA SECTION -- gardes et voisines --, repéré
+            // depuis l'axe de `a` puis ramené au repère de la section : la victime en x = 0,
+            // l'agresseur en x = −d (c'est la convention de `resoudre`).
+            let extras = intercales(ka, kb)?;
+            let x_b = _decalage(a, b);
+            for (v_, g_) in [(a, b), (b, a)].into_iter().filter(|(v, g)| joue(&v.0, false) && joue(&g.0, true)) {
+                let (x_g, dx) = if std::ptr::eq(v_, a) { (x_b, 0.0) } else { (-x_b, -x_b) };
+                let sg_ = if x_g > 0.0 { -1.0 } else { 1.0 };
+                let ex: Vec<Extra> = extras.iter().map(|(x, w, garde, flottant, net)| (round(sg_ * (x + dx), 4), round(*w, 4), *garde, *flottant, net.clone())).collect();
+                // LA PORTION DE L'AGRESSEUR EN REGARD part aussi : c'est le long d'elle qu'on
+                // cherche les fentes du plan que les deux franchissent.
+                couples.entry((v_.0.clone(), g_.0.clone(), i)).or_default().push(Morceau {
+                    l: lg.0, s: lg.1, w_v: v_.5, w_a: g_.5, pt: lg.2, portion: _portion(v_, g_), ex, portion_a: _portion(g_, v_) });
             }
         }
     }
@@ -398,7 +425,7 @@ pub fn diaphonie(doc: &Doc, couches: &[Json], reg: &Json, unite: f64, notes: &mu
         let h_j = _ep(couches, j, p)? + ep_cuivre(couches, j)? / 2.0;
         let smax = 3.0 * maxf(&[h_i, h_j]);
         let (lo, hi) = (i.min(j).min(p), i.max(j).max(p));
-        let er_ij = _er_entre(couches, lo, hi)?;
+        let er_ij = xt::eps_moyen(&couches[lo..=hi]);
         let v = C0 / er_ij.sqrt();
         // LES PERTES d'une paire superposée : milieu homogène, eps_eff = eps_r ; Z0 n'est
         // pas résolu ici, on prend celui de la carte.
@@ -471,48 +498,73 @@ pub fn diaphonie(doc: &Doc, couches: &[Json], reg: &Json, unite: f64, notes: &mu
     // `extras` posés avec eux, une garde cousue à zéro volt (`masse`), une garde non cousue
     // isolée (`flottant`), une voisine de signal avec son port. Le net ne fait pas partie de
     // la clef : deux gardes homonymes ou non se résolvent pareil.
-    let mut section = |i: usize, w_v: f64, w_a: f64, s: f64, extras: &[Extra]| -> R<Option<(f64, f64, f64, f64)>> {
-        let mut cle_c = vec![1, i as u64, bits(round(w_v, 3)), bits(round(w_a, 3)), bits(round(s, 2))];
-        for e in extras {
+    let cle_section = |i: usize, m: &Morceau| -> Vec<u64> {
+        let mut cle_c = vec![1, i as u64, bits(round(m.w_v, 3)), bits(round(m.w_a, 3)), bits(round(m.s, 2))];
+        for e in &m.ex {
             cle_c.extend([bits(e.0), bits(e.1), e.2 as u64, e.3 as u64]);
         }
-        if !cache.contains_key(&cle_c) {
-            if cache.len() >= SECTIONS_MAX {
-                return Ok(None);
-            }
-            let mut val = Cache::Rien;
-            let (geo, inf) = se::section_de_couche(couches, i as i64, w_v, ep_cuivre(couches, i)?, 0.0, Some(0.0), &[], false);
-            if let Some(mut geo) = geo {
-                let mut conducteurs = vec![obj! {"w" => w_v * 1e-3, "x" => 0.0, "masse" => false},
-                                           obj! {"w" => w_a * 1e-3, "x" => -((w_v + w_a) / 2.0 + s) * 1e-3, "masse" => false}];
-                conducteurs.extend(extras.iter().map(|e| obj! {"w" => e.1 * 1e-3, "x" => e.0 * 1e-3, "masse" => e.2 && !e.3, "flottant" => e.3}));
-                poser(&mut geo, "conducteurs", conducteurs);
-                // une section impossible reste sans valeur (le `except Exception: pass`)
-                let resolue = || -> Option<(f64, f64, f64, f64)> {
-                    let r = tl::solve_multiline_avec(&se::geometrie(&geo), SECTION_PANNEAUX, SECTION_QUADRATURE).ok()?;
-                    let rg = |e: usize| r.ordre.iter().position(|x| *x == e);
-                    let (r0, r1) = (rg(0)?, rg(1)?);
-                    let (kb, kf) = xt::coefficients_couple(&r.c, &r.l, r0, r1);
-                    let eps = maxf(&[r.lignes[r0].eps_eff, 1.0]);
-                    let v = C0 / eps.sqrt();
-                    let alpha = if pertes {
-                        xt::alpha_genou(r.lignes[r0].z0, eps, w_v, fl_ou(&inf["er"], eps).ok()?, fl_ou(&inf["tan_delta"], 0.0).ok()?, t_r, None).ok()?
-                    } else {
-                        0.0
-                    };
-                    Some((kb, kf, v, alpha))
-                };
-                if let Some((kb, kf, v, alpha)) = resolue() {
-                    val = Cache::Section(kb, kf, v, alpha);
-                }
-            }
-            cache.insert(cle_c.clone(), val);
-        }
-        Ok(match cache.get(&cle_c) {
-            Some(Cache::Section(kb, kf, v, alpha)) => Some((*kb, *kf, *v, *alpha)),
-            _ => None,
-        })
+        cle_c
     };
+    let resoudre = |i: usize, m: &Morceau| -> R<Cache> {
+        let (w_v, w_a, s) = (m.w_v, m.w_a, m.s);
+        let (geo, inf) = se::section_de_couche(couches, i as i64, w_v, ep_cuivre(couches, i)?, 0.0, Some(0.0), &[], false);
+        let Some(mut geo) = geo else { return Ok(Cache::Rien) };
+        let mut conducteurs = vec![obj! {"w" => w_v * 1e-3, "x" => 0.0, "masse" => false},
+                                   obj! {"w" => w_a * 1e-3, "x" => -((w_v + w_a) / 2.0 + s) * 1e-3, "masse" => false}];
+        conducteurs.extend(m.ex.iter().map(|e| obj! {"w" => e.1 * 1e-3, "x" => e.0 * 1e-3, "masse" => e.2 && !e.3, "flottant" => e.3}));
+        poser(&mut geo, "conducteurs", conducteurs);
+        // une section impossible reste sans valeur (le `except Exception: pass`)
+        let resolue = || -> Option<Cache> {
+            let r = tl::solve_multiline_avec(&se::geometrie(&geo), SECTION_PANNEAUX, SECTION_QUADRATURE).ok()?;
+            let rg = |e: usize| r.ordre.iter().position(|x| *x == e);
+            let (r0, r1) = (rg(0)?, rg(1)?);
+            let (kb, kf) = xt::coefficients_couple(&r.c, &r.l, r1, r0); // (agresseur, victime)
+            let eps = maxf(&[r.lignes[r0].eps_eff, 1.0]);
+            let v = C0 / eps.sqrt();
+            let alpha = if pertes {
+                xt::alpha_genou(r.lignes[r0].z0, eps, w_v, fl_ou(&inf["er"], eps).ok()?, fl_ou(&inf["tan_delta"], 0.0).ok()?, t_r, None).ok()?
+            } else {
+                0.0
+            };
+            Some(Cache::Section(kb, kf, v, alpha))
+        };
+        Ok(resolue().unwrap_or(Cache::Rien))
+    };
+
+    // LES SECTIONS DISTINCTES, LES COUPLES LES PLUS SERRÉS D'ABORD (écart rapporté à la hauteur
+    // au plan), tant que le budget dure ; un cœur chacune.
+    let mut a_faire: IndexMap<Vec<u64>, (usize, &Morceau, f64)> = IndexMap::new();
+    for ((_, _, i), morceaux) in &couples {
+        let serre = minf(&morceaux.iter().map(|m| m.s).collect::<Vec<_>>()) / hauteurs[i];
+        for m in morceaux {
+            let e = a_faire.entry(cle_section(*i, m)).or_insert((*i, m, serre));
+            e.2 = e.2.min(serre);
+        }
+    }
+    a_faire.sort_by(|_, a, _, b| a.2.total_cmp(&b.2));
+    let budget = 4 * BUDGET.load(std::sync::atomic::Ordering::Relaxed);
+    let mut travail = 0;
+    let a_faire: Vec<(Vec<u64>, usize, &Morceau)> = a_faire.into_iter().map(|(k, (i, m, _))| (k, i, m)).take_while(|(_, _, m)| {
+        travail += (2 + m.ex.len()).pow(2);
+        travail <= budget
+    }).collect();
+    let suivant = std::sync::atomic::AtomicUsize::new(0);
+    let fils = std::thread::available_parallelism().map_or(1, |n| n.get()).min(a_faire.len());
+    let resolues: Vec<(usize, R<Cache>)> = std::thread::scope(|sc| {
+        let fils: Vec<_> = (0..fils).map(|_| sc.spawn(|| {
+            let mut faites = Vec::new();
+            loop {
+                let k = suivant.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some((_, i, m)) = a_faire.get(k) else { return faites };
+                faites.push((k, resoudre(*i, m)));
+            }
+        })).collect();
+        fils.into_iter().flat_map(|f| f.join().unwrap()).collect()
+    });
+    for (k, r) in resolues {
+        cache.insert(a_faire[k].0.clone(), r?);
+    }
+    drop(a_faire);
 
     // LE NIVEAU 2 : un échelon unitaire sous le front GLOBAL de la carte, des lignes
     // adaptées. Les formules sont celles de `crosstalk.niveau2`, que l'analyse d'une piste
@@ -563,9 +615,16 @@ pub fn diaphonie(doc: &Doc, couches: &[Json], reg: &Json, unite: f64, notes: &mu
     for ((nv, na, i), morceaux) in couples {
         let mut vals = Vec::new();
         for m in morceaux {
-            let Some(sec) = section(i, m.w_v, m.w_a, m.s, &m.ex)? else {
-                perdus += 1;
-                continue;
+            let sec = match cache.get(&cle_section(i, &m)) {
+                Some(Cache::Section(kb, kf, v, alpha)) => (*kb, *kf, *v, *alpha),
+                Some(_) => {
+                    perdus += 1;
+                    continue;
+                }
+                None => {
+                    hors_budget = (hors_budget.0 + 1, hors_budget.1.min(m.s));
+                    continue;
+                }
             };
             vals.push(Val { l: m.l, ecart: m.s, kb: sec.0, kf: sec.1, td: m.l * 1e-3 / sec.2, pt: m.pt, quoi: None, portion: m.portion,
                             alpha: sec.3, ex: m.ex, portion_a: m.portion_a, w_v: m.w_v, w_a: m.w_a });
@@ -1001,7 +1060,12 @@ pub fn diaphonie(doc: &Doc, couches: &[Json], reg: &Json, unite: f64, notes: &mu
         Cache::Section(..) => true,
     }).count());
     if perdus > 0 {
-        notes.push(format!("{perdus} longement(s) sans section résolue (plafond de {SECTIONS_MAX} résolutions ou section impossible) : non comptés."));
+        notes.push(format!("{perdus} longement(s) sans section résolue (section impossible) : non comptés."));
+    }
+    if hors_budget.0 > 0 {
+        notes.push(format!("Diaphonie PARTIELLE : budget de calcul épuisé. Les couples les plus serrés sont chiffrés ; {} longement(s), à partir de                             {:.3} mm d'écart, ne le sont PAS — ce n'est pas un couplage nul. « Analyser la piste » les chiffre un par un.",
+                           hors_budget.0, hors_budget.1));
+        poser(&mut bilan, "partiel", obj! {"longements" => hors_budget.0, "ecart_min" => round(hors_budget.1, 4)});
     }
     if !fentes_partielles.is_empty() {
         let vus_p: BTreeSet<&(String, String, String, String)> = fentes_partielles.iter().collect();

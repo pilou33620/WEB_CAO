@@ -79,6 +79,9 @@ pub fn regler_peec_fentes_max(n: usize) {
 pub const PEEC_CROISSANCES: [(f64, f64); 5] = [(1.35, 3.0), (1.5, 4.0), (1.7, 6.0), (2.0, 8.0),
                                                (2.6, 12.0)];
 pub const PEEC_REG: f64 = 1e-18; // F : chaque noeud a la terre lointaine
+// Le plus long detour de la fenetre (35 mm de chaque cote) vaut moins de 200 nH : au-dela
+// de ce plafond, le retour n'a plus de chemin dans l'image et ne passe que par PEEC_REG.
+pub const PEEC_SELF_MAX: f64 = 1e-6;
 pub const ETA_0: f64 = 376.730313668;
 pub const EPS_0: f64 = 8.8541878128e-12;
 
@@ -576,8 +579,9 @@ pub struct Peec {
 /// boucle de l'agresseur (L_d) et a la mutuelle vers chaque victime (M), en
 /// H, au genou f. Rend None si rien n'est maillable.
 ///
-/// `Err` : le maillage depasse le budget (le `ValueError` de Python) ou la resolution n'a
-/// rien rendu de fini.
+/// `Err` : le maillage depasse le budget (le `ValueError` de Python), la resolution n'a
+/// rien rendu de fini, ou le plan est coupe de bord a bord dans l'image : le retour n'y a
+/// aucun chemin, et les appelants passent au modele d'Ott, au detour plafonne.
 pub fn peec_fente(scene: &Scene, f: f64) -> Result<Option<Peec>, String> {
     let n_plans = scene.plans.len().max(1);
     let mut choix = None;
@@ -618,6 +622,9 @@ pub fn peec_fente(scene: &Scene, f: f64) -> Result<Option<Peec>, String> {
     if dz.iter().flatten().flatten().any(|v| !v.is_finite()) {
         return Err("Singular matrix".into());
     }
+    if dz.iter().flatten().flatten().any(|v| *v > PEEC_SELF_MAX) {
+        return Err("plan coupé de bord à bord dans l'image, le retour n'y a aucun chemin".into());
+    }
     Ok(Some(Peec { ld: dz[0][0].unwrap_or(0.0), m: (1..np).map(|j| dz[j][0]).collect(),
                    selfs: (0..np).map(|j| dz[j][j]).collect(), mutuelles: dz,
                    mailles: r.mailles, branches: r.branches,
@@ -638,10 +645,7 @@ pub fn _z_couche(couches: &[Json], k: usize) -> f64 {
 /// La permittivite moyenne des dielectriques entre les couches a et b.
 pub fn _eps_entre(couches: &[Json], a: usize, b: usize) -> f64 {
     let (lo, hi) = (a.min(b), a.max(b));
-    let ers: Vec<f64> = couches[(lo + 1).min(hi)..hi].iter()
-        .filter(|c| c["type"].as_str() == Some("dielectric") && _nb(&c["epsilon_r"], 0.0) > 0.0)
-        .map(|c| _nb(&c["epsilon_r"], 0.0)).collect();
-    if ers.is_empty() { 4.3 } else { py::sum(ers.iter().copied()) / ers.len() as f64 }
+    eps_moyen(&couches[(lo + 1).min(hi)..hi])
 }
 
 /// « Du cuivre ici ? » pour un plan envoye en LIGNES : la ligne k est a

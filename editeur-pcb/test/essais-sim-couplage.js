@@ -1531,6 +1531,19 @@ T("toute la carte : le tableau des paires, jugé aux mêmes seuils",()=>{
   if(h.indexOf("<b>E</b>")<0)throw new Error("la case montre aussi les vertes");
   if(h.indexOf('data-xtpaire="0"')<0)
     throw new Error("une ligne se clique pour centrer la vue");
+  /* BUDGET ÉPUISÉ : « rien au tableau » ne se lit pas « tout est vert ». */
+  if(h.indexOf("partiel")>=0)throw new Error("un résultat complet ne s'annonce pas partiel");
+  Object.assign(SIM_XT.carte.res.bilan.diaphonie,
+    {paires:[paire("E","F",0.005,0.0001)],partiel:{longements:12,ecart_min:0.4}});
+  SIM_XT.carte.tout=false;
+  h=simXtCarteFiche();
+  if(h.indexOf("<b>partiel</b>")<0||h.indexOf("12 longement(s)")<0||h.indexOf("tout est vert")>=0)
+    throw new Error("le résultat partiel se dit : "+h);
+  /* UNE VICTIME DU SEUL SECOND AGRESSEUR porte le nom de celui-ci. */
+  const c=paire("V","B",0.09,0.01);
+  if(simXtTableauCouples({principal:"A",couples:[c]}).indexOf("<b>V</b> ← B")<0||
+     simXtTableauCouples({principal:"B",couples:[c]}).indexOf("← B")>=0)
+    throw new Error("l'agresseur d'une ligne à part se lit");
   SIM_XT.carte=garde.c;
   Object.assign(SIM_CARTE.reglages,garde.g);
 });

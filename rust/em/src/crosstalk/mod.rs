@@ -21,8 +21,8 @@
 //!
 //! LES GRANDEURS D'ENTREE, issues du solveur 2D MoM (`ligne_mom`) sur la coupe
 //! tiree du design (IPC-2581 ou editeur PCB) :
-//!   * [C] et [L] par bloc : C11 (diagonale de Maxwell, capacite totale), L11,
-//!     et les mutuelles Cm, Lm ;
+//!   * [C] et [L] par bloc : les diagonales (de Maxwell pour C, la capacite
+//!     totale) et les mutuelles Cm, Lm ;
 //!   * la vitesse v = c0 / racine(eps_eff), eps_eff = C11 / C11(vide) -- egale a
 //!     1 / racine(L11 . C11) pour une ligne seule, et sans le biais que ce
 //!     produit de deux diagonales prend des qu'il y a couplage ;
@@ -31,9 +31,11 @@
 //!     l'ecart varie est donc compte morceau par morceau.
 //!
 //! LES FORMULES.
-//!   k_total = 1/2 (Cm/C11 + Lm/L11)       couplage geometrique pur
+//!   k_total = 1/2 (Cm/Cv + Lm/La)         couplage geometrique pur : Cv, la
+//!                                         capacite de la victime, La, la self
+//!                                         de l'agresseur
 //!   Kb      = k_total / 2                 NEXT sature
-//!   Kf      = 1/2 (Lm/L11 - Cm/C11)       nul en stripline homogene
+//!   Kf      = 1/2 (Lm/La - Cm/Cv)         nul en stripline homogene
 //!   NEXT    = Kb_max                       si 2 T_d >= t_r  (sature)
 //!           = Sum(Kb . 2 dT) / t_r         sinon            (non sature)
 //!   FEXT    = |Sum(Kf . dT)| / t_r        plafonne a 50 % (`fext_sature`)
@@ -151,7 +153,7 @@ pub use ligne_mom as tl;
 
 pub const FORMAT: &str = "cao-crosstalk-1";
 pub const FORMAT_RESULTAT: &str = "cao-crosstalk-resultat-1";
-pub const VERSION: &str = "4.6.0";
+pub const VERSION: &str = "4.7.0";
 
 /// `VERSION_MOTEURS` : {"crosstalk", "simulation_em", "ligne_mom"}
 pub fn version_moteurs() -> Json {

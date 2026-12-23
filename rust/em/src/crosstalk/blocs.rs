@@ -379,8 +379,14 @@ pub fn _matrices_bloc(couches: &[Json], seg: &Troncon, presents: &[Json], conduc
 // DEUX COEFFICIENTS SORTENT DE [C] ET [L] SEULES, et ils ne dependent ni du
 // front, ni de l'amplitude, ni de la bande analysee :
 //
-//     Kb = 1/4 (Cm/C0 + Lm/L0)      sans dimension
-//     Kf = 1/2 (Lm/L0 - Cm/C0)      sans dimension, a multiplier par T_d/t_r
+//     Kb = 1/4 (Cm/Cv + Lm/La)      sans dimension
+//     Kf = 1/2 (Lm/La - Cm/Cv)      sans dimension, a multiplier par T_d/t_r
+//
+// CHAQUE MUTUELLE SE RAPPORTE A SON CONDUCTEUR : La, la self de l'AGRESSEUR, et
+// Cv, la capacite de la VICTIME. Le bruit injecte dans la victime vaut
+// Lm.dI/dt avec I = V/Za, et Cm.dV/dt sur Zv : v.Lm/Za = Lm/La, v.Cm.Zv = Cm/Cv.
+// A largeurs egales les deux conducteurs se confondent ; sinon l'ordre
+// (agresseur, victime) compte, et Kb(a vers v) / Kb(v vers a) = Lv/La.
 //
 // CE QUE Kb EST EXACTEMENT : le NEXT SATURE -- la fraction de l'amplitude que
 // le couplage arriere atteint des que le longement depasse v*t_r/2. Sous la
@@ -389,7 +395,7 @@ pub fn _matrices_bloc(couches: &[Json], seg: &Troncon, presents: &[Json], conduc
 // LE FEXT VARIE COMME 1/t_r : Kf * T_d est une DUREE que la geometrie fixe
 // entierement, et le front la convertit en niveau.
 //
-// EN MILIEU HOMOGENE, Kf S'ANNULE. Une triplaque a Lm/L0 = Cm/C0 exactement :
+// EN MILIEU HOMOGENE, Kf S'ANNULE. Une triplaque a Lm/La = Cm/Cv exactement :
 // pas de FEXT en interne. Le solveur le retrouve seul -- -7e-6 sur une
 // triplaque a 0,6 mm d'ecart, contre +0,021 pour le meme dessin en microruban
 // --, et c'est le meilleur controle qu'on ait de ces deux lignes de calcul.
@@ -397,35 +403,36 @@ pub fn _matrices_bloc(couches: &[Json], seg: &Troncon, presents: &[Json], conduc
 // LA CONVENTION DE [C] EST CELLE DE MAXWELL, et elle se verifie a l'oeil : les
 // termes hors diagonale sont NEGATIFS. La mutuelle vaut donc -c[i][j].
 //
-// ET C0 EST LA DIAGONALE DE MAXWELL, c[i][i] -- la capacite « chargee », celle
+// ET Cv EST LA DIAGONALE DE MAXWELL, c[v][v] -- la capacite « chargee », celle
 // de la ligne quand toutes les autres sont a la masse. Ce n'est PAS la
 // capacite ligne-a-masse (diagonale moins les mutuelles), qu'une premiere
 // version employait en croyant corriger une sous-estimation. Le controle est
 // sans appel et ne demande aucune reference exterieure : en milieu HOMOGENE,
-// [L] = mu*eps*[C]^-1, d'ou Lm/L0 = Cm/c[i][i] EXACTEMENT, et Kf = 0 a tout
-// ecart. Avec la capacite ligne-a-masse, Kf derivait jusqu'a -0,10 en
+// [L] = mu*eps*[C]^-1, d'ou Lm/l[a][a] = Cm/c[v][v] EXACTEMENT, et Kf = 0 a
+// tout ecart et a toutes largeurs. Avec la capacite ligne-a-masse, Kf derivait jusqu'a -0,10 en
 // triplaque a 0,05 mm d'ecart -- un FEXT fabrique par la formule --, et Kb
 // etait surestime d'autant plus que le couplage etait serre. Le controle a
 // 0,6 mm d'ecart ne le voyait pas : a si faible couplage, les deux
 // definitions se confondent.
 // ==========================================================================
 
-/// (Kb, Kf) du couple (i, j), tires de [C] et [L] et de rien d'autre.
+/// (Kb, Kf) de l'agresseur `a` vers la victime `v`, tires de [C] et [L] et de rien d'autre.
+///
+/// CONVENTION : (a, v) = (AGRESSEUR, VICTIME), dans cet ordre ; Lm / l[a][a] et Cm / c[v][v].
 ///
 /// REND (0, 0) QUAND LA SECTION N'A PAS ETE RESOLUE -- les matrices sont
 /// alors diagonales --, et ce zero-la n'est pas une mesure de decouplage. Le
 /// distinguer est le travail de l'appelant : `mesure`, sur chaque bloc, et
 /// `non_couples` sur l'ensemble, portent precisement cette difference.
-pub fn coefficients_couple(c_mat: &[Vec<f64>], l_mat: &[Vec<f64>], i: usize, j: usize) -> (f64, f64) {
-    let (l0, lm) = (l_mat[i][i], l_mat[i][j]);
-    // C0 EST LA DIAGONALE DE MAXWELL -- voir plus haut, et le banc qui le
-    // verifie en triplaque a ecart serre.
-    let cm = -c_mat[i][j];
-    let c0 = c_mat[i][i];
-    if !(l0 > 0.0) || !(c0 > 0.0) {
+pub fn coefficients_couple(c_mat: &[Vec<f64>], l_mat: &[Vec<f64>], a: usize, v: usize) -> (f64, f64) {
+    let (l_a, lm) = (l_mat[a][a], l_mat[a][v]);
+    // C_v EST LA DIAGONALE DE MAXWELL -- voir plus haut, et les bancs qui le
+    // verifient en triplaque, a ecart serre et a largeurs inegales.
+    let (c_v, cm) = (c_mat[v][v], -c_mat[a][v]);
+    if !(l_a > 0.0) || !(c_v > 0.0) {
         return (0.0, 0.0);
     }
-    let (rl, rc) = (lm / l0, cm / c0);
+    let (rl, rc) = (lm / l_a, cm / c_v);
     (0.25 * (rc + rl), 0.5 * (rl - rc))
 }
 
@@ -434,7 +441,7 @@ pub fn coefficients_couple(c_mat: &[Vec<f64>], l_mat: &[Vec<f64>], i: usize, j: 
 /// Rend (h_i, h_j, b_mm, eps_r) -- les hauteurs de l'axe de chaque couche
 /// au-dessus du plan de reference du dessous, l'ecart entre les deux plans
 /// qui encadrent la paire (None s'il n'y en a qu'un), et la permittivite
-/// moyenne entre eux --, ou None quand aucun plan ne les reference. MEME
+/// moyenne entre eux, ponderee par l'epaisseur --, ou None quand aucun plan ne les reference. MEME
 /// LECTURE QUE `analyse_carte.diaphonie` (larges faces).
 ///
 /// Les couches sont celles de `stackup.layers` ; `i` et `j` leurs indices.
@@ -469,10 +476,21 @@ pub fn geometrie_superposee(couches: &[Json], i: i64, j: i64) -> Option<(f64, f6
     let h_i = ep(i, p) + _nb(&couches[i as usize]["thickness"], 0.035) / 2.0;
     let h_j = ep(j, p) + _nb(&couches[j as usize]["thickness"], 0.035) / 2.0;
     let (lo, hi) = (i.min(j).min(p) as usize, i.max(j).max(p) as usize);
-    let ers: Vec<f64> = couches[lo..=hi].iter()
-        .filter(|c| c["type"].as_str() == Some("dielectric") && _nb(&c["epsilon_r"], 0.0) > 0.0)
-        .map(|c| _nb(&c["epsilon_r"], 0.0)).collect();
-    Some((h_i, h_j, b_mm, if ers.is_empty() { 4.3 } else { py::sum(ers.iter().copied()) / ers.len() as f64 }))
+    Some((h_i, h_j, b_mm, eps_moyen(&couches[lo..=hi])))
+}
+
+/// La permittivite moyenne des dielectriques de ces couches, ponderee par leur epaisseur
+/// (4,3 a defaut).
+pub fn eps_moyen(couches: &[Json]) -> f64 {
+    let (mut t, mut s) = (0.0, 0.0);
+    for c in couches.iter().filter(|c| c["type"].as_str() == Some("dielectric")) {
+        let (e, er) = (_nb(&c["thickness"], 0.0), _nb(&c["epsilon_r"], 0.0));
+        if e > 0.0 && er > 0.0 {
+            t += e;
+            s += e * er;
+        }
+    }
+    if t > 0.0 { s / t } else { 4.3 }
 }
 
 /// Kb de deux rubans a leurs hauteurs (mm), decales de x_lat d'axe a axe.
@@ -484,7 +502,8 @@ pub fn kb_superposees(h_v: f64, h_a: f64, x_lat: f64, w_v: f64, w_a: f64, b_mm: 
         &[tl::Ruban { x: 0.0, y: h_v * 1e-3, w: w_v * 1e-3 },
           tl::Ruban { x: x_lat * 1e-3, y: h_a * 1e-3, w: w_a * 1e-3 }],
         b_mm.filter(|b| *b != 0.0).map(|b| b * 1e-3), 1.0, 30, 8)?;
-    Ok(coefficients_couple(&r.c, &r.l, 0, 1).0)
+    // le ruban 0 est la victime, le ruban 1 l'agresseur
+    Ok(coefficients_couple(&r.c, &r.l, 1, 0).0)
 }
 
 /// Un morceau couple d'une victime superposee : (Kb, 0, dT, longueur_mm, s0, s1).
@@ -628,7 +647,11 @@ pub fn sections_couplees(couches: &[Json], parcours: &[Troncon], retenus: &[Json
         let dedans = |it: &Json| num(it, "s0") - TOL_BORNE <= milieu && milieu <= num(it, "s1") + TOL_BORNE;
         let mut presents = Vec::new();
         for c in retenus {
-            if let Some(it) = els(&c["intervalles"]).iter().find(|it| dedans(it)) {
+            // UNE VICTIME QUI LONGE DES DEUX COTES A LA FOIS N'A QU'UN PORT : on pose le
+            // passage le plus serre, pas le premier de la liste que la page envoie.
+            // shortcut: l'autre passage n'est pas compte ; le sommer s'il couple autant.
+            if let Some(it) = els(&c["intervalles"]).iter().filter(|it| dedans(it))
+                .min_by(|a, b| num(a, "ecart").total_cmp(&num(b, "ecart"))) {
                 presents.push(obj! {"net" => &c["net"], "x" => &it["x"],
                                     "largeur" => &it["largeur"],
                                     "ecart" => &it["ecart"],
@@ -636,11 +659,11 @@ pub fn sections_couplees(couches: &[Json], parcours: &[Troncon], retenus: &[Json
                                     "couture" => &it["couture"]});
             }
         }
-        // LES GARDES NE S'ARRETENT PAS A LA PREMIERE TROUVEE, et c'est la
+        // LES GARDES NE S'ARRETENT PAS A LA PLUS PROCHE, et c'est la
         // difference avec une victime. Le net de masse est le MEME des deux
         // cotes de la piste -- c'est un seul net sur toute la carte --, si bien
         // qu'une garde a gauche et une garde a droite sont un seul candidat
-        // avec deux jeux d'intervalles. S'arreter au premier n'en poserait
+        // avec deux jeux d'intervalles. S'arreter a la plus proche n'en poserait
         // qu'une, et la coupe serait dissymetrique sans que rien ne le dise.
         // On garde donc, PAR COTE, la plus proche.
         let mut gardes_bloc: Vec<((String, i64), Json)> = Vec::new();

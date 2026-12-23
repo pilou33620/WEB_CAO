@@ -315,7 +315,7 @@ fn demarrer_serveur(racine: &str, o: &Options, mut reseau: bool, navigateur: boo
     println!("  dossier servi : {}", racine);
     println!("  passerelle    : /api/tools et /api/tool -> pcbparts.dev");
     println!("  simulation EM : /api/simulation -> MoM sur la section droite (rust/ligne_mom)");
-    println!("  crosstalk     : /api/crosstalk -> matrice S synthetisee depuis le design + IFFT (rust/em)");
+    println!("  crosstalk     : /api/crosstalk -> [C] et [L] par bloc (MoM), NEXT / FEXT niveau 2 (rust/em)");
     println!("  simulation RF : /api/simulation-rf -> S21 port a port, pistes + composants (rust/rf_reseau)");
     println!("  oeil          : /api/oeil -> reponse a un bit, PRBS, pire cas, gabarits (rust/oeil)");
     println!("  scoring PCB   : /api/pcb/score-placement -> HPWL, congestion, decouplage (rust/motifs)");
