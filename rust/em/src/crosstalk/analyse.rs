@@ -239,6 +239,84 @@ fn linspace(fin: f64, n: usize) -> Vec<f64> {
     axe
 }
 
+/// Les couples des AUTRES agresseurs selectionnes, chacun analyse sur son propre parcours :
+/// une victime collee au second agresseur et loin du principal n'est vue que de la.
+///
+/// Meme front que l'analyse. Les fentes et la couture sont reperees le long du principal :
+/// elles n'ont pas de sens sur un autre parcours, et n'y sont pas transmises.
+fn _couples_des_autres(doc: &Json, objets: &[Json], principal: &str, nets_agresseurs: &[String], t_r: f64,
+                       notes: &mut Vec<String>, avert: &mut Vec<String>, graves: &mut Vec<Json>) -> Vec<Json> {
+    let mut couples = Vec::new();
+    for net in nets_agresseurs.iter().filter(|n| *n != principal) {
+        let (siens, reste): (Vec<Json>, Vec<Json>) = objets.iter().cloned().partition(|o| str_ou_vide(&o["net"]) == *net);
+        if siens.is_empty() {
+            continue;
+        }
+        let mut d = doc.clone();
+        poser(dans(&mut d, "geometry"), "objects", siens);
+        poser(&mut d, "voisinage", els(&doc["voisinage"]).iter().cloned().chain(reste).collect::<Vec<Json>>());
+        poser(&mut d, "agresseurs", vec![net]);
+        poser(&mut d, "fentes", Vec::<Json>::new());
+        poser(&mut d, "couture", obj! {});
+        if !d["reglages"].vrai() {
+            poser(&mut d, "reglages", obj! {});
+        }
+        poser(dans(&mut d, "reglages"), "t_r", t_r);
+        match analyser(&d, None) {
+            Ok(r) => {
+                for g in els(&r["graves"]) {
+                    if !graves.iter().any(|x| x["titre"] == g["titre"]) {
+                        _grave(avert, graves, format!("« {net} » : {}", txt(g, "titre")), txt(g, "texte"));
+                    }
+                }
+                let siens: Vec<Json> = els(&r["couples"]).iter()
+                    .filter(|c| !nets_agresseurs.iter().any(|n| c["victime"].as_str() == Some(n))).cloned().collect();
+                if !siens.is_empty() && !els(&doc["fentes"]).is_empty() {
+                    notes.push(format!("« {net} » est analysé sur son propre parcours SANS les fentes du plan : la page \
+                                        ne les mesure que le long de « {principal} »."));
+                }
+                couples.extend(siens);
+            }
+            Err(e) => _grave(avert, graves, format!("agresseur « {net} » non analysé : ses victimes manquent"), e.message),
+        }
+    }
+    couples
+}
+
+/// Pose sur un couple la SOMME de ses agresseurs, son statut et sa confirmation.
+fn _sommer(couple: &mut Json, tous: Vec<Json>, mode: &str, orange: f64, rouge: f64, seuil_conf: f64) {
+    let sn = somme_agresseurs(&tous.iter().map(|x| num(x, "next")).collect::<Vec<_>>(), mode);
+    let sf = somme_agresseurs(&tous.iter().map(|x| num(x, "fext")).collect::<Vec<_>>(), mode);
+    let (st_n, st_f) = (statut(sn, orange, rouge), statut(sf, orange, rouge));
+    let st = pire_statut(&[st_n, st_f]);
+    poser(couple, "somme", obj! {
+        "mode" => mode, "agresseurs" => tous,
+        "next" => round(sn, 6), "fext" => round(sf, 6),
+        "next_pc" => round(100.0 * sn, 3),
+        "fext_pc" => round(100.0 * sf, 3),
+        "statut_next" => st_n, "statut_fext" => st_f,
+        "statut" => st});
+    let pire = pire_statut(&[txt(couple, "statut"), st]).to_string();
+    poser(couple, "statut", pire);
+    // LA SOMME CONFIRME AUSSI : une victime rouge par elle seule laissait un verdict vert.
+    if maxf(&[sn, sf]) >= seuil_conf {
+        poser(couple, "confirmee", true);
+        if !couple["non_calcule"].vrai() {
+            poser(couple, "raison", "");
+        }
+    }
+}
+
+/// Une face du parcours est-elle vernie d'office ? `simulation_em` pose 25 um a er 3,8 sur une
+/// piste exterieure dont l'empilage ne declare pas le masque -- jamais sur une carte sans plan.
+fn _vernis_suppose(couches: &[Json], parcours: &[Troncon]) -> bool {
+    let ferme = |c: &Json| c["type"].as_str() == Some("copper")
+        || c["type"].as_str() == Some("dielectric") && _nb(&c["thickness"], 0.0) > 0.0;
+    couches.iter().any(|c| c["type"].as_str() == Some("copper") && c["role"].as_str() == Some("plane"))
+        && parcours.iter().filter_map(|p| usize::try_from(p.couche).ok()).filter(|k| *k < couches.len())
+        .any(|k| !couches[..k].iter().any(ferme) || !couches[k + 1..].iter().any(ferme))
+}
+
 /// Document « cao-crosstalk-1 » -> carte de couplage. Leve ErreurCrosstalk.
 ///
 /// LE RESULTAT PORTE TOUJOURS L'ETAPE 0a, meme quand rien n'est calcule
@@ -462,6 +540,7 @@ pub fn analyser(doc: &Json, journal: Option<&mut dyn FnMut(&str)>) -> Result<Jso
             maxf(&proches.iter().map(|c| num(c, "distance")).collect::<Vec<_>>())));
     }
 
+    let autres = _couples_des_autres(doc, &objets, &principal, &nets_agresseurs, t_r, &mut notes, &mut avert, &mut graves);
     let masse = controle_masse(doc, &parcours, &analyse);
     let mut base = obj! {"format" => FORMAT_RESULTAT, "carte" => str_ou_vide(&doc["carte"]),
                          "version" => VERSION, "moteurs" => version_moteurs(),
@@ -479,11 +558,11 @@ pub fn analyser(doc: &Json, journal: Option<&mut dyn FnMut(&str)>) -> Result<Jso
                          "longueur" => round(longueur, 3), "etape0" => etape0, "masse" => &masse,
                          // RIEN N'A ETE CALCULE N'EST PAS « RIEN NE COUPLE ». Le premier
                          // cas est une absence de mesure, le second en est une.
-                         "preselection_vide" => retenus.is_empty(),
+                         "preselection_vide" => retenus.is_empty() && autres.is_empty(),
                          "reglages" => &reglages,
                          "avertissements" => Json::Nul, "graves" => Json::Nul};
 
-    if retenus.is_empty() {
+    if retenus.is_empty() && autres.is_empty() {
         poser(&mut base, "couples", Vec::<Json>::new());
         poser(&mut base, "victimes", Vec::<Json>::new());
         poser(&mut base, "statut", "vert");
@@ -741,11 +820,16 @@ pub fn analyser(doc: &Json, journal: Option<&mut dyn FnMut(&str)>) -> Result<Jso
     }
     _avertir_masse(&masse, &mut avert, &mut graves);
     _lire_couples(&mut base, &infos, &retenus, &couches, &axe, &espacements, &masse,
-                  &reglages, t_r, &mut notes, &mut avert, &mut graves, &fentes_termes);
+                  &reglages, t_r, &mut notes, &mut avert, &mut graves, &fentes_termes, &autres);
     avert.extend(notes);
     poser(&mut base, "avertissements", avert);
     poser(&mut base, "graves", graves);
-    let h = _hypotheses(&reglages, &masse, &seuils, &base);
+    let mut h = _hypotheses(&reglages, &masse, &seuils, &base);
+    if _vernis_suppose(&couches, &parcours) {
+        h.insert(h.len() - 1, "VERNIS SUPPOSÉ : l'empilage ne déclare pas de masque sur la face parcourue, 25 µm à εr 3,8 y sont \
+                               posés d'office. Une piste nue donne environ 5 % de NEXT en moins et 15 % de FEXT en plus (relatifs) : déclarez \
+                               une couche « mask » pour en décider.".to_string());
+    }
     poser(&mut base, "hypotheses", h);
     _journaliser(journal, &base);
     Ok(base)
@@ -902,9 +986,12 @@ pub fn _raison_non_calcule(etat: &EtatCalcul) -> &'static str {
 /// Ils s'ajoutent au niveau 2 de la paire (`ajouter_fentes_niveau2`) et se
 /// posent sur la carte locale a l'abscisse de la fente -- le pic LOCALISE
 /// que la reserve annoncait depuis la 3.0.0 sans jamais le chiffrer.
+///
+/// `autres` : les couples de `_couples_des_autres`. Ils entrent dans la somme de leur victime,
+/// et font une ligne a eux quand l'agresseur principal ne la voit pas.
 pub fn _lire_couples(base: &mut Json, infos: &Infos, retenus: &[Json], couches: &[Json], axe: &[f64], espacements: &Json, masse: &Json,
                      reglages: &Json, t_r: f64, notes: &mut Vec<String>, avert: &mut Vec<String>, graves: &mut Vec<Json>,
-                     fentes_termes: &[(String, Vec<Json>)]) {
+                     fentes_termes: &[(String, Vec<Json>)], autres: &[Json]) {
     let blocs = &infos.blocs;
     let principal = str_py(&base["principal"]);
     let fiches: Vec<Json> = retenus.iter().chain(els(&base["etape0"]["candidats"])).cloned().collect();
@@ -917,6 +1004,8 @@ pub fn _lire_couples(base: &mut Json, infos: &Infos, retenus: &[Json], couches: 
     let couverture = couverture_calcul(blocs, retenus);
     let mut cache_sup = HashMap::new();
     let (mut couples, mut lignes, mut sans_superposition): (Vec<Json>, Vec<Json>, Vec<String>) = (Vec::new(), Vec::new(), Vec::new());
+    // la carte locale des lignes seules, pour les victimes d'une fente : elle dit si un pic vient d'elle
+    let mut lignes_seules: HashMap<String, Vec<f64>> = HashMap::new();
     // LES PERTES, LE LONG DU PARCOURS : l'integrale de alpha depuis le depart
     // de l'agresseur (Np). Un morceau couple a l'abscisse x renvoie son NEXT
     // au bout proche apres un aller-retour, exp(-2.A(x)) ; le FEXT parcourt
@@ -997,7 +1086,7 @@ pub fn _lire_couples(base: &mut Json, infos: &Infos, retenus: &[Json], couches: 
         let niveau = maxf(&[num(&n2, "next"), num(&n2, "fext")]);
         // LES AUTRES AGRESSEURS SELECTIONNES, et leur SOMME vers cette
         // victime : arithmetique (pire cas, en phase) ou quadratique.
-        let mut par_agr = Vec::new();
+        let mut par_agr: Vec<Json> = Vec::new();
         if v["role"].as_str() != Some("agresseur") {
             for net_ag in &agresseurs_sel {
                 let mut m_ag: Vec<Morceau> = Vec::new();
@@ -1023,6 +1112,16 @@ pub fn _lire_couples(base: &mut Json, infos: &Infos, retenus: &[Json], couches: 
                     }
                 }
             }
+            // ... ET SUR LEUR PROPRE PARCOURS, qui les suit la ou ils quittent celui du
+            // principal : le plus fort des deux chiffres du meme couple.
+            for c in autres.iter().filter(|c| c["victime"].as_str() == Some(&net) && maxf(&[num(c, "next"), num(c, "fext")]) > 0.0) {
+                match par_agr.iter_mut().find(|x| x["agresseur"] == c["agresseur"]) {
+                    Some(x) => for k in ["next", "fext"] {
+                        poser(x, k, maxf(&[num(x, k), num(c, k)]));
+                    },
+                    None => par_agr.push(obj! {"agresseur" => &c["agresseur"], "next" => &c["next"], "fext" => &c["fext"]}),
+                }
+            }
         }
         // LA CARTE LOCALE, EN NEXT : Kb(x) . min(1, 2 T_d / t_r) -- le NEXT
         // qu'aurait la paire si tout son longement couplait comme a cet
@@ -1040,6 +1139,9 @@ pub fn _lire_couples(base: &mut Json, infos: &Infos, retenus: &[Json], couches: 
         let td_tout = td_plat + py::sum(sup.iter().map(|m| m.2));
         let facteur = if t_r > 0.0 { minf(&[1.0, 2.0 * td_tout / t_r]) } else { 1.0 };
         let mut local: Vec<f64> = kb_loc.iter().map(|k| k * facteur).collect();
+        if !termes_f.is_empty() {
+            lignes_seules.insert(net.clone(), local.clone());
+        }
         // LE PIC DE LA FENTE, A SON ABSCISSE : le terme d'impedance commune
         // est LOCALISE la ou le retour fait le tour, et c'est exactement ce
         // que la carte locale est faite pour montrer. Il s'ajoute au NEXT
@@ -1086,23 +1188,13 @@ pub fn _lire_couples(base: &mut Json, infos: &Infos, retenus: &[Json], couches: 
                         _nb(&reglages["seuil_db"], -40.0)) }};
         maj(&mut couple, n2.clone());
         poser(&mut couple, "pertes", pertes);
+        // la courbe et les gestes parlent du seul couple avec le principal : la somme ne les confirme pas
+        let confirmee_seule = couple["confirmee"].clone();
         if !par_agr.is_empty() {
             let mut tous = vec![obj! {"agresseur" => &principal, "next" => &n2["next"],
                                       "fext" => &n2["fext"]}];
             tous.extend(par_agr);
-            let sn = somme_agresseurs(&tous.iter().map(|x| num(x, "next")).collect::<Vec<_>>(), &somme_mode);
-            let sf = somme_agresseurs(&tous.iter().map(|x| num(x, "fext")).collect::<Vec<_>>(), &somme_mode);
-            let (st_n, st_f) = (statut(sn, orange, rouge), statut(sf, orange, rouge));
-            let st = pire_statut(&[st_n, st_f]);
-            poser(&mut couple, "somme", obj! {
-                "mode" => &somme_mode, "agresseurs" => tous,
-                "next" => round(sn, 6), "fext" => round(sf, 6),
-                "next_pc" => round(100.0 * sn, 3),
-                "fext_pc" => round(100.0 * sf, 3),
-                "statut_next" => st_n, "statut_fext" => st_f,
-                "statut" => st});
-            let pire = pire_statut(&[txt(&couple, "statut"), st]).to_string();
-            poser(&mut couple, "statut", pire);
+            _sommer(&mut couple, tous, &somme_mode, orange, rouge, seuil_conf);
         }
         poser(&mut couple, "kb_max", &n2["kb"]);
         poser(&mut couple, "kb_max_pc", round(100.0 * num(&n2, "kb"), 3));
@@ -1110,7 +1202,7 @@ pub fn _lire_couples(base: &mut Json, infos: &Infos, retenus: &[Json], couches: 
         poser(&mut couple, "pire_db", round(_db(niveau), 2));
         lignes.push(obj! {
             "agresseur" => &principal, "victime" => &net, "sens" => "next",
-            "confirmee" => &couple["confirmee"],
+            "confirmee" => confirmee_seule,
             "valeurs" => local.iter().map(|x| round(*x, 6)).collect::<Vec<f64>>(),
             "max" => round(local_max, 6),
             "max_db" => round(_db(local_max), 2),
@@ -1125,6 +1217,23 @@ pub fn _lire_couples(base: &mut Json, infos: &Infos, retenus: &[Json], couches: 
     // LE CLASSEMENT : le statut d'abord, puis le pire des deux niveaux.
     let cle = |c: &Json| (-ordre_statut(txt(c, "statut")) as f64,
                           -maxf(&[num(c, "next"), num(c, "fext")]));
+
+    // LES VICTIMES QUE LE PRINCIPAL NE VOIT PAS : la ligne de leur pire agresseur, et la somme
+    // s'ils sont deux.
+    let mut a_part: Vec<Json> = autres.iter().filter(|c| !couples.iter().any(|x| x["victime"] == c["victime"])).cloned().collect();
+    a_part.sort_by(|a, b| cle(a).partial_cmp(&cle(b)).unwrap_or(std::cmp::Ordering::Equal));
+    for c in &a_part {
+        if couples.iter().any(|x| x["victime"] == c["victime"]) {
+            continue;
+        }
+        let mut couple = c.clone();
+        let tous: Vec<Json> = a_part.iter().filter(|x| x["victime"] == c["victime"])
+            .map(|x| obj! {"agresseur" => &x["agresseur"], "next" => &x["next"], "fext" => &x["fext"]}).collect();
+        if tous.len() > 1 {
+            _sommer(&mut couple, tous, &somme_mode, orange, rouge, seuil_conf);
+        }
+        couples.push(couple);
+    }
     couples.sort_by(|a, b| cle(a).partial_cmp(&cle(b)).unwrap_or(std::cmp::Ordering::Equal));
     for (r, c) in couples.iter_mut().enumerate() {
         poser(c, "rang", r + 1);
@@ -1143,9 +1252,21 @@ pub fn _lire_couples(base: &mut Json, infos: &Infos, retenus: &[Json], couches: 
 
     let lignes_conf: Vec<Json> = lignes.iter().filter(|x| x["confirmee"].vrai()).cloned().collect();
     let mut refus = Vec::new();
-    let risques = zones_risque(&lignes_conf, axe, &[],
-                               els(&masse["zones"]),
-                               _nb(&reglages["risque"], 0.5), Some(&mut refus));
+    let mut risques = zones_risque(&lignes_conf, axe, &[],
+                                   els(&masse["zones"]),
+                                   _nb(&reglages["risque"], 0.5), Some(&mut refus));
+    // UNE PLAGE QUE LES LIGNES SEULES NE FERAIENT PAS VIENT DE LA FENTE : ecarter n'y peut rien,
+    // c'est le plan qu'il faut reprendre.
+    for z in &mut risques {
+        let Some(seule) = lignes_seules.get(txt(z, "victime")) else { continue };
+        let pic = lignes.iter().find(|l| l["victime"] == z["victime"]).map_or(0.0, |l| num(l, "max"));
+        let (s0, s1) = (num(z, "s0"), num(z, "s1"));
+        let sans = axe.iter().zip(seule).filter(|(x, _)| (s0..=s1).contains(*x)).map(|(_, v)| *v).fold(0.0, f64::max);
+        if sans < pic * _nb(&reglages["risque"], 0.5) {
+            poser(z, "justifie", false);
+            poser(z, "fente", true);
+        }
+    }
     poser(base, "risques", risques.clone());
     poser(base, "risques_refus", refus);
     let mut omises = Vec::new();
@@ -1241,9 +1362,9 @@ pub fn _hypotheses(reglages: &Json, masse: &Json, seuils: &Json, base: &Json) ->
                  quelle que soit sa tension réelle.",
                 _texte_duree(_nb(&base["t_r"], TR_DEFAUT)),
                 if base["source_tr"].vrai() { str_py(&base["source_tr"]) } else { "front de référence".to_string() }),
-        "LES FORMULES : k_total = ½ (Cm/C11 + Lm/L11), Kb = k_total / 2, \
-         Kf = ½ (Lm/L11 − Cm/C11), avec C11 la diagonale de Maxwell (capacité \
-         totale) et [C], [L] résolues par la méthode des moments sur la coupe \
+        "LES FORMULES : k_total = ½ (Cm/Cv + Lm/La), Kb = k_total / 2, \
+         Kf = ½ (Lm/La − Cm/Cv), avec Cv la capacité totale de la VICTIME \
+         (diagonale de Maxwell), La l'inductance de l'AGRESSEUR, et [C], [L] résolues par la méthode des moments sur la coupe \
          de chaque bloc. NEXT = Kb si 2·T_d ≥ t_r (saturé), Kb·2·T_d / t_r \
          sinon ; FEXT = |Kf|·T_d / t_r, plafonné à 50 %. T_d est le retard de la victime le \
          long du COUPLAGE, sommé bloc par bloc avec v = c0/√ε_eff : un \
@@ -1308,9 +1429,10 @@ pub fn _hypotheses(reglages: &Json, masse: &Json, seuils: &Json, base: &Json) ->
          coupés ; une fente sans détour ni image, ou qu'un plan referme \
          encore dessous sans image, n'ajoute rien → OPTIMISTE là ; (4) les contrôles de plan de masse ne voient \
          que ce que la page envoie → OPTIMISTE sur une carte muette sur sa \
-         couture ; (5) plusieurs agresseurs d'une même victime ne sont pas \
-         additionnés ici, la vérification de carte les somme au pire en \
-         phase. Sur une carte mal cousue ou mal référencée, ce qui est \
+         couture ; (5) la somme des agresseurs d'une même victime ne prend \
+         que les nets sélectionnés, trois au plus ; la vérification de \
+         carte les prend tous → OPTIMISTE quand d'autres pistes la \
+         longent. Sur une carte mal cousue ou mal référencée, ce qui est \
          affiché est donc un PLANCHER.".to_string(),
     ]);
     let modele = |m: &str| els(&base["couples"]).iter().any(|c| c["fente"]["modele"].as_str() == Some(m));

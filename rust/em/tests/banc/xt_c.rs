@@ -835,6 +835,134 @@ fn le_mode_simple_retrouve_la_triplaque_exacte() {
     }
 }
 
+/// Des largeurs INEGALES : Lm se rapporte a l'agresseur, Cm a la victime (XT-1).
+///
+/// EN MILIEU HOMOGENE Lm/La = Cm/Cv EXACTEMENT, quelles que soient les largeurs : le FEXT est
+/// nul. Et Lm est reciproque : Kb(a vers v).La = Kb(v vers a).Lv. Les Kb viennent d'une
+/// methode des moments independante (rubans minces, noyau de Green exact entre deux plans) et
+/// se retrouvent dans la solution exacte des deux lignes couplees adaptees a 1 % pres.
+fn des_largeurs_inegales_ne_fabriquent_pas_de_fext() {
+    for (large, fin, s, vers_fin, vers_large) in [(0.5, 0.15, 0.2, 0.060596, 0.030879), (1.0, 0.12, 0.2, 0.065293, 0.017938)] {
+        for (w_a, w_v, kb) in [(large, fin, vers_fin), (fin, large, vers_large)] {
+            let mut d = doc_triplaque(w_a, s, 0.3e-9);
+            if let Json::Liste(v) = dans(&mut d, "voisinage") {
+                let y = (w_a + w_v) / 2.0 + s;
+                poser(&mut v[0], "width", w_v);
+                poser(&mut v[0], "start", vec![0.0, y]);
+                poser(&mut v[0], "end", vec![40.0, y]);
+            }
+            let c = an(&d)["couples"][0].clone();
+            assert!(n(&c["fext"]) < 1e-4, "FEXT nul en triplaque, {w_a} vers {w_v} : {}", n(&c["fext"]));
+            assert!((n(&c["kb_max"]) / kb - 1.0).abs() < 0.015, "{w_a} vers {w_v} : {} au lieu de {kb}", n(&c["kb_max"]));
+        }
+    }
+    // LES SUPERPOSEES AUSSI : 0,3 au-dessus de 0,1 mm entre deux plans, puis l'inverse (meme reference).
+    for (h_v, h_a, w_v, w_a, kb) in [(0.101, 0.303, 0.1, 0.3, 0.1396), (0.101, 0.303, 0.3, 0.1, 0.0885)] {
+        let k = ct::kb_superposees(h_v, h_a, 0.0, w_v, w_a, Some(0.704)).unwrap();
+        assert!((k / kb - 1.0).abs() < 0.01, "{w_a} vers {w_v} : {k} au lieu de {kb}");
+    }
+}
+
+/// Trois pistes de 0,15 mm sur In1, en triplaque : A et B selectionnees, V collee a B.
+fn doc_trois(y_b: f64, y_v: f64, distance_max: f64) -> Json {
+    let mut d = doc_triplaque(0.15, y_b - 0.15, 1e-9);
+    poser(dans(&mut d, "reglages"), "distance_max", distance_max);
+    let piste = |y: f64, net: &str| {
+        let mut p = d["voisinage"][0].clone();
+        for (cle, v) in [("start", vec![0.0, y].j()), ("end", vec![40.0, y].j()), ("net", net.j())] {
+            poser(&mut p, cle, v);
+        }
+        p
+    };
+    let (b, v) = (piste(y_b, "AG2"), piste(y_v, "VIC"));
+    ajouter(dans(dans(&mut d, "geometry"), "objects"), b);
+    poser(&mut d, "voisinage", vec![v]);
+    doc_avec(d, "agresseurs", vec!["CLK", "AG2"])
+}
+
+/// La victime collee au SECOND agresseur a son chiffre, et le verdict la suit (XT-3, XT-4).
+///
+/// V est a 0,1 mm de AG2 et a 1,1 mm de CLK (hors de son seuil) : son NEXT est celui de la
+/// paire (AG2, V), que Cohn donne exactement. Le retard de 40 mm (277 ps) ne sature pas a
+/// 1 ns : NEXT = Kb.2T_d/t_r.
+fn une_victime_du_second_agresseur_est_vue_et_jugee() {
+    let next = kb_cohn(0.15, 0.1, 0.5) * 2.0 * 40e-3 * 4.3f64.sqrt() / ct::C_0 / 1e-9;
+    for distance_max in [0.0, 3.0] {
+        let res = an(&doc_trois(1.0, 1.25, distance_max));
+        let c = couple(&res, "VIC").unwrap_or_else(|| panic!("VIC absente, distance max {distance_max}"));
+        let vu = if c["somme"].vrai() { n(&c["somme"]["next"]) } else { n(&c["next"]) };
+        assert!((vu / next - 1.0).abs() < 0.03, "distance max {distance_max} : {vu} au lieu de {next}");
+        assert!(c["confirmee"] == true.j() && t(&c["statut"]) == "orange", "{}", dumps(&c));
+        assert!(t(&res["statut"]) == "orange" && res["victimes"] == j(r#"["VIC"]"#), "{} {}", t(&res["statut"]), dumps(&res["victimes"]));
+        assert!(res["preselection_vide"] == false.j());
+    }
+    // ENTRE LES DEUX, AG2 HORS DU SEUIL DE CLK : la somme des deux paires, le double de chacune.
+    let res = an(&doc_trois(0.5, 0.25, 0.0));
+    let c = couple(&res, "VIC").unwrap();
+    assert!((n(&c["somme"]["next"]) / (2.0 * next) - 1.0).abs() < 0.05, "{} {next}", dumps(&c["somme"]));
+}
+
+/// Une victime qui longe des DEUX cotes : le passage serre compte, dans tout ordre de liste (XT-5).
+fn une_victime_des_deux_cotes_garde_son_passage_serre() {
+    let d = doc_triplaque(0.15, 0.1, 1e-9);
+    let pres = d["voisinage"][0].clone();
+    let mut loin = pres.clone();
+    poser(&mut loin, "start", vec![0.0, -0.8]);
+    poser(&mut loin, "end", vec![40.0, -0.8]);
+    for liste in [vec![loin.clone(), pres.clone()], vec![pres, loin]] {
+        let c = an(&doc_avec(d.clone(), "voisinage", liste))["couples"][0].clone();
+        assert!((n(&c["kb_max"]) / kb_cohn(0.15, 0.1, 0.5) - 1.0).abs() < 0.03, "{}", dumps(&c));
+    }
+}
+
+/// Une fente plus longue que l'image coupe le plan de bord a bord : Ott plafonne, pas 100 % (XT-6).
+///
+/// LE RETOUR N'A PLUS DE CHEMIN dans la fenetre, et la self sortait a 6 200 686 nH. Le detour
+/// est plafonne a 30 mm par la page : la self d'Ott des deux detours en parallele la borne.
+fn une_fente_plus_longue_que_l_image_reste_chiffree() {
+    let coupe = |u: f64, _v: f64| u.abs() >= 1.0;
+    let mut f = fente_mesuree(19.0, 2.0, &["GND1", "GND2"], 30.0, 30.0, &[], true);
+    poser(&mut f, "maillage", image_plans(20.0, 0.0, 15.0, 15.0, 0.1, &[("GND1", &coupe), ("GND2", &coupe)], &Json::Nul));
+    let d = doc_avec(doc_essai(vec![pis(0.0, 0.95, 40.0, 0.95, "VIC")], &[("distance_max", 1.5.j()), ("t_r", 1e-8.j())]), "stackup", DEUX_PLANS());
+    let res = an(&doc_avec(d, "fentes", vec![f]));
+    let (c, terme) = le_terme(&res, "VIC");
+    let ott = 0.5 * 1e9 * ct::self_detour(30.0, 0.25);
+    assert!(t(&terme["modele"]) == "A" && n(&terme["ld_nh"]) <= 1.1 * ott, "{} nH, Ott {ott}", dumps(&terme["ld_nh"]));
+    assert!(n(&c["next"]) < 0.10, "{}", n(&c["next"]));
+}
+
+/// Un pic que la FENTE fait se corrige sur le plan, pas en ecartant les pistes (XT-7).
+fn un_pic_de_fente_demande_de_reprendre_le_plan() {
+    // couplage uniforme et faible (1,2 %), detour d'Ott de 10 mm au milieu (11 %)
+    let d = doc_triplaque(0.2, 0.4, 1e-9);
+    let fente = j(r#"[{"s": 19, "longueur": 2, "plans": ["GND1", "GND2"], "d1": 10, "d2": 10, "largeur": 2, "borne": false, "retour": []}]"#);
+    let quoi = |res: &Json| els(&res["actions"]).iter().map(|a| t(&a["quoi"]).to_string()).collect::<Vec<_>>();
+    let res = an(&doc_avec(d.clone(), "fentes", fente));
+    assert!(quoi(&res) == ["reprendre le plan"], "{:?}", quoi(&res));
+    assert!(res["risques"][0]["fente"].vrai() && !res["risques"][0]["justifie"].vrai(), "{}", dumps(&res["risques"]));
+    // sans fente, le meme longement se corrige en ecartant
+    assert!(quoi(&an(&d)).iter().all(|q| q == "écarter"), "{:?}", quoi(&an(&d)));
+}
+
+/// La permittivite moyenne pese chaque dielectrique par son epaisseur (XT-9), et le vernis
+/// pose d'office se dit -- pas celui qu'on a declare.
+fn l_epsilon_moyen_et_le_vernis_suppose() {
+    let e = j(r#"[{"type": "dielectric", "thickness": 0.1, "epsilon_r": 5.0}, {"type": "copper", "thickness": 0.035},
+                  {"type": "dielectric", "thickness": 0.3, "epsilon_r": 3.0}]"#);
+    assert!((ct::eps_moyen(els(&e)) - 3.5).abs() < 1e-12, "{}", ct::eps_moyen(els(&e)));
+    let dit = |stack: Json, couche: i64| {
+        let d = doc_essai(vec![pis_c(0.0, 0.45, 40.0, 0.45, "VIC", couche)], &[]);
+        let mut d = doc_avec(d, "stackup", stack);
+        poser(dans(&mut d, "geometry"), "objects", vec![pis_c(0.0, 0.0, 40.0, 0.0, "CLK", couche)]);
+        els(&an(&d)["hypotheses"]).iter().any(|h| t(h).contains("VERNIS SUPPOSÉ"))
+    };
+    let mut verni = DEUX_PLANS();
+    let couches = std::iter::once(j(r#"{"type": "dielectric", "name": "soldermask", "thickness": 0.02, "epsilon_r": 3.5}"#))
+        .chain(els(&verni["layers"]).iter().cloned()).collect::<Vec<_>>();
+    poser(&mut verni, "layers", couches);
+    assert!(dit(DEUX_PLANS(), 0) && !dit(verni, 1) && !dit(STRIP(), 2));
+}
+
 /// `section_deux_niveaux` (larges faces) : Cohn, exact, en triplaque, un
 /// ruban puis une paire ; et, rubans etroits et loin l'un de l'autre, la
 /// methode des images a fil fin qu'il remplace.
@@ -963,6 +1091,18 @@ pub fn banc() {
     titre("Le niveau 2, de bout en bout, contre une solution EXACTE");
     T("le niveau 2 retrouve la triplaque exacte : k_total, FEXT nul, T_d",
       le_mode_simple_retrouve_la_triplaque_exacte);
+    T("des largeurs inegales : FEXT nul en triplaque, Kb rapporte a l'agresseur",
+      des_largeurs_inegales_ne_fabriquent_pas_de_fext);
+    T("une victime collee au second agresseur est vue, et le verdict la suit",
+      une_victime_du_second_agresseur_est_vue_et_jugee);
+    T("une victime des deux cotes garde son passage serre, dans tout ordre",
+      une_victime_des_deux_cotes_garde_son_passage_serre);
+    T("une fente plus longue que l'image prend le detour plafonne d'Ott",
+      une_fente_plus_longue_que_l_image_reste_chiffree);
+    T("un pic de fente demande de reprendre le plan",
+      un_pic_de_fente_demande_de_reprendre_le_plan);
+    T("epsilon moyen pondere par l'epaisseur, vernis d'office annonce",
+      l_epsilon_moyen_et_le_vernis_suppose);
     T("deux niveaux : Cohn en triplaque, le fil fin a distance",
       deux_niveaux_tient_cohn_et_rejoint_le_fil_fin);
     T("classes d'interface : front de la table, famille d'origine",

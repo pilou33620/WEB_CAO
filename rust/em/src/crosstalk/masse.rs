@@ -333,6 +333,14 @@ pub fn actions(risques: &[Json], masse: &Json, _desac: &[Json], _couples: &[Json
     let trier = |v: &mut Vec<&Json>, cle: &dyn Fn(&Json) -> f64| v.sort_by(|a, b| cle(a).partial_cmp(&cle(b)).unwrap_or(std::cmp::Ordering::Equal));
     let mut amber: Vec<&Json> = risques.iter().filter(|z| z["justifie"].vrai()).collect();
     trier(&mut amber, if borne { &effet } else { &moins_niveau });
+    for z in risques.iter().filter(|z| z["fente"].vrai()) {
+        gestes.push(obj! {
+            "quoi" => "reprendre le plan", "cible" => "masse",
+            "ou" => format!("de {} à {} mm", f(&z["s0"], 2), f(&z["s1"], 2)),
+            "pourquoi" => format!("le NEXT local de « {} » y atteint {:.2} % de l'agresseur, et c'est la fente \
+                                   du plan qui le fait : écarter les pistes n'y changerait presque rien.",
+                                  str_py(&z["victime"]), 100.0 * crete(z))});
+    }
     for z in amber {
         // LE CHIFFRE EST LE NEXT LOCAL, en % de l'agresseur.
         gestes.push(obj! {
@@ -404,7 +412,9 @@ pub fn actions(risques: &[Json], masse: &Json, _desac: &[Json], _couples: &[Json
                                   couture.len(), _nb(&masse["seuil"], 0.0),
                                   _nb(&pire["pas"], 0.0))});
     }
-    for z in zones.iter().filter(|x| x["type"].as_str() == Some("fente")) {
+    // une fente deja donnee comme geste par le pic qu'elle fait ne se repete pas
+    let dite = |z: &Json| risques.iter().any(|r| r["fente"].vrai() && num(r, "s0") <= num(z, "s1") && num(z, "s0") <= num(r, "s1"));
+    for z in zones.iter().filter(|x| x["type"].as_str() == Some("fente") && !dite(x)) {
         gestes.push(obj! {
             "quoi" => "reprendre le plan", "cible" => "masse",
             "ou" => format!("de {} à {} mm", f(&z["s0"], 2), f(&z["s1"], 2)),
@@ -421,7 +431,7 @@ pub fn actions(risques: &[Json], masse: &Json, _desac: &[Json], _couples: &[Json
 
     // (4) CE QUE RIEN N'EXPLIQUE : un endroit a REGARDER, pas un geste. On le
     // dit tel quel plutot que d'inventer une correction.
-    let mut reste: Vec<&Json> = risques.iter().filter(|z| !z["justifie"].vrai()).collect();
+    let mut reste: Vec<&Json> = risques.iter().filter(|z| !z["justifie"].vrai() && !z["fente"].vrai()).collect();
     trier(&mut reste, &moins_niveau);
     for z in reste {
         gestes.push(obj! {
