@@ -37,7 +37,17 @@ rx!(RE_SWITCHER, r"(?i)(?:LM2596|LM2576|TPS54\d{3}|MP1584|MP2307|XL4015|MC34063|
 rx!(RE_OPAMP, r"(?i)(?:TL07[124]|TL08[124]|NE5532|LM358|LM324|OP07|MCP600[124]|OPA\d{3}|AD8\d{3})");
 rx!(RE_AUDIO_AMP, r"(?i)(?:LM386|TDA2822|TDA7297|PAM8403|TPA3116)");
 
-rx!(RE_POWER_NET, r"(?i)VCC|VDD|VBAT|3V3|3\.3V|5V|12V|\bPWR\b|AVCC|DVCC|\+V");
+// Un rail, lu sur les jetons de son nom : par sa famille (VCC, AVDD, VCCIO, VBUS…) ou par sa
+// tension (1V8, 24V, 3.3V, P5V, 1P8V, 3V3A)
+rx!(RE_RAIL_FAMILLE, r"VCC|VDD|VEE");
+rx!(RE_RAIL, r"\A(?:\w*VBAT\w*|VBUS\w*|VSYS\w*|[A-Z]{0,4}(?:\d+V\d*|\d+\.\d+V|\d+P\d+V)[A-Z]{0,4}\d?)\z");
+rx!(RE_VIN, r"\AP?VIN\d*\z");
+rx!(RE_PWR, r"(?i)\bPWR\b|\+V");
+// Ce qui, à côté d'un nom de rail, en fait un signal : 5V_EN, VCC_SENSE, VBUS_DET, 3V3_PG. La
+// mesure (_ADC) n'en est pas un après VDD ou GND : VDD_ADC, GND_ADC alimentent un convertisseur.
+rx!(RE_SIGNAL_DE_RAIL, r"\A(?:N?EN[AN]?|ENABLE|N?PG|PGOOD|PWRGD|GOOD|OK|DET|DETECT|SENSE|SENS|SNS|FB|MON|MEAS|N?FAULT|N?FLT|N?ALERT|CTRL|ON|OFF|ONOFF|N?SHDN|N?RST|N?RESET)\z");
+rx!(RE_SIGNAL_COLLE, r"(?:VCC|VDD|VEE|VBAT|VBUS|GND|VSS|V\d*)(?:EN|PG|DET|SENSE|SNS)\z");
+rx!(RE_MESURE, r"\A(?:ADC\d*|AIN\d*)\z");
 // « 0V » seul, pas le 0V de 10V / 20V : ces rails ne sont pas des masses
 // (`regex` n'a pas d'assertions : le voisinage du 0V est regardé à la main dans `est_masse`)
 rx!(RE_GROUND_NET, r"(?i)GND|VSS");
@@ -95,9 +105,34 @@ fn cherche_isole(rx: &Regex, texte: &str, avant: impl Fn(&str) -> bool, apres: i
     })
 }
 
-/// _RE_GROUND_NET.search(nom) : GND|VSS|(?<![\d.])0V(?!\d)
+/// Les jetons d'un nom de net, en capitales : « /alim/+3V3_EN » -> ALIM, 3V3, EN.
+fn jetons_rail(nom: &str) -> Vec<String> {
+    plie(nom).to_uppercase().split(|c: char| !(c.is_alphanumeric() || c == '.')).filter(|t| !t.is_empty()).map(str::to_string).collect()
+}
+
+/// Le nom d'un signal qui parle d'un rail ou d'une masse sans en être : 5V_EN, GND_SENSE.
+fn est_signal_de_rail(nom: &str) -> bool {
+    jetons_rail(nom).iter().any(|t| RE_SIGNAL_DE_RAIL.is_match(t) || RE_SIGNAL_COLLE.is_match(t))
+}
+
+/// Un net d'alimentation, d'après son nom. LA SEULE lecture des noms de rails : les motifs du
+/// schéma, le classement des nets et le score de placement la partagent. La masse n'en est pas
+/// une (`est_masse`).
+pub(crate) fn est_alimentation(nom: &str) -> bool {
+    if est_masse(nom) || est_signal_de_rail(nom) {
+        return false;
+    }
+    let j = jetons_rail(nom);
+    let famille = j.iter().any(|t| RE_RAIL_FAMILLE.is_match(t));
+    // VIN_P / VIN_N : l'entrée différentielle d'un convertisseur, pas l'entrée d'une alimentation
+    let demi_paire = j.iter().any(|t| t == "P" || t == "N") || nom.ends_with(['+', '-']) && !nom.starts_with(['+', '-']);
+    let rail = |t: &String| RE_RAIL.is_match(t) || (RE_VIN.is_match(t) && !demi_paire);
+    famille || cherche(&RE_PWR, nom) || (j.iter().any(rail) && !j.iter().any(|t| RE_MESURE.is_match(t)))
+}
+
+/// Un net de masse : GND|VSS|(?<![\d.])0V(?!\d), sauf un signal qui la surveille (GND_DET).
 pub(crate) fn est_masse(nom: &str) -> bool {
-    cherche(&RE_GROUND_NET, nom)
+    (cherche(&RE_GROUND_NET, nom) && !est_signal_de_rail(nom))
         || cherche_isole(&RE_0V, nom, |c| c == "." || RE_CHIFFRE.is_match(c), |suite| RE_CHIFFRE.is_match(suite))
 }
 
@@ -189,13 +224,13 @@ fn extraire_tension_ldo(val_str: &str) -> Option<f64> {
     py::float(RE_TENSION_LDO.captures(&plie(val_str))?.get(1)?.as_str())
 }
 
-/// Tension d'un 78xx / 79xx d'après ses deux derniers chiffres (7809 -> 9, 7912 -> -12).
+/// Tension d'un 78xx / 79xx d'après ses deux derniers chiffres (7809 -> 9, 7912 -> -12) ;
+/// « 7800 » nomme la famille, pas une tension.
 fn tension_78xx(val_str: &str) -> Option<f64> {
     let maj = val_str.to_uppercase();
-    let m = RE_TENSION_78XX.captures(&maj)?;
-    let code = py::float(&m[2])?; // int() : deux chiffres, d'une écriture quelconque
-    let v = if code == 33.0 { 3.3 } else { code };
-    Some(if &m[1] == "9" { -v } else { v })
+    // int() : deux chiffres, d'une écriture quelconque
+    let (signe, code) = RE_TENSION_78XX.captures_iter(&maj).map(|m| (if &m[1] == "9" { -1.0 } else { 1.0 }, py::float(&m[2]))).find(|c| c.1 != Some(0.0))?;
+    Some(signe * if code? == 33.0 { 3.3 } else { code? })
 }
 
 fn nombre(v: Option<f64>) -> Json {
@@ -212,14 +247,13 @@ pub fn identifier_alimentations(components: &Objet, nets: &Objet) -> Result<Vec<
         let val = py::strip(&brut);
         let nom = format!("{ref_} {val}").to_uppercase();
 
-        // `x or défaut` : une tension lue nulle laisse aussi la place au défaut
-        let ou_defaut = |v: Option<f64>, defaut: f64| Some(v.filter(|v| *v != 0.0).unwrap_or(defaut));
+        // une tension que la valeur ne dit pas reste inconnue : un MCP1700 existe de 1,2 à 5 V
         let (type_reg, v_out) = if cherche(&RE_REG_78XX, &nom) {
-            ("linear_fixed_positive", ou_defaut(tension_78xx(val), 5.0))
+            ("linear_fixed_positive", tension_78xx(val))
         } else if cherche(&RE_REG_79XX, &nom) {
-            ("linear_fixed_negative", ou_defaut(tension_78xx(val), -5.0))
+            ("linear_fixed_negative", tension_78xx(val))
         } else if cherche(&RE_REG_LDO, &nom) {
-            ("ldo", ou_defaut(extraire_tension_ldo(val), 3.3))
+            ("ldo", extraire_tension_ldo(val))
         } else if cherche(&RE_REG_ADJ, &nom) {
             ("linear_adjustable", None)
         } else {
@@ -438,11 +472,11 @@ pub fn identifier_bus_numeriques(components: &Objet, nets: &Objet) -> Result<Vec
 
         // Si l'une des pattes va sur une alim et l'autre sur une ligne signal
         if let [a, b] = r_nets[..] {
-            if cherche(&RE_POWER_NET, a) && !est_masse(b) {
+            if est_alimentation(a) && !est_masse(b) {
                 if i2c_nets.contains(&b) {
                     pullup_resistors.push(r_ref);
                 }
-            } else if cherche(&RE_POWER_NET, b) && !est_masse(a) && i2c_nets.contains(&a) {
+            } else if est_alimentation(b) && !est_masse(a) && i2c_nets.contains(&a) {
                 pullup_resistors.push(r_ref);
             }
         }
@@ -583,7 +617,7 @@ pub fn identifier_filtres(components: &Objet, nets: &Objet) -> Result<Vec<Json>,
         }
 
         for n_name in r_nets {
-            if cherche(&RE_POWER_NET, n_name) || est_masse(n_name) {
+            if est_alimentation(n_name) || est_masse(n_name) {
                 continue;
             }
             for p in elements(&nets[n_name])? {
@@ -655,8 +689,27 @@ fn nom_broche(p: &Json) -> Result<String, String> {
     Ok(if n.vrai() { py::str(n) } else { String::new() })
 }
 
+// Collé à des lettres, un P ou un N final n'est un suffixe que derrière un nom de liaison
+// différentielle (TXP, CLKN, USB_DP) : STEP et STEN sont deux signaux
+rx!(RE_BASE_PAIRE, r"(?:\A|[^A-Z])(?:D|DQS?|CK|(?:REF|SYS|LVDS)?CLK|(?:SS|HS|MG)?(?:TX|RX)|TD|RD|DATA|LANE|LVDS|USB|MDI|SDI|SDO|ETH|PCIE|HDMI|TMDS|RF|ANT|SIG|DIFF|AIN|IN|OUT|VIN|VOUT)\z");
+
+/// Les nets d'un amplificateur opérationnel ou audio : ses entrées + et - ne sont pas une
+/// paire à impédance tenue.
+fn nets_d_ampli(components: &Objet, nets: &Objet) -> Result<HashSet<String>, String> {
+    let mut out = HashSet::new();
+    for (ref_, comp) in components {
+        let val = valeur(comp)?;
+        if cherche(&RE_OPAMP, &val) || cherche(&RE_AUDIO_AMP, &val) {
+            out.extend(nets_de(nets, ref_)?.into_iter().map(str::to_string));
+        }
+    }
+    Ok(out)
+}
+
 /// Paires différentielles, par nom de net ou par nom de broche d'un même composant.
-fn paires_diff(nets: &Objet) -> Result<Vec<Json>, String> {
+fn paires_diff(components: &Objet, nets: &Objet) -> Result<Vec<Json>, String> {
+    let ampli = nets_d_ampli(components, nets)?;
+    let exclu = |n: &str| ampli.contains(n) || est_masse(n) || est_alimentation(n);
     let mut par_nom = Objet::new();
     for n in nets.keys() {
         par_nom.insert(n.to_uppercase(), n.as_str().into());
@@ -681,11 +734,14 @@ fn paires_diff(nets: &Objet) -> Result<Vec<Json>, String> {
     let mut chercher = |nom: &str, table: &Objet| {
         for (pos, neg) in SUFFIXES_PAIRE {
             let Some(base) = nom.strip_suffix(pos) else { continue };
+            if pos == "P" && base.ends_with(|c: char| c.is_ascii_uppercase()) && !RE_BASE_PAIRE.is_match(base) {
+                continue;
+            }
             if !base.is_empty() || pos == "DP" {
                 if let Some(b) = table.get(&format!("{base}{neg}")) {
                     let a = &table[nom];
                     let (ta, tb) = (a.as_str().unwrap_or(""), b.as_str().unwrap_or(""));
-                    if ta != tb && !vus.contains(ta) && !vus.contains(tb) {
+                    if ta != tb && !exclu(ta) && !exclu(tb) && !vus.contains(ta) && !vus.contains(tb) {
                         vus.insert(ta.to_string());
                         vus.insert(tb.to_string());
                         paires.push(Json::Liste(vec![a.clone(), b.clone()]));
@@ -737,7 +793,8 @@ pub fn classer_nets(components: &Objet, nets: &Objet, motifs: &[Json]) -> Result
         let Some(Json::Liste(l)) = get_opt(pat, "nets")? else { continue };
         let label = get(pat, "label")?;
         let raison = format!("Motif : {}", py::str(if label.vrai() { label } else { get(pat, "type")? }));
-        for n in l.iter().filter_map(Json::as_str) {
+        // la broche EN ou FB d'un régulateur est sur son motif sans être un rail
+        for n in l.iter().filter_map(Json::as_str).filter(|n| c != "Alimentation" || !est_signal_de_rail(n)) {
             proposer(n, c, raison.clone());
         }
     }
@@ -784,7 +841,7 @@ pub fn classer_nets(components: &Objet, nets: &Objet, motifs: &[Json]) -> Result
         }
     }
 
-    let paires = paires_diff(nets)?;
+    let paires = paires_diff(components, nets)?;
     let en_paire: HashSet<&str> = paires.iter().filter_map(Json::as_liste).flatten().filter_map(Json::as_str).collect();
 
     let mut classes = Objet::new();
@@ -792,7 +849,7 @@ pub fn classer_nets(components: &Objet, nets: &Objet, motifs: &[Json]) -> Result
     for net in nets.keys().chain(&hors_nets) {
         let (classe, raison) = if est_masse(net) {
             ("Masse", format!("Nom de masse « {net} »"))
-        } else if cherche(&RE_POWER_NET, net) {
+        } else if est_alimentation(net) {
             ("Alimentation", format!("Nom d'alimentation « {net} »"))
         } else {
             let propose = candidats.get(net).and_then(|l| PRIORITE_CLASSES.iter().find_map(|c| l.iter().find(|(k, _)| k == c)));
