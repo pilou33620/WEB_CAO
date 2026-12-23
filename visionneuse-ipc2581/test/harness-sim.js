@@ -202,7 +202,7 @@ const EXPOSE=["mdlBoitePlan","mdlPoserNature","mdlPlanContient","simDsChamp","si
   "simDsCatalogue","simDsPreparer","simDsAppliquer","simDsGroupes","simDsNb","simDsCapaSaisir","simDsTitres","simPDNTableParasites",
   "simDsBorneDe","simDsReappliquerCapas","SIM_DS","simPDNAssistantActif",
   /* La simulation RF : la carte lue, décrite pour le panneau commun. */
-  "simRfProbleme","simRfClic","SIM_RF_ATTENTE","simRfPlateauIpc","simRfZ","simRfModele","simRfVariante","simRfEtat","simRfDesigner","simRfPorts",
+  "simRfProbleme","simRfClic","SIM_RF_ATTENTE","simRfPlateauIpc","simRfFormeIpc","simRfZ","simRfModele","simRfVariante","simRfEtat","simRfDesigner","simRfPorts",
   /* Le diagramme de l'œil : la saisie de la gigue, de la diaphonie et des
      fichiers IBIS, et le rendu de l'œil statistique. */
   "SIM_OEIL","simCorpsOeil","simRendreOeil","simOeilReglages",
@@ -6070,6 +6070,13 @@ TA("simulation RF : la carte IPC-2581 donne le réseau, T sur un sommet compris"
   const u1=P.composants.find(c=>c.ref==="U1");
   if(!u1||u1.pads.length!==2||Math.abs(u1.pads[1].w-0.6)>1e-9)
     throw new Error("pastilles de U1 : "+JSON.stringify(u1&&u1.pads.map(q=>[q.pin,q.net,q.w])));
+  /* `rot` place les bords là où `dist` les met ; un contour libre n'a pas d'emprise. */
+  const ft=simRfFormeIpc({x:1,y:2,rot:30,forme:"R",d:0.6},1), co=Math.cos(ft.rot), si=Math.sin(ft.rot);
+  if(Math.abs(ft.dist(1+ft.w/2*co,2+ft.w/2*si))>1e-9||Math.abs(ft.dist(1-ft.h/2*si,2+ft.h/2*co))>1e-9)
+    throw new Error("rot : "+ft.rot);
+  V.modele.formes.PL={t:"POLYGON"};
+  if(simRfFormeIpc({x:0,y:0,forme:"PL",d:0.6},1).rot!==null||simRfFormeIpc({x:0,y:0,forme:"",d:0.6},1).rot!==0)
+    throw new Error("emprise d'un contour libre, ou d'un disque");
   SIM_RF_ATTENTE.port=0; simRfClic(10.8,20);
   SIM_RF_ATTENTE.port=1; simRfClic(37.2,20);
   simRfZ(0,14,8);

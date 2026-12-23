@@ -1125,6 +1125,64 @@ fn un_s2p_garde_sa_masse_sur_une_coulee() {
     proche_c(_s(&r, k, 1, 0), cx(0.5, 0.0), 1e-9, "S21, reference a la masse par un 0 ohm");
 }
 
+/// L'etalement dans une nappe au-dessus d'un plan : mu0 h / 2 pi ln(R / r) entre une pastille ronde
+/// de rayon r et 36 disques de rayon a en couronne (R), qui ajoutent ln(R / 36 a) / 36.
+fn une_pastille_s_accroche_par_toute_son_emprise() {
+    let (h, gr, a, f) = (0.2e-3, 4.0f64, 0.15, 1e8); // QUATRE : 0,2 mm au plan
+    let disque = |d: f64| obj! {"largeur" => d, "longueur" => d, "forme" => "rond"};
+    let self_nh = |emprise: Json| {
+        let mut acces = vec![obj! {"noeud" => "a", "x" => 0.0, "y" => 0.0, "emprise" => emprise}];
+        acces.extend((0..36).map(|i| (i as f64 * PI / 18.0).sin_cos())
+            .map(|(s, c)| obj! {"noeud" => "b", "x" => gr * c, "y" => gr * s, "emprise" => disque(2.0 * a)}));
+        let zone = vec![obj! {"noeud" => "Z", "net" => "G", "couche" => 0i64, "cuivre" => 0.035, "pts" => vec![-5i64, -5, 5, -5, 5, 5, -5, 5], "acces" => acces}];
+        let doc = avec(&_doc(&AB, vec![], vec![], vec![]), &[("zones", zone.j()), ("analyse", obj! {"f_debut" => f, "f_fin" => 2.0 * f, "points" => 2i64, "f_centre" => f})]);
+        let r = an(&doc);
+        // Y21 = -2 S21 / (50 det(1 + S)) ; la self serie entre a et b
+        let s = |i, j| _s(&r, 0, i, j);
+        let det = (1.0 + s(0, 0)) * (1.0 + s(1, 1)) - s(0, 1) * s(1, 0);
+        1e9 * (50.0 * det / (2.0 * s(1, 0))).im / (2.0 * PI * f)
+    };
+    let theorie = |r: f64| 1e9 * MU_0 * h / (2.0 * PI) * ((gr / r).ln() + (gr / (36.0 * a)).ln() / 36.0);
+    for d in [0.5, 1.6] {
+        proche(self_nh(disque(d)), theorie(d / 2.0), 0.05, &format!("etalement, pastille de {d} mm"));
+    }
+    // sans emprise, un point : une seule cellule, comme avant
+    assert!(self_nh(Json::Nul) > 1.5 * theorie(0.25), "{}", self_nh(Json::Nul));
+}
+
+/// Le filtre de la revue (passe-bas en pi, 1 GHz) a 2,44 GHz, sa masse sur une pastille de 1 mm au
+/// milieu de quatre vias a 1,41 mm : le meme S21 qu'avec, a la place de la coulee, la self de
+/// l'etalement (formule) plus celle des vias.
+fn un_filtre_sur_coulee_garde_sa_rejection() {
+    let (l_f, c_f) = (2.0 * 50.0 / (2.0 * PI * 1e9), 1.0 / (2.0 * PI * 1e9) / 50.0);
+    let filtre = |g: &str| vec![_ideal("CA", "C", c_f, "a", g), _ideal("LS", "L", l_f, "a", "b"), _ideal("CB", "C", c_f, "b", g)];
+    let vias = [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)];
+    let coulee = |vias: &[(f64, f64)], emprise: Json| {
+        let mut m = _coulee("g", [0.0, 0.0], &[], vias);
+        let cl = avec(&m["coulee"], &[("emprise", emprise)]);
+        poser(&mut m, "coulee", cl);
+        vec![m]
+    };
+    let s21 = |comps: Vec<Json>, masses: Vec<Json>| {
+        let r = an(&_doc(&AB, comps, vec![], masses));
+        20.0 * _s(&r, _k0(&r), 1, 0).norm().log10()
+    };
+    let carre = |rot: f64, l: f64, w: f64| obj! {"largeur" => l, "longueur" => w, "forme" => "rect", "rot" => rot};
+    let (gr, a) = (2f64.sqrt(), 0.15);
+    let l_g = MU_0 * 0.2e-3 / (2.0 * PI) * ((gr / 0.5).ln() + (gr / (4.0 * a)).ln() / 4.0);
+    let vias_directs = |g: &str| vec![{ let mut m = _coulee(g, [0.0, 0.0], &vias, &[]); oter(&mut m, "coulee"); m }];
+    let mut a_la_main = filtre("g");
+    a_la_main.push(_ideal("LG", "L", l_g, "g", "v"));
+    let attendu = s21(a_la_main, vias_directs("v"));
+    let obtenu = s21(filtre("g"), coulee(&vias, obj! {"largeur" => 1.0, "longueur" => 1.0, "forme" => "rond"}));
+    assert!((obtenu - attendu).abs() < 0.5, "{obtenu:.2} dB contre {attendu:.2}");
+    assert!(s21(filtre("g"), coulee(&vias, Json::Nul)) > attendu + 3.0);
+    // `rot` : une pastille longue tournee vers ses deux vias en est plus pres que tournee en travers
+    let deux = [(-1.0, -1.0), (1.0, 1.0)];
+    let (vers, travers) = (s21(filtre("g"), coulee(&deux, carre(PI / 4.0, 2.0, 0.3))), s21(filtre("g"), coulee(&deux, carre(-PI / 4.0, 2.0, 0.3))));
+    assert!(vers < travers - 1.0, "{vers:.2} dB vers les vias, {travers:.2} en travers");
+}
+
 /// RF-3 : une fente au milieu de 15 mm. Reference : deux lignes de 7,5 mm et, entre elles, la self
 /// de Ott a la main (a 2,44 GHz et 1,5 mm de detour, tan x / x vaut 1,008). Posee au depart,
 /// ou sans abscisse, rien ne change.
@@ -1337,6 +1395,8 @@ pub fn banc() {
     titre("Les constats de la revue (RF-1 a RF-11)");
     T("un s2p garde sa masse sur une coulee", un_s2p_garde_sa_masse_sur_une_coulee);
     T("une fente est a son abscisse", une_fente_est_a_son_abscisse);
+    T("une pastille s accroche par toute son emprise", une_pastille_s_accroche_par_toute_son_emprise);
+    T("un filtre sur coulee garde sa rejection", un_filtre_sur_coulee_garde_sa_rejection);
     T("un via de coulee n est compte qu une fois", un_via_de_coulee_n_est_compte_qu_une_fois);
     T("les zones et pastilles perdent dans le dielectrique", les_zones_et_pastilles_perdent_dans_le_dielectrique);
     T("une piste couplee perd autant que seule", une_piste_couplee_perd_autant_que_seule);

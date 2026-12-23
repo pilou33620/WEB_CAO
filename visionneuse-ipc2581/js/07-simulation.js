@@ -6418,14 +6418,15 @@ function simRfFormeIpc(q,k){
   const x0=q.x*k, y0=q.y*k;
   if(f&&/RECT|OVAL/.test(f.t||"")&&f.w>0&&f.h>0){
     const w=f.w*k, h=f.h*k;
-    return {w:w, h:h, forme:"rect", dist:(x,y)=>{
+    return {w:w, h:h, forme:"rect", rot:(q.rot||0)*Math.PI/180, dist:(x,y)=>{
       const dx=x-x0, dy=y-y0;
       const lx=dx*co-dy*si, ly=dx*si+dy*co;
       return Math.max(Math.abs(lx)-w/2, Math.abs(ly)-h/2);
     }};
   }
   const d=Math.max(((f&&f.d)||q.d||0)*k,0.1);
-  return {w:d, h:d, forme:"rond",
+  /* sans `rot`, pas d'emprise : le diamètre d'un contour libre n'est pas son cuivre */
+  return {w:d, h:d, forme:"rond", rot:(f?f.t==="CIRCLE"&&f.d>0:q.d>0)?0:null,
           dist:(x,y)=>Math.hypot(x-x0,y-y0)-d/2};
 }
 
@@ -6483,7 +6484,7 @@ function simRfPlateauIpc(){
       if(deja){deja.cu.push(cu);continue;}
       const f=simRfFormeIpc(q,k);
       c.pads.push({pin:pin, net:(q.pad&&q.pad.n>=0)?mdlNetNom(q.pad.n):"",
-                   x:x, y:y, cu:[cu], w:f.w, h:f.h, forme:f.forme,
+                   x:x, y:y, cu:[cu], w:f.w, h:f.h, forme:f.forme, rot:f.rot,
                    dist:f.dist});
     }
   }

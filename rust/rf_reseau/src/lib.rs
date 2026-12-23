@@ -62,7 +62,11 @@
 //!                 reseau, fermees par le calcul sur leur Z0
 //!     masses      [{noeud, couche, vias: [{x, y, percage, couche_plan}]}] --
 //!                 la pastille de masse d'un composant et les vias qui la
-//!                 descendent au plan ; sans via, la page met « 0 » directement
+//!                 descendent au plan ; sans via, la page met « 0 » directement ;
+//!                 coulee? {id, pts, trous, masque, centre, emprise?, vias}
+//!
+//! `emprise` {largeur, longueur, forme: "rond"|"rect", rot} (mm, radians), sur une coulee
+//! ou sur un acces de zone : la surface qui s'y accroche. Absente, l'accroche est un point.
 //!
 //! Les documents echanges avec les pages restent des `Json` (les dict de Python, ordre des
 //! cles compris). Ce qui levait `ErreurRF` rend `Err(ErreurRF)` ; ce que Python laissait
@@ -93,7 +97,7 @@ pub use touchstone::*;
 
 use em::simulation_em::base::*;
 
-pub const VERSION: &str = "1.10.0";
+pub const VERSION: &str = "1.11.0";
 pub const FORMAT: &str = "cao-sim-rf-1";
 pub const FORMAT_RESULTAT: &str = "cao-sim-rf-resultat-1";
 pub const MASSE: &str = "0";

@@ -524,6 +524,9 @@ async function simRfProbleme(opts){
         annexes.push({c:c, q:q, cle:c.ref+"."+q.pin});
 
   const noeudPad=(c,q)=>"P:"+c.ref+"."+q.pin;
+  /* L'emprise par laquelle on s'accroche à une surface de cuivre maillée. Une
+     pastille sans `rot` (contour libre) n'en a pas : elle s'y pose en un point. */
+  const emprisePad=q=>q.rot==null?null:{largeur:q.w, longueur:q.h, forme:q.forme, rot:q.rot};
   const masses=[], vusMasse=new Map();
   /* Le nœud d'une broche à la masse : ses vias jusqu'au plan, ou la masse
      idéale quand on n'en trouve pas — et cela se dit. */
@@ -591,7 +594,8 @@ async function simRfProbleme(opts){
           if(vc.length)
             coulee={id:"C:"+n+":"+cu+":"+iz, pts:zm.pts, trous:zm.trous||[],
                     masque:zm.masque||null, couche:P.cuIndex(cu),
-                    cuivre:P.cuivre(cu), centre:[q.x,q.y], vias:vc};
+                    cuivre:P.cuivre(cu), centre:[q.x,q.y],
+                    emprise:emprisePad(q), vias:vc};
         }
         if(!vias.length&&!coulee){
           notes.push(cle+" : aucun via de masse trouvé, masse idéale.");
@@ -696,11 +700,12 @@ async function simRfProbleme(opts){
           return nd;
         }
       /* UN CONTACT AVEC UNE ZONE EST UN ACCÈS : la zone est maillée au
-         serveur, et chaque contact s'accroche à la cellule la plus proche. */
+         serveur, et chaque contact s'accroche aux cellules qu'il couvre. */
       const z=zoneEn(t.cu,p.x,p.y,t.w);
       if(z){
         const id=z.id+"@"+z.acces.length;
-        z.acces.push({noeud:id, x:p.x, y:p.y});
+        z.acces.push({noeud:id, x:p.x, y:p.y,
+                      emprise:{largeur:t.w, longueur:t.w, forme:"rond"}});
         const nd={id:id, zone:z, bouts:[]};
         noeuds.push(nd);
         return nd;
@@ -741,7 +746,7 @@ async function simRfProbleme(opts){
       const id=noeudPad(e.c,e.q);
       const z=e.q.cu.map(cu=>zoneEn(cu,e.q.x,e.q.y,Math.min(e.q.w,e.q.h))).find(Boolean);
       if(z){
-        z.acces.push({noeud:id, x:e.q.x, y:e.q.y});
+        z.acces.push({noeud:id, x:e.q.x, y:e.q.y, emprise:emprisePad(e.q)});
         continue;
       }
       if(noeuds.some(o=>o.id===id))continue;

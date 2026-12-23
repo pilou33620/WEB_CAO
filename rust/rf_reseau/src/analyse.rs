@@ -520,7 +520,7 @@ pub fn analyser(doc: &Json, mut journal: Option<&mut dyn FnMut(&str)>) -> Res<Js
             if centre.len() != 2 {
                 return Err(ErreurRF::interne("ValueError : le centre d'une coulée demande deux coordonnées"));
             }
-            coulees[rang].2.push(obj! {"noeud" => &noeud, "x" => centre[0], "y" => centre[1]});
+            coulees[rang].2.push(obj! {"noeud" => &noeud, "x" => centre[0], "y" => centre[1], "emprise" => &cl["emprise"]});
             coulees[rang].4.extend_from_slice(els(&g["vias"]));
         }
     }
@@ -532,7 +532,10 @@ pub fn analyser(doc: &Json, mut journal: Option<&mut dyn FnMut(&str)>) -> Res<Js
         let vias_c: Vec<&Json> = els(&cl["vias"]).iter()
             .filter(|v| !propres.iter().any(|p| py::hypot(nb(&p["x"]) - nb(&v["x"]), nb(&p["y"]) - nb(&v["y"])) < 1e-3)).collect();
         let mut acces = pads.clone();
-        acces.extend(vias_c.iter().enumerate().map(|(i, v)| obj! {"noeud" => format!("{cle}~v{i}"), "x" => nb(&v["x"]), "y" => nb(&v["y"])}));
+        acces.extend(vias_c.iter().enumerate().map(|(i, v)| {
+            obj! {"noeud" => format!("{cle}~v{i}"), "x" => nb(&v["x"]), "y" => nb(&v["y"]),
+                  "emprise" => obj! {"largeur" => &v["percage"], "longueur" => &v["percage"], "forme" => "rond"}}
+        }));
         let mut z = cl.clone();
         poser(&mut z, "acces", acces);
         mailler(&z, &format!("C:{cle}"), "coulées", &mut cache, &mut fils, &mut fiches_surf, &mut avert)?;

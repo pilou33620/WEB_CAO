@@ -5404,6 +5404,7 @@ function simRfPlateauPcb(){
               pin:String(q.n), net:simRfNet(fp,q), x:q.x, y:q.y,
               cu:padLayers(fp,q), w:q.w, h:q.h,
               forme:/circ|round/i.test(q.shape||"")?"rond":"rect",
+              rot:q.shape==="poly"?null:q.rot,   // w, h d'un contour libre : sa boîte, pas son cuivre
               dist:(x,y)=>padDist(x,y,q)}))};
   });
   const piste=t=>({net:t.net, cu:t.l, a:trkAt(t,0), b:trkAt(t,1), w:t.w,
