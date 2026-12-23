@@ -549,10 +549,11 @@ fn une_pastille_vaut_au_moins_sa_plaque() {
 }
 
 fn une_pastille_charge_le_noeud() {
+    // sans tan delta : la capacite seule, contre sa formule
     let ports = [p("a", 50.0, 0.0), p("b", 50.0, 0.0)];
     let fil = || vec![_ideal("R0", "R", 0.0, "a", "b")];
     let nu = an(&_doc(&ports, fil(), vec![], vec![]));
-    let avec_ = an(&avec(&_doc(&ports, fil(), vec![], vec![]), &[("pastilles", j(r#"[{"noeud": "a", "couche": 0, "largeur": 2.0, "longueur": 2.0}]"#))]));
+    let avec_ = an(&_avec_tan(&avec(&_doc(&ports, fil(), vec![], vec![]), &[("pastilles", j(r#"[{"noeud": "a", "couche": 0, "largeur": 2.0, "longueur": 2.0}]"#))]), 0.0));
     let k = _k0(&avec_);
     assert!((_s(&nu, k, 1, 0) - 1.0).norm() < 1e-9);
     let c = n(&avec_["surfaces"][0]["c_pF"]) * 1e-12;
@@ -777,7 +778,7 @@ fn la_ligne_couplee_sans_pertes_est_celle_du_crosstalk() {
     let freqs = [1e8, 2.4e9, 6e9];
     let omegas: Vec<f64> = freqs.iter().map(|f| 2.0 * PI * f).collect();
     let ref_ = em::crosstalk::chaine_mtl(&l_m, &c_m, 0.012, &omegas, 0.0).unwrap();
-    let vu = phi_mtl(ParFrequence::Une(&l_m), ParFrequence::Une(&c_m), &vec![vec![0.0, 0.0]; 3], ParFrequence::Une(&0.0), 0.012, &freqs).unwrap();
+    let vu = phi_mtl(ParFrequence::Une(&l_m), ParFrequence::Une(&c_m), &vec![vec![0.0, 0.0]; 3], ParFrequence::Une(&vec![vec![0.0; 2]; 2]), 0.012, &freqs).unwrap();
     for (a, b) in vu.iter().zip(&ref_) {
         for (la, lb) in a.iter().zip(b) {
             for (x, y) in la.iter().zip(lb) {
@@ -792,7 +793,7 @@ fn les_pertes_du_cuivre_attenuent_en_exp() {
     let (l_, c_) = (3.2e-7f64, 1.28e-10f64);
     let z0 = (l_ / c_).sqrt();
     let r_ = 20.0; // ohm/m
-    let p = phi_mtl(ParFrequence::Une(&vec![vec![l_]]), ParFrequence::Une(&vec![vec![c_]]), &[vec![r_]], ParFrequence::Une(&0.0), 0.05, &[1e9]).unwrap().remove(0);
+    let p = phi_mtl(ParFrequence::Une(&vec![vec![l_]]), ParFrequence::Une(&vec![vec![c_]]), &[vec![r_]], ParFrequence::Une(&vec![vec![0.0]]), 0.05, &[1e9]).unwrap().remove(0);
     // ABCD d'un conducteur seul, puis S sur Z0 : le module de S21.
     let (a_, b_, c2, d_) = (p[0][0], -p[0][1], -p[1][0], p[1][1]);
     let s21 = 2.0 / (a_ + b_ / z0 + c2 * z0 + d_);
@@ -1077,6 +1078,209 @@ fn le_dielectrique_causal_et_la_rugosite_entrent_dans_la_rf() {
     assert!(_s(&r2, k, 1, 0).norm() < _s(&r0, k, 1, 0).norm() - 1e-4, "{} {}", _s(&r2, k, 1, 0).norm(), _s(&r0, k, 1, 0).norm());
 }
 
+// ==========================================================================
+// Les constats de la revue du 22/12/2026 (RF-1 a RF-11)
+// ==========================================================================
+
+/// QUATRE avec le tan delta voulu, quoi que les autres cas aient laisse dans SANS_PERTES.
+fn _avec_tan(doc: &Json, td: f64) -> Json {
+    let couches: Vec<Json> = QUATRE().iter().map(|c| if c["type"].as_str() == Some("dielectric") { avec(c, &[("tan_delta", td.j())]) } else { c.clone() }).collect();
+    avec(doc, &[("stackup", obj! {"layers" => couches})])
+}
+
+/// Ce que le reseau dissipe a la frequence k, en dB : -10 log(|S21|^2 / (1 - |S11|^2)).
+fn _dissipe(r: &Json, k: usize) -> f64 {
+    -10.0 * (_s(r, k, 1, 0).norm_sqr() / (1.0 - _s(r, k, 0, 0).norm_sqr())).log10()
+}
+
+/// Les pertes dielectriques (dB) d'un microruban sur le PP de 0,2 mm (er 4,2 ; tan delta 0,02) :
+/// eps_eff de Hammerstad (1975), alpha_d = pi f / c . er (e - 1) / (rac(e) (er - 1)) . tan delta.
+fn _pertes_dielectriques(w_mm: f64, l_mm: f64, f: f64) -> f64 {
+    let (er, td) = (4.2f64, 0.02);
+    let e = (er + 1.0) / 2.0 + (er - 1.0) / 2.0 / (1.0 + 12.0 * 0.2 / w_mm).sqrt();
+    8.686 * PI * f / 299792458.0 * er * (e - 1.0) / (e.sqrt() * (er - 1.0)) * td * l_mm * 1e-3
+}
+
+fn _coulee(noeud: &str, centre: [f64; 2], vias_pad: &[(f64, f64)], vias_coulee: &[(f64, f64)]) -> Json {
+    let vias = |v: &[(f64, f64)]| v.iter().map(|(x, y)| obj! {"x" => *x, "y" => *y, "percage" => 0.3, "couche_plan" => 2i64}).collect::<Vec<Json>>();
+    obj! {"noeud" => noeud, "couche" => 0i64, "vias" => vias(vias_pad),
+          "coulee" => obj! {"id" => "C:GND:0:0", "couche" => 0i64, "cuivre" => 0.035,
+                            "pts" => vec![-5i64, -5, 5, -5, 5, 5, -5, 5],
+                            "centre" => centre.to_vec(), "vias" => vias(vias_coulee)}}
+}
+
+/// RF-1 : 25 ohms en derivation, mesures dans un .s2p rapporte a sa broche de masse, elle-meme
+/// posee sur une coulee. S21 = 2 / (2 + 50/25) = 1/2 sur une masse parfaite, et le meme S21
+/// que les 25 ohms poses a la main sur la meme coulee.
+fn un_s2p_garde_sa_masse_sur_une_coulee() {
+    let txt = "# GHZ S RI R 50\n1 -0.5 0 0.5 0 0.5 0 -0.5 0\n4 -0.5 0 0.5 0 0.5 0 -0.5 0\n";
+    let masse = || vec![_coulee("g", [0.0, 0.0], &[], &[(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)])];
+    let r = an(&_doc(&AB, vec![avec(&snp("U1", &["a", "b"], txt, "u.s2p"), &[("reference", "g".j())])], vec![], masse()));
+    let vrai = an(&_doc(&AB, vec![_ideal("R0", "R", 0.0, "a", "b"), _ideal("R1", "R", 25.0, "a", "g")], vec![], masse()));
+    let k = _k0(&r);
+    proche(_s(&r, k, 1, 0).norm(), 0.5, 0.02, "|S21| du .s2p sur la coulee");
+    assert!((_s(&r, k, 1, 0) - _s(&vrai, k, 1, 0)).norm() < 1e-9, "{} {}", _s(&r, k, 1, 0), _s(&vrai, k, 1, 0));
+    // la meme broche reunie a la masse par un 0 ohm : la fusion la mene a « 0 »
+    let r = an(&_doc(&AB, vec![avec(&snp("U1", &["a", "b"], txt, "u.s2p"), &[("reference", "g".j())]), _ideal("RG", "R", 0.0, "g", "0")], vec![], vec![]));
+    proche_c(_s(&r, k, 1, 0), cx(0.5, 0.0), 1e-9, "S21, reference a la masse par un 0 ohm");
+}
+
+/// RF-3 : une fente au milieu de 15 mm. Reference : deux lignes de 7,5 mm et, entre elles, la self
+/// de Ott a la main (a 2,44 GHz et 1,5 mm de detour, tan x / x vaut 1,008). Posee au depart,
+/// ou sans abscisse, rien ne change.
+fn une_fente_est_a_son_abscisse() {
+    let d: f64 = 1.5;
+    let fente = |x: f64| obj! {"x" => x, "y" => 0.0, "d1" => d, "d2" => d, "g" => 0.3, "largeur" => 0.35, "plan" => 2i64};
+    let br = |fentes: Vec<Json>, objets: Vec<Json>| avec(&branche("a", "b", Some("RF"), objets), &[("fentes", fentes.j())]);
+    let droite = || vec![_piste(0.0, 0.0, 15.0, 0.0, 0.35)];
+    let r = an(&_doc(&AB, vec![], vec![br(vec![fente(7.5)], droite())], vec![]));
+    let l_ott = 0.5 * MU_0 / PI * 2.0 * d * 1e-3 * (2.0 * d / 0.35).ln();
+    let a_la_main = an(&_doc(&AB, vec![_ideal("LF", "L", l_ott, "m", "n")],
+                             vec![branche("a", "m", None, vec![_piste(0.0, 0.0, 7.5, 0.0, 0.35)]),
+                                  branche("n", "b", None, vec![_piste(7.5, 0.0, 15.0, 0.0, 0.35)])], vec![]));
+    let k = _k0(&r);
+    for i in [0, 1] {
+        assert!((_s(&r, k, i, 0) - _s(&a_la_main, k, i, 0)).norm() < 3e-3, "S{}1 : {} contre {}", i + 1, _s(&r, k, i, 0), _s(&a_la_main, k, i, 0));
+    }
+    // une seule fiche pour la branche, entiere
+    let fiche = &r["branches"][0];
+    assert!(els(&r["branches"]).len() == 1 && fiche["a"].as_str() == Some("a") && fiche["b"].as_str() == Some("b"), "{}", dumps(&r["branches"]));
+    assert!((n(&fiche["longueur"]) - 15.0).abs() < 1e-6 && els(&fiche["fentes"]).len() == 1, "{}", dumps(fiche));
+    // au depart : le modele d'avant
+    let depart = an(&_doc(&AB, vec![], vec![br(vec![fente(0.0)], droite())], vec![]));
+    let sans_xy = an(&_doc(&AB, vec![], vec![br(vec![j(r#"{"d1": 1.5, "d2": 1.5, "g": 0.3, "largeur": 0.35, "plan": 2}"#)], droite())], vec![]));
+    assert!(dumps(&depart["s"]) == dumps(&sans_xy["s"]));
+    // deux fentes, dont une sur le coude (compte une fois) : dans l'ordre du parcours, pas du document
+    let coude = || vec![_piste(0.0, 0.0, 7.5, 0.0, 0.35), _piste(7.5, 0.0, 7.5, 7.5, 0.35)];
+    let f1 = |x: f64, y: f64| avec(&fente(x), &[("y", y.j())]);
+    let ab_ = an(&_doc(&AB, vec![], vec![br(vec![f1(7.5, 4.0), f1(7.5, 0.0)], coude())], vec![]));
+    let ba = an(&_doc(&AB, vec![], vec![br(vec![f1(7.5, 0.0), f1(7.5, 4.0)], coude())], vec![]));
+    assert!(dumps(&ab_["s"]) == dumps(&ba["s"]));
+    assert!((n(&ab_["branches"][0]["longueur"]) - 15.0).abs() < 1e-6, "{}", dumps(&ab_["branches"][0]));
+    // sur un longement : la branche coupee reste couplee sur toute sa longueur
+    let mut paire = _paire(0.15);
+    poser(&mut paire[0], "fentes", vec![fente(5.0)]);
+    let rc = an(&_doc(&P12, rq(), paire, vec![]));
+    assert!((n(&rc["branches"][0]["couplee"]) - 10.0).abs() < 1e-6 && els(&rc["branches"]).len() == 2, "{}", dumps(&rc["branches"]));
+}
+
+/// RF-4 : deux pastilles sur une coulee, chacune sur son via. Le via de l'autre pastille, que
+/// la page range aussi dans ceux de la coulee, ne fait pas un second chemin.
+fn un_via_de_coulee_n_est_compte_qu_une_fois() {
+    let comp = || vec![_ideal("R0", "R", 0.0, "p1", "p2"), _ideal("C1", "C", 1.5e-12, "p1", "g1"), _ideal("C2", "C", 1.5e-12, "p2", "g2")];
+    let (c1, c2) = ([-3.0, 0.0], [3.0, 0.0]);
+    let doc = |double: bool| {
+        let autre = |v: (f64, f64)| if double { vec![v] } else { vec![] };
+        _doc(&P12, comp(), vec![], vec![_coulee("g1", c1, &[(-3.0, 0.0)], &autre((3.0, 0.0))), _coulee("g2", c2, &[(3.0, 0.0)], &autre((-3.0, 0.0)))])
+    };
+    let (r, attendu) = (an(&doc(true)), an(&doc(false)));
+    assert!(els(&r["masses"]).len() == 2, "{}", dumps(&r["masses"]));
+    let k = _k0(&r);
+    assert!((_s(&r, k, 1, 0) - _s(&attendu, k, 1, 0)).norm() < 1e-9, "{} {}", _s(&r, k, 1, 0), _s(&attendu, k, 1, 0));
+}
+
+/// RF-5 : une plage de 3 x 20 mm perd dans son dielectrique ce que dit la formule ; une pastille aussi.
+fn les_zones_et_pastilles_perdent_dans_le_dielectrique() {
+    let ys = [0.1, 0.5, 0.9, 1.3, 1.7, 2.1, 2.5, 2.9];
+    let mut doc = _doc(&[p("a", 10.0, 0.0), p("b", 10.0, 0.0)], vec![], vec![], vec![]);
+    poser(&mut doc, "zones", vec![obj! {"noeud" => "Z", "couche" => 0i64, "cuivre" => 0.035,
+        "pts" => vec![0.0, 0.0, 20.0, 0.0, 20.0, 3.0, 0.0, 3.0], "acces" => acces_zone([("a", 0.05), ("b", 19.95)], &ys)}]);
+    let (avec_, sans) = (an(&_avec_tan(&doc, 0.02)), an(&_avec_tan(&doc, 0.0)));
+    let k = _k0(&avec_);
+    proche(_dissipe(&avec_, k) - _dissipe(&sans, k), _pertes_dielectriques(3.0, 20.0, F0), 0.10, "pertes dielectriques de la plage");
+    // une pastille de C sur un fil : G = w C tan delta . er (e - 1) / (e (er - 1)), et 4 G Z0 de la puissance s'y perd
+    let past = avec(&_doc(&AB, vec![_ideal("R0", "R", 0.0, "a", "b")], vec![], vec![]), &[("pastilles", j(r#"[{"noeud": "a", "couche": 0, "largeur": 2.0, "longueur": 2.0}]"#))]);
+    let r = an(&_avec_tan(&past, 0.02));
+    let e: f64 = 2.6 + 1.6 / (1.0 + 12.0 * 0.2 / 2.0f64).sqrt();
+    let g = 2.0 * PI * F0 * n(&r["surfaces"][0]["c_pF"]) * 1e-12 * 0.02 * 4.2 * (e - 1.0) / (e * 3.2);
+    let perdu = 1.0 - _s(&r, k, 0, 0).norm_sqr() - _s(&r, k, 1, 0).norm_sqr();
+    proche(perdu, 50.0 * g * _s(&r, k, 1, 0).norm_sqr(), 0.03, "puissance perdue dans la pastille");
+}
+
+/// RF-10 : « couplage » coche, une voisine a pres de 3 h ne change pas les pertes dielectriques.
+/// RF-6 : et la fiche de la piste, toute couplee, porte ses pertes et son retard.
+fn une_piste_couplee_perd_autant_que_seule() {
+    let l = 50.0;
+    let seule = _doc(&AB, vec![], vec![branche("a", "b", Some("RF"), vec![_piste(0.0, 0.0, l, 0.0, 0.35)])], vec![]);
+    let mut couplee = seule.clone();
+    poser(&mut couplee, "voisines", vec![obj! {"net" => "X", "objets" => vec![_piste(0.0, 0.94, l, 0.94, 0.35)]}]);
+    let (r, r0) = (an(&_avec_tan(&couplee, 0.02)), an(&_avec_tan(&couplee, 0.0)));
+    let k = _k0(&r);
+    proche(_dissipe(&r, k) - _dissipe(&r0, k), _pertes_dielectriques(0.35, l, F0), 0.04, "pertes dielectriques couplees");
+    let ref_ = an(&_avec_tan(&seule, 0.02));
+    let (fiche, f0) = (&r["branches"][0], &ref_["branches"][0]);
+    assert!((n(&fiche["couplee"]) - l).abs() < 1e-6);
+    proche(n(&fiche["pertes_db"]), n(&f0["pertes_db"]), 0.05, "pertes de la fiche");
+    proche(n(&fiche["retard"]), n(&f0["retard"]), 0.03, "retard de la fiche");
+}
+
+/// La dispersion du microruban ne vaut que si le retour passe par le plan : masse coplanaire a
+/// 0,2 mm sur 1,6 mm de FR-4, la hauteur qui disperse tombe a celle de l'ecart ; sans elle, rien ne bouge.
+fn la_dispersion_couplee_s_efface_devant_la_masse_coplanaire() {
+    let h = 1.6e-3;
+    assert!(hauteur_dispersion(h, 0.0, 0.0) == h);
+    proche(hauteur_dispersion(h, 100e-3, 100e-3), h, 0.02, "masse lointaine");
+    assert!(hauteur_dispersion(h, 0.2e-3, 0.2e-3) < 0.2e-3);
+    let z = |e: f64| {
+        let couches = vec![_cu("TOP", "signal"), obj! {"name" => "C", "type" => "dielectric", "thickness" => 1.6, "epsilon_r" => 4.3, "tan_delta" => 0.0}, _cu("GND", "plane")];
+        let sec = Section { membres: vec![Membre { obj: (0, 0), lat: 0.0, sens: true }, Membre { obj: (1, 0), lat: 1.2, sens: true }], t1: 0.0, t2: 1.0 };
+        let o = avec(&_piste(0.0, 0.0, 1.0, 0.0, 1.0), &[("gap_left", e.j()), ("gap_right", e.j())]);
+        // l'admittance d'entree basse/haute frequence d'un millimetre : la self serie par metre, a peu pres
+        let (ys, _) = y_section(&couches, &sec, &[o.clone(), o], &[1e8, 10e9], 1e9, &mut Cache::default(), None).unwrap().unwrap();
+        // Z serie du mode pair, 1 mm : 1 / (Y11 + Y12), rapportee a la frequence
+        let l = |k: usize, f: f64| (1.0 / -(ys[k][0][2] + ys[k][0][3])).im / f;
+        l(1, 10e9) / l(0, 1e8)
+    };
+    let (cop, micro) = (z(0.2), z(0.0));
+    assert!((cop - 1.0).abs() < 0.03, "coplanaire : la self serie bouge de {cop} entre 0,1 et 10 GHz");
+    assert!(micro > cop + 0.03, "microruban : {micro} contre {cop}");
+}
+
+/// RF-8 : une capacite ecrite APRES un sous-circuit imbrique appartient au circuit du dessus.
+fn un_sous_circuit_imbrique_rend_la_main() {
+    let texte = ".SUBCKT CAP 1 2\nC1 1 2 1p\n.SUBCKT INT 1 2\nR1 1 2 1\n.ENDS INT\nC2 1 2 9p\n.ENDS CAP\n";
+    let m = ModeleSpice::new(texte, "x", &"CAP".j(), &Json::Nul).unwrap();
+    let f = 1e9;
+    proche(y00(&m, f).im / (2.0 * PI * f), 10e-12, 1e-9, "C du circuit CAP");
+    let m = ModeleSpice::new(texte, "x", &"INT".j(), &Json::Nul).unwrap();
+    proche(y00(&m, f).re, 1.0, 1e-9, "R du circuit INT");
+}
+
+/// RF-9 : une ligne de 1 ns echantillonnee tous les 200 MHz tourne de 72 degres par pas : c'est dit.
+/// Tous les 10 MHz (3,6 degres), rien a dire. Et un fichier qui rend plus qu'il ne recoit le dit aussi.
+fn un_snp_a_long_retard_ou_non_passif_est_dit() {
+    let ligne = |pas_mhz: usize| {
+        let mut t = "# MHZ S MA R 50\n".to_string();
+        for f in (1000..=4000).step_by(pas_mhz) {
+            let a = -0.36 * f as f64;
+            t += &format!("{f} 0 0 1 {a} 1 {a} 0 0\n");
+        }
+        t
+    };
+    let mots = |t: &str| {
+        let r = an(&_doc(&AB, vec![snp("U1", &["a", "b"], t, "l.s2p")], vec![], vec![]));
+        els(&r["avertissements"]).iter().map(str_py_).collect::<Vec<_>>().join(" | ")
+    };
+    let large = mots(&ligne(200));
+    assert!(large.contains("U1") && large.contains("72°") && large.contains("1,8 dB"), "{large}");
+    let fin = mots(&ligne(10));
+    assert!(!fin.contains("tourne") && !fin.contains("passif"), "{fin}");
+    let actif = mots("# GHZ S RI R 50\n1 0 0 10 0 0.01 0 0 0\n4 0 0 10 0 0.01 0 0 0\n");
+    assert!(actif.contains("passif"), "{actif}");
+}
+
+fn str_py_(j: &Json) -> String {
+    j.as_str().unwrap_or("").to_string()
+}
+
+/// RF-11 : une seule [Reference] pour deux ports est refusee, pas remplacee par 50 ohms.
+fn une_reference_v2_incomplete_est_refusee() {
+    let t = |refs: &str| format!("[Version] 2.0\n# GHz S RI R 50\n[Number of Ports] 2\n[Two-Port Data Order] 12_21\n[Reference] {refs}\n[Network Data]\n1 0 0 0.5 0 0.9 0 0 0\n[End]\n");
+    let e = lire_touchstone(&t("75"), "r.s2p", None).unwrap_err();
+    assert!(!e.interne && e.message.contains("[Reference]"), "{}", e.message);
+    assert!(lire_touchstone(&t("75\n25"), "r.s2p", None).unwrap().2 == [75.0, 25.0]);
+}
+
 pub fn banc() {
     titre("Banc d'essai de la simulation RF (python/test/banc-rf.py)");
     T("touchstone relu redonne ce qui a ete ecrit", touchstone_relu_redonne_ce_qui_a_ete_ecrit);
@@ -1130,4 +1334,14 @@ pub fn banc() {
     T("une zone etroite ou large rejoint la ligne mom", une_zone_etroite_ou_large_rejoint_la_ligne_mom);
     T("les refus", les_refus);
     T("le dielectrique causal et la rugosite entrent dans la rf", le_dielectrique_causal_et_la_rugosite_entrent_dans_la_rf);
+    titre("Les constats de la revue (RF-1 a RF-11)");
+    T("un s2p garde sa masse sur une coulee", un_s2p_garde_sa_masse_sur_une_coulee);
+    T("une fente est a son abscisse", une_fente_est_a_son_abscisse);
+    T("un via de coulee n est compte qu une fois", un_via_de_coulee_n_est_compte_qu_une_fois);
+    T("les zones et pastilles perdent dans le dielectrique", les_zones_et_pastilles_perdent_dans_le_dielectrique);
+    T("une piste couplee perd autant que seule", une_piste_couplee_perd_autant_que_seule);
+    T("la dispersion couplee s efface devant la masse coplanaire", la_dispersion_couplee_s_efface_devant_la_masse_coplanaire);
+    T("un sous circuit imbrique rend la main", un_sous_circuit_imbrique_rend_la_main);
+    T("un snp a long retard ou non passif est dit", un_snp_a_long_retard_ou_non_passif_est_dit);
+    T("une reference v2 incomplete est refusee", une_reference_v2_incomplete_est_refusee);
 }

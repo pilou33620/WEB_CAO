@@ -426,26 +426,47 @@ impl<'a, T> ParFrequence<'a, T> {
 }
 
 /// `l_m` et `c_m` sont une matrice, ou une LISTE par frequence quand la
-/// section est dispersive ; `tan_delta` un nombre, ou une liste par
-/// frequence quand le dielectrique est causal.
-pub fn phi_mtl(l_m: ParFrequence<MatR>, c_m: ParFrequence<MatR>, r_par_f: &[Vec<f64>], tan_delta: ParFrequence<f64>, longueur_m: f64,
+/// section est dispersive ; `perte_m` aussi : tan delta fois la part de [C]
+/// qui est dans le dielectrique (F/m), voir `perte_dielectrique`.
+pub fn phi_mtl(l_m: ParFrequence<MatR>, c_m: ParFrequence<MatR>, r_par_f: &[Vec<f64>], perte_m: ParFrequence<MatR>, longueur_m: f64,
                freqs: &[f64]) -> Res<Vec<MatC>> {
-    freqs.iter().enumerate().map(|(k, &f)| _phi_un(l_m.a(k), c_m.a(k), &r_par_f[k], *tan_delta.a(k), longueur_m, f)).collect()
+    freqs.iter().enumerate().map(|(k, &f)| _phi_un(l_m.a(k), c_m.a(k), &r_par_f[k], perte_m.a(k), longueur_m, f)).collect()
+}
+
+/// tan delta fois ce qui, dans [C], traverse le dielectrique : er d[C]/d er, soit
+/// er / (er - 1) ([C] - [C dans l'air]) a remplissage constant -- le facteur
+/// er (eps - 1) / (eps (er - 1)) de `line_losses`, en matrice. [C dans l'air] = mu0 eps0 [L]^-1.
+pub fn perte_dielectrique(l_m: &MatR, c_m: &MatR, er: f64, tan_delta: f64) -> Res<MatR> {
+    if !(er > 1.0) {
+        return Ok(c_m.iter().map(|l| l.iter().map(|x| tan_delta * x).collect()).collect());
+    }
+    let li = inverse_r(l_m).ok_or_else(|| ErreurRF::interne("LinAlgError : Singular matrix"))?;
+    let k = tan_delta * er / (er - 1.0);
+    Ok(c_m.iter().zip(&li).map(|(lc, ll)| lc.iter().zip(ll).map(|(x, y)| k * (x - y / (tl::C_0 * tl::C_0))).collect()).collect())
+}
+
+/// La hauteur (m) que Getsinger doit voir : celle au plan, ramenee vers l'ecart a la masse
+/// coplanaire quand celle-ci est plus proche -- 1/h^2 + (1/e_g^2 + 1/e_d^2)/2, un ecart nul valant
+/// « pas de masse de ce cote ». Le champ tient alors dans l'ecart, et l'onde ne disperse presque plus.
+/// shortcut: copie de la regle de `ligne_mom::pertes`, a remplacer par `tl::hauteur_dispersion` des qu'elle y est
+pub fn hauteur_dispersion(h: f64, e_g: f64, e_d: f64) -> f64 {
+    let part = |e: f64| if e > 0.0 { 0.5 * (h / e) * (h / e) } else { 0.0 };
+    h / (1.0 + part(e_g) + part(e_d)).sqrt()
 }
 
 /// La matrice de chaine 2N x 2N [V(L), I(L)] = Phi [V(0), I(0)] d'un
 /// troncon a N conducteurs, pertes comprises, par frequence.
 ///
-/// dV/dz = -Z I, dI/dz = -Y V, Z = R + jwL, Y = jwC (1 - j tan d) : Phi est
+/// dV/dz = -Z I, dI/dz = -Y V, Z = R + jwL, Y = jw(C - j perte) : Phi est
 /// l'exponentielle de [[0, -Z], [-Y, 0]] L, prise par ses valeurs propres.
-pub fn _phi_un(l_m: &MatR, c_m: &MatR, r: &[f64], tan_delta: f64, longueur_m: f64, f: f64) -> Res<MatC> {
+pub fn _phi_un(l_m: &MatR, c_m: &MatR, r: &[f64], perte_m: &MatR, longueur_m: f64, f: f64) -> Res<MatC> {
     let n = l_m.len();
     let w = 2.0 * PI * f;
     let mut m = zeros(2 * n, 2 * n);
     for i in 0..n {
         for j in 0..n {
             let z = Complex64::new(if i == j { r[i] } else { 0.0 }, w * l_m[i][j]);
-            let y = Complex64::new(0.0, w * c_m[i][j]) * Complex64::new(1.0, -tan_delta);
+            let y = Complex64::new(w * perte_m[i][j], w * c_m[i][j]);
             m[i][n + j] = -z * longueur_m;
             m[n + i][j] = -y * longueur_m;
         }
@@ -518,6 +539,9 @@ pub fn _expm(a: &MatC) -> Res<MatC> {
 pub struct FicheSection {
     pub kb: f64,
     pub z0: Vec<f64>,
+    /// les pertes (dB) et le retard (s) de chaque conducteur a la frequence de travail
+    pub pertes_db: Vec<f64>,
+    pub retard: Vec<f64>,
 }
 
 /// Le 2N-ports d'une section couplee, bornes [proches..., lointaines...]
@@ -528,7 +552,7 @@ pub struct FicheSection {
 /// (er - 1), la meme approximation que la ligne seule -- et tan delta(f) la
 /// fiche prolongee. Les pertes du cuivre prennent la topologie et la
 /// rugosite de la couche, pas la hauteur : la section est couplee.
-pub fn y_section(couches: &[Json], section: &Section, objs: &[Json], freqs: &[f64], _cache: &mut Cache, opts: Option<&se::OptionsModele>)
+pub fn y_section(couches: &[Json], section: &Section, objs: &[Json], freqs: &[f64], fc: f64, _cache: &mut Cache, opts: Option<&se::OptionsModele>)
                  -> Res<Option<(Vec<MatC>, FicheSection)>> {
     let membres = &section.membres;
     let o0 = &objs[0];
@@ -569,28 +593,29 @@ pub fn y_section(couches: &[Json], section: &Section, objs: &[Json], freqs: &[f6
     }
     let lg = (section.t2 - section.t1) * 1e-3;
     // LA DISPERSION DU MICRORUBAN, comme sur les branches ; la triplaque,
-    // noyee dans un milieu homogene, n'en a pas.
-    let disp = if info["topo"].as_str() == Some("micro") { Some(dispersion_modale(&l_m, &c_m, num(&info, "er"), num(&info, "h"), freqs)?) } else { None };
+    // noyee dans un milieu homogene, n'en a pas, et une masse coplanaire proche l'efface.
+    let h_d = || hauteur_dispersion(num(&info, "h"), e_bas * 1e-3, e_haut * 1e-3);
+    let disp = if info["topo"].as_str() == Some("micro") { Some(dispersion_modale(&l_m, &c_m, num(&info, "er"), h_d(), freqs)?) } else { None };
     let l_f = disp.as_ref().map_or(ParFrequence::Une(&l_m), |d| ParFrequence::Liste(&d.0));
     let mut c_f = disp.as_ref().map_or(ParFrequence::Une(&c_m), |d| ParFrequence::Liste(&d.1));
     // LE DIELECTRIQUE CAUSAL : la part dielectrique de [C] suit er(f), et
     // tan delta(f) la fiche. Rien ne bouge sans l'option.
     let er = _nombre(&info["er"], 1.0);
-    let (mut cs, mut tds): (Vec<MatR>, Vec<f64>) = (Vec::new(), Vec::new());
-    let mut tan = ParFrequence::Une(&tan_d);
+    let mut cs: Vec<MatR> = Vec::new();
+    let mut diel = vec![(er, tan_d); freqs.len()];
     if opts.is_some_and(|o| o.causal) && er > 1.0 && tan_d > 0.0 {
         let c0_m = range(&r.c0);
         for (k, &f) in freqs.iter().enumerate() {
             let (er_f, td_f) = se::_dielectrique(er, tan_d, f, opts)?;
             let c_k = c_f.a(k);
             cs.push((0..n).map(|i| (0..n).map(|j| c0_m[i][j] + (c_k[i][j] - c0_m[i][j]) * ((er_f - 1.0) / (er - 1.0))).collect()).collect());
-            tds.push(td_f);
+            diel[k] = (er_f, td_f);
         }
         c_f = ParFrequence::Liste(&cs);
-        tan = ParFrequence::Liste(&tds);
     }
+    let pertes = diel.iter().enumerate().map(|(k, (e, td))| perte_dielectrique(l_f.a(k), c_f.a(k), *e, *td)).collect::<Res<Vec<_>>>()?;
     let mut ys = Vec::new();
-    for p in phi_mtl(l_f, c_f, &r_f, tan, lg, freqs)? {
+    for p in phi_mtl(l_f, c_f, &r_f, ParFrequence::Liste(&pertes), lg, freqs)? {
         let bloc = |i0: usize, j0: usize| -> MatC { (0..n).map(|i| (0..n).map(|j| p[i0 + i][j0 + j]).collect()).collect() };
         let (a_, b_, c_, d_) = (bloc(0, 0), bloc(0, n), bloc(n, 0), bloc(n, n));
         let bi = inverse(&b_).ok_or_else(|| ErreurRF::interne("LinAlgError : Singular matrix"))?;
@@ -616,5 +641,11 @@ pub fn y_section(couches: &[Json], section: &Section, objs: &[Json], freqs: &[f6
             kb = commun_json::max_py(kb, 0.25 * (kl + kc));
         }
     }
-    Ok(Some((ys, FicheSection { kb, z0: lignes.iter().map(|li| li.z0).collect() })))
+    let mut pertes_db = Vec::new();
+    for (li, o) in lignes.iter().zip(objs) {
+        let (a_c, a_d) = tl::line_losses(li.z0, li.eps_eff, nb(&o["width"]) * 1e-3, num(&info, "er"), tan_d, fc, &options)?;
+        pertes_db.push(8.686 * (a_c + a_d) * lg);
+    }
+    let retard = lignes.iter().map(|li| lg * li.eps_eff.sqrt() / tl::C_0).collect();
+    Ok(Some((ys, FicheSection { kb, z0: lignes.iter().map(|li| li.z0).collect(), pertes_db, retard })))
 }

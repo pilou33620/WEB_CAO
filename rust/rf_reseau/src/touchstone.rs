@@ -167,10 +167,11 @@ pub fn lire_touchstone(texte: &str, nom: &str, n_ports: Option<i64>) -> Res<(Vec
         return Err(ErreurRF::new(format!("{} : aucun point de fréquence lu.", ou_touchstone), ""));
     }
     let n = n as usize;
-    let z0: Vec<f64> = match &refs {
-        Some(r) if !r.is_empty() && r.len() == n => r.clone(),
-        _ => vec![r_ref; n],
-    };
+    if let Some(r) = refs.as_ref().filter(|r| r.len() != n) {
+        return Err(ErreurRF::new(format!("{} : [Reference] donne {} impédance(s) pour {} port(s).", ou_touchstone, r.len(), n),
+                                 "Écrivez une impédance de référence par port."));
+    }
+    let z0: Vec<f64> = refs.clone().unwrap_or_else(|| vec![r_ref; n]);
     let version2 = refs.is_some() || texte.to_lowercase().contains("[version]");
     if param != "s" {
         // En version 1, Y et Z sont normalises a R ; en version 2, non.

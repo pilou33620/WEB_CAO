@@ -116,6 +116,9 @@ fn _de_simulation(prefixe: &str, e: se::ErreurSimulation) -> ErreurRF {
     ErreurRF { message: format!("{}{}", prefixe, e.message), conseil: e.conseil, interne: e.interne }
 }
 
+/// Au-dela de cette rotation entre deux points d'un .sNp, l'interpolation lineaire perd plus de 0,13 dB.
+const TOUR_MAX_DEG: f64 = 20.0;
+
 enum Propre {
     Fentes(Vec<Json>),
     /// le rang du composant
@@ -126,6 +129,89 @@ enum Geo {
     Piste(usize),
     /// le rang dans `bobines`
     Self_(usize),
+}
+
+/// Chaque branche coupee au droit de ses fentes, et le rang de la branche d'origine de chaque
+/// morceau. Une fente est l'element serie du DEPART de son morceau ; celle sans abscisse
+/// (`x`, `y`), ou au depart de la branche, ne coupe rien.
+fn _couper_aux_fentes(branches: &[Json]) -> (Vec<Json>, Vec<usize>) {
+    let (mut out, mut origine) = (Vec::new(), Vec::new());
+    for (b, br) in branches.iter().enumerate() {
+        let objets = els(&br["objets"]);
+        let corde = |o: &Json| {
+            let ((ax, ay), (bx, by)) = _bouts(o);
+            py::hypot(bx - ax, by - ay)
+        };
+        let mut au_depart: Vec<Json> = Vec::new();
+        let mut coupures: Vec<(usize, f64, Vec<Json>)> = Vec::new(); // (troncon, mm depuis son debut, fentes)
+        for fe in els(&br["fentes"]) {
+            let mut mieux: Option<(f64, usize, f64)> = None;
+            if let (Some(x), Some(y)) = (nb_opt(&fe["x"]), nb_opt(&fe["y"])) {
+                for (k, o) in objets.iter().enumerate() {
+                    let ((ax, ay), (bx, by)) = _bouts(o);
+                    let lg = corde(o);
+                    if !(lg > 2.0 * RACCORD) {
+                        continue;
+                    }
+                    let t = (((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / lg).clamp(0.0, lg);
+                    let d = py::hypot(ax + (bx - ax) * t / lg - x, ay + (by - ay) * t / lg - y);
+                    if mieux.is_none_or(|m| d < m.0) {
+                        mieux = Some((d, k, t));
+                    }
+                }
+            }
+            match mieux {
+                Some((_, k, t)) if k > 0 || t > RACCORD => {
+                    // a un micron du bout : le coude ou le via qui y est reste dans une chaine
+                    let t = t.clamp(RACCORD, corde(&objets[k]) - RACCORD);
+                    match coupures.iter_mut().find(|c| c.0 == k && (c.1 - t).abs() < RACCORD) {
+                        Some(c) => c.2.push(fe.clone()), // deux plans fendus au meme endroit
+                        None => coupures.push((k, t, vec![fe.clone()])),
+                    }
+                }
+                _ => au_depart.push(fe.clone()),
+            }
+        }
+        if coupures.is_empty() {
+            out.push(br.clone());
+            origine.push(b);
+            continue;
+        }
+        coupures.sort_by(|p, q| (p.0, p.1).partial_cmp(&(q.0, q.1)).unwrap_or(std::cmp::Ordering::Equal));
+        let part = |k: usize, t0: f64, t1: f64| {
+            let (o, lg) = (&objets[k], corde(&objets[k]));
+            let mut m = _morceau(o, t0, t1);
+            poser(&mut m, "length", _nombre(&o["length"], lg) * (t1 - t0) / lg);
+            m
+        };
+        let n_c = coupures.len();
+        let (mut k0, mut t0, mut fentes) = (0usize, 0.0, au_depart);
+        for i in 0..=n_c {
+            let fin = coupures.get(i).map(|c| (c.0, c.1));
+            let mut suite: Vec<Json> = Vec::new();
+            for k in k0..=fin.map_or(objets.len() - 1, |f| f.0) {
+                let debut = if k == k0 { t0 } else { 0.0 };
+                let bout = fin.filter(|f| f.0 == k).map(|f| f.1);
+                suite.push(if debut == 0.0 && bout.is_none() { objets[k].clone() } else { part(k, debut, bout.unwrap_or_else(|| corde(&objets[k]))) });
+            }
+            let mut m = br.clone();
+            if i > 0 {
+                poser(&mut m, "a", format!("F:{b}:{i}"));
+                poser(&mut m, "vias", Json::Liste(vec![]));
+            }
+            if i < n_c {
+                poser(&mut m, "b", format!("F:{b}:{}", i + 1));
+            }
+            poser(&mut m, "objets", suite);
+            poser(&mut m, "fentes", std::mem::take(&mut fentes));
+            out.push(m);
+            origine.push(b);
+            if let Some(c) = coupures.get(i) {
+                (k0, t0, fentes) = (c.0, c.1, c.2.clone());
+            }
+        }
+    }
+    (out, origine)
 }
 
 /// Document « cao-sim-rf-1 » -> S generalises entre les deux ports.
@@ -143,7 +229,7 @@ pub fn analyser(doc: &Json, mut journal: Option<&mut dyn FnMut(&str)>) -> Res<Js
 
     // -- les pistes, par le simulateur du depot --------------------------
     let mut cache = Cache::default();
-    let reseau: Vec<Json> = els(&doc["branches"]).to_vec();
+    let (reseau, origine) = _couper_aux_fentes(els(&doc["branches"]));
     // LES PISTES DES AUTRES NETS qui longent le reseau entrent dans ses lignes
     // couplees comme des conducteurs a part entiere, chacune fermee a ses deux
     // bouts sur sa propre impedance caracteristique : ce qui y passe s'en va,
@@ -162,7 +248,7 @@ pub fn analyser(doc: &Json, mut journal: Option<&mut dyn FnMut(&str)>) -> Res<Js
     let mut blocs: Vec<(Vec<String>, Vec<MatC>)> = Vec::new();
     let mut terminaisons: Vec<(String, f64, String)> = Vec::new(); // (noeud, conductance, net) des voisines
     let mut bornes: HashMap<(usize, usize), (String, String, Json)> = HashMap::new(); // (section, rang) -> (debut, fin, morceau)
-    // LES BRANCHES QUI RECOIVENT UN ELEMENT SERIE a leur depart : une fente du
+    // LES BRANCHES (ou leurs morceaux) QUI RECOIVENT UN ELEMENT SERIE a leur depart : une fente du
     // plan sous elles, ou une self a moins de 3 mm qui y induit une tension.
     let est_self = |cp: &Json| str_ou_vide(&cp["genre"]).to_uppercase() == "L" && cp["geo"].vrai();
     let geos_l: Vec<&Json> = els(&doc["composants"]).iter().filter(|cp| est_self(cp)).map(|cp| &cp["geo"]).collect();
@@ -187,6 +273,9 @@ pub fn analyser(doc: &Json, mut journal: Option<&mut dyn FnMut(&str)>) -> Res<Js
     };
     let inserts: BTreeMap<usize, String> =
         reseau.iter().enumerate().filter(|(_, br)| br["fentes"].vrai() || pres_d_une_self(br)).map(|(k, _)| (k, format!("E:{k}"))).collect();
+    let (mut longueur, mut pertes_db, mut retard, mut vias, mut couplee) = (0.0, 0.0, 0.0, 0usize, 0.0);
+    let mut z0s: Vec<f64> = Vec::new();
+    let mut secs: Vec<(Json, Json, Json)> = Vec::new();
     for (k, (br, suite)) in brutes.iter().zip(&suites).enumerate() {
         let voisine = br["voisine"].vrai();
         if voisine {
@@ -202,11 +291,17 @@ pub fn analyser(doc: &Json, mut journal: Option<&mut dyn FnMut(&str)>) -> Res<Js
             terminaisons.push((str_py(&br["b"]), 1.0 / li.z0, str_py(&br["net"])));
         }
         let (a, b) = (str_ou_vide(&br["a"]), str_ou_vide(&br["b"]));
-        let nom = format!("{} ({} → {})", if br["net"].vrai() { str_py(&br["net"]) } else { format!("branche {}", k + 1) }, a, b);
-        let (mut longueur, mut pertes_db, mut retard, mut vias, mut couplee) = (0.0, 0.0, 0.0, 0usize, 0.0);
+        // la branche du document : ses morceaux n'ont qu'un nom, et qu'une fiche
+        let rang = origine.get(k).copied().unwrap_or(k);
+        let entiere = els(&doc["branches"]).get(rang).filter(|_| !voisine).unwrap_or(br);
+        let (a_nom, b_nom) = (str_ou_vide(&entiere["a"]), str_ou_vide(&entiere["b"]));
+        let nom = format!("{} ({} → {})", if br["net"].vrai() { str_py(&br["net"]) } else { format!("branche {}", rang + 1) }, a_nom, b_nom);
+        if k == 0 || origine.get(k - 1) != Some(&rang) {
+            (longueur, pertes_db, retard, vias, couplee) = (0.0, 0.0, 0.0, 0, 0.0);
+            z0s.clear();
+            secs.clear();
+        }
         let depart = inserts.get(&k).cloned().unwrap_or_else(|| a.clone());
-        let mut z0s: Vec<f64> = Vec::new();
-        let mut secs: Vec<(Json, Json, Json)> = Vec::new();
         for (e, el) in suite.iter().enumerate() {
             let na = if e == 0 { depart.clone() } else { format!("K:{k}:{e}") };
             let nb_ = if e == suite.len() - 1 { b.clone() } else { format!("K:{k}:{}", e + 1) };
@@ -249,13 +344,13 @@ pub fn analyser(doc: &Json, mut journal: Option<&mut dyn FnMut(&str)>) -> Res<Js
                 }
             }
         }
-        if voisine {
+        if voisine || origine.get(k + 1) == Some(&rang) {
             continue;
         }
-        let mut fiche = obj! {"net" => ou_json(&br["net"], "".j()), "a" => &a, "b" => &b, "longueur" => round(longueur, 3),
+        let mut fiche = obj! {"net" => ou_json(&br["net"], "".j()), "a" => a_nom, "b" => b_nom, "longueur" => round(longueur, 3),
                               "pertes_db" => round(pertes_db, 4), "retard" => retard, "vias" => vias, "couplee" => couplee};
-        if br["fentes"].vrai() {
-            poser(&mut fiche, "fentes", els(&br["fentes"]).iter()
+        if entiere["fentes"].vrai() {
+            poser(&mut fiche, "fentes", els(&entiere["fentes"]).iter()
                 .map(|fe| obj! {"d1" => nb(&fe["d1"]), "d2" => nb(&fe["d2"]), "largeur_fente" => nb(&fe["g"]), "borne" => fe["borne"].vrai()})
                 .collect::<Vec<Json>>());
         }
@@ -281,12 +376,20 @@ pub fn analyser(doc: &Json, mut journal: Option<&mut dyn FnMut(&str)>) -> Res<Js
         let loin = prises.iter().zip(&sec.membres).map(|(p, m)| if m.sens { p.1.clone() } else { p.0.clone() });
         let noeuds: Vec<String> = proches.chain(loin).collect();
         let objs: Vec<Json> = prises.iter().map(|p| p.2.clone()).collect();
-        let yc = y_section(&couches, sec, &objs, &freqs, &mut cache, Some(&opts))?;
+        let yc = y_section(&couches, sec, &objs, &freqs, fc, &mut cache, Some(&opts))?;
         let nets: Vec<Json> = sec.membres.iter().map(|m| ou_json(&brutes[m.obj.0]["net"], "".j())).collect();
         let Some((ys, fiche)) = yc else {
             return Err(ErreurRF::new(format!("Longement non calculable entre {}.", nets.iter().map(str_py).collect::<Vec<_>>().join(" et ")), ""));
         };
         blocs.push((noeuds, ys));
+        // la fiche de chaque piste recoit la part de ses morceaux couples
+        for (r, m) in sec.membres.iter().enumerate() {
+            if let Some(f) = origine.get(m.obj.0).and_then(|b| fiches.get_mut(*b)) {
+                let (p, t) = (num(f, "pertes_db") + fiche.pertes_db[r], num(f, "retard") + fiche.retard[r]);
+                poser(f, "pertes_db", round(p, 4));
+                poser(f, "retard", t);
+            }
+        }
         let ecarts: Vec<f64> = (0..n.saturating_sub(1))
             .map(|i| (sec.membres[i + 1].lat - sec.membres[i].lat) - 0.5 * (nb(&prises[i].2["width"]) + nb(&prises[i + 1].2["width"])))
             .collect();
@@ -298,13 +401,14 @@ pub fn analyser(doc: &Json, mut journal: Option<&mut dyn FnMut(&str)>) -> Res<Js
     }
 
     // -- les pastilles -------------------------------------------------------
-    let mut shunts: Vec<(String, f64)> = Vec::new();
+    let mut shunts: Vec<(String, f64, f64)> = Vec::new(); // (noeud, C, part de C que le dielectrique dissipe)
     let mut fiches_surf: Vec<Json> = Vec::new();
     let mut fils: Vec<(String, String)> = Vec::new();
     for s in els(&doc["pastilles"]) {
-        let (cap, _eps) = capacite_surface(&couches, s, &mut cache)?;
+        let (cap, eps) = capacite_surface(&couches, s, &mut cache)?;
         if cap > 0.0 {
-            shunts.push((str_py(&s["noeud"]), cap));
+            let tan = _ligne(&couches, ent(&s["couche"], 0), 1.0, 0.035, &mut cache).map_or(0.0, |li| tan_effectif(li.tan_delta, li.er, eps));
+            shunts.push((str_py(&s["noeud"]), cap, cap * tan));
             // un flottant numpy en Python (le Z0 de `solve_line` en est un) : son arrondi
             fiches_surf.push(obj! {"noeud" => str_py(&s["noeud"]), "genre" => "pastilles", "c_pF" => rnp(cap * 1e12, 4)});
         }
@@ -368,6 +472,17 @@ pub fn analyser(doc: &Json, mut journal: Option<&mut dyn FnMut(&str)>) -> Res<Js
         }
         if let Modele::Snp(s) = &m {
             poser(&mut fiche, "bande", vec![s.freqs[0], s.freqs[s.freqs.len() - 1]]);
+            let (tour, gain) = s.defauts(&freqs);
+            if tour > TOUR_MAX_DEG {
+                let perte = -20.0 * maxf(&[(0.5 * tour.to_radians()).cos(), 0.1]).log10();
+                avert.push(format!("{} ({}) : la phase tourne de {:.0}° entre deux points du fichier, lus en ligne droite : jusqu'à {} dB de \
+                                    perte fictive. Réexportez-le avec un pas de fréquence plus fin.",
+                                   ref_, s.nom, tour, format!("{perte:.1}").replace('.', ",")).j());
+            }
+            if gain > 1.001 {
+                avert.push(format!("{} ({}) rend plus de puissance qu'il n'en reçoit : normal d'un amplificateur ; un composant passif, lui, \
+                                    a un fichier faux.", ref_, s.nom).j());
+            }
         }
         // UNE SELF A DEUX BROCHES, modele en admittance, devient un solenoide.
         if est_self(cp) && m.n() == 2 && !matches!(m, Modele::Snp(_)) {
@@ -386,8 +501,8 @@ pub fn analyser(doc: &Json, mut journal: Option<&mut dyn FnMut(&str)>) -> Res<Js
 
     // -- les vias de masse --------------------------------------------------
     let mut masses: Vec<(String, Vec<Complex64>)> = Vec::new();
-    // (cle, coulee, pastilles, couche)
-    let mut coulees: Vec<(String, Json, Vec<Json>, i64)> = Vec::new();
+    // (cle, coulee, pastilles, couche, vias propres a ces pastilles)
+    let mut coulees: Vec<(String, Json, Vec<Json>, i64, Vec<Json>)> = Vec::new();
     for g in els(&doc["masses"]) {
         let noeud = str_py(&g["noeud"]);
         let ys = admittance_masse(&couches, g, &freqs, &mut cache)?;
@@ -398,7 +513,7 @@ pub fn analyser(doc: &Json, mut journal: Option<&mut dyn FnMut(&str)>) -> Res<Js
         if cl.vrai() {
             let cle = if cl["id"].vrai() { str_py(&cl["id"]) } else { noeud.clone() };
             let rang = coulees.iter().position(|co| co.0 == cle).unwrap_or_else(|| {
-                coulees.push((cle.clone(), cl.clone(), Vec::new(), ent(&g["couche"], 0)));
+                coulees.push((cle.clone(), cl.clone(), Vec::new(), ent(&g["couche"], 0), Vec::new()));
                 coulees.len() - 1
             });
             let centre: Vec<f64> = if cl["centre"].vrai() { els(&cl["centre"]).iter().map(nb).collect() } else { vec![0.0, 0.0] };
@@ -406,20 +521,23 @@ pub fn analyser(doc: &Json, mut journal: Option<&mut dyn FnMut(&str)>) -> Res<Js
                 return Err(ErreurRF::interne("ValueError : le centre d'une coulée demande deux coordonnées"));
             }
             coulees[rang].2.push(obj! {"noeud" => &noeud, "x" => centre[0], "y" => centre[1]});
+            coulees[rang].4.extend_from_slice(els(&g["vias"]));
         }
     }
     // LA COULEE DE MASSE, ENTIERE, maillee une fois pour toutes les pastilles
     // qui s'y posent : elles s'y accrochent, et chacun de ses vias la descend
     // au plan.
-    for (cle, cl, pads, couche) in &coulees {
-        let vias_c = els(&cl["vias"]);
+    for (cle, cl, pads, couche, propres) in &coulees {
+        // le via d'une autre pastille de la coulee est deja un chemin a la masse, a son noeud
+        let vias_c: Vec<&Json> = els(&cl["vias"]).iter()
+            .filter(|v| !propres.iter().any(|p| py::hypot(nb(&p["x"]) - nb(&v["x"]), nb(&p["y"]) - nb(&v["y"])) < 1e-3)).collect();
         let mut acces = pads.clone();
         acces.extend(vias_c.iter().enumerate().map(|(i, v)| obj! {"noeud" => format!("{cle}~v{i}"), "x" => nb(&v["x"]), "y" => nb(&v["y"])}));
         let mut z = cl.clone();
         poser(&mut z, "acces", acces);
         mailler(&z, &format!("C:{cle}"), "coulées", &mut cache, &mut fils, &mut fiches_surf, &mut avert)?;
         for (i, v) in vias_c.iter().enumerate() {
-            let lv = inductance_masse(&couches, *couche, std::slice::from_ref(v))?;
+            let lv = inductance_masse(&couches, *couche, std::slice::from_ref(*v))?;
             if lv > 0.0 {
                 masses.push((format!("{cle}~v{i}"), freqs.iter().map(|f| inv(Complex64::new(0.0, 2.0 * PI * f * lv))).collect()));
             }
@@ -468,7 +586,12 @@ pub fn analyser(doc: &Json, mut journal: Option<&mut dyn FnMut(&str)>) -> Res<Js
     let branches: Vec<(String, String, Vec<tl::Abcd>)> = branches.into_iter().map(|(a, b, abcd)| (rac(&a), rac(&b), abcd)).collect();
     let blocs: Vec<(Vec<String>, Vec<MatC>)> = blocs.into_iter().map(|(ns, ys)| (ns.iter().map(rac).collect(), ys)).collect();
     let maillages: Vec<(Vec<String>, Maillage)> = maillages.into_iter().map(|(ns, m)| (ns.iter().map(rac).collect(), m)).collect();
-    let shunts: Vec<(String, f64)> = shunts.into_iter().map(|(n, cap)| (rac(&n), cap)).collect();
+    let shunts: Vec<(String, f64, f64)> = shunts.into_iter().map(|(n, cap, perte)| (rac(&n), cap, perte)).collect();
+    for m in modeles.iter_mut() {
+        if let Modele::Snp(s) = m {
+            s.reference = rac(&s.reference); // la broche de masse d'un .sNp est un noeud comme les autres
+        }
+    }
     let noms_masses: Vec<String> = masses.iter().map(|(n, _)| n.clone()).collect(); // les noms, pour la fiche
     let masses: Vec<(String, Vec<Complex64>)> = masses.into_iter().map(|(n, ys)| (rac(&n), ys)).collect();
     for p in noeuds_ports.iter_mut() {
@@ -489,7 +612,7 @@ pub fn analyser(doc: &Json, mut journal: Option<&mut dyn FnMut(&str)>) -> Res<Js
     noms.extend(blocs.iter().flat_map(|(ns, _)| ns));
     noms.extend(composants.iter().filter_map(|(_, ic)| snp_de(*ic)).map(|s| &s.reference));
     noms.extend(masses.iter().map(|(n, _)| n));
-    noms.extend(shunts.iter().map(|(n, _)| n));
+    noms.extend(shunts.iter().map(|(n, _, _)| n));
     noms.extend(maillages.iter().flat_map(|(ns, _)| ns));
     let mut index: Index = HashMap::new();
     for n in noms {
@@ -618,8 +741,8 @@ pub fn analyser(doc: &Json, mut journal: Option<&mut dyn FnMut(&str)>) -> Res<Js
         for (ns, ys) in &blocs {
             _poser_nports(&mut y, &index, ns, &ys[k]);
         }
-        for (n, cap) in &shunts {
-            _poser(&mut y, &index, n, MASSE, Complex64::new(0.0, omega * cap));
+        for (n, cap, perte) in &shunts {
+            _poser(&mut y, &index, n, MASSE, Complex64::new(omega * perte, omega * cap));
         }
         for (q, (_, m)) in maillages.iter().enumerate() {
             y.maillage(&idx_mailles[q], m, omega, r_peau(f, m.ep));
@@ -813,7 +936,7 @@ impl _Assemblage {
         for (li, co, signe) in [(&a, &a, 1.0), (&b, &b, 1.0), (&a, &b, -1.0), (&b, &a, -1.0)] {
             self.blocs.extend((0..v.len()).map(|q| (li[q], co[q], v[q] * signe)));
         }
-        self.blocs.extend(idx.iter().zip(&m.c).map(|(i, cap)| (*i, *i, Complex64::new(0.0, omega * cap))));
+        self.blocs.extend(idx.iter().zip(m.c.iter().zip(&m.perte)).map(|(i, (cap, perte))| (*i, *i, Complex64::new(omega * perte, omega * cap))));
     }
 
     /// Les triplets de la matrice, ceux de `diag` a la suite, et s'il faut la resoudre en creux.

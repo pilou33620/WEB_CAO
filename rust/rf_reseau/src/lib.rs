@@ -93,7 +93,7 @@ pub use touchstone::*;
 
 use em::simulation_em::base::*;
 
-pub const VERSION: &str = "1.9.0";
+pub const VERSION: &str = "1.10.0";
 pub const FORMAT: &str = "cao-sim-rf-1";
 pub const FORMAT_RESULTAT: &str = "cao-sim-rf-resultat-1";
 pub const MASSE: &str = "0";
@@ -104,9 +104,8 @@ pub const MAX_BRANCHES: usize = 200;
 pub const MAX_COMPOSANTS: usize = 200;
 pub const MAX_ELEMENTS: usize = 5000; // R, L, C d'un modele SPICE deplie : matrice pleine par frequence
 
-// Une resistance ou une self NULLE est un court-circuit : on la pose en tres
-// grande admittance plutot que de fusionner les noeuds.
-// shortcut: court-circuit en 1e9 S, fusion de noeuds si le conditionnement gene
+// Une resistance ou une self NULLE a l'interieur d'un modele SPICE : une tres grande
+// admittance. Celle de la carte, elle, fusionne ses deux noeuds (`analyser`).
 pub const Y_COURT: f64 = 1e9;
 
 /// Refus explicite : un message d'une ligne et ce qu'il faut changer.

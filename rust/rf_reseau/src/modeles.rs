@@ -125,7 +125,7 @@ pub fn lire_spice(texte: &str, nom: &str) -> Res<Circuits> {
         }
     }
     let mut circuits: Circuits = Vec::new();
-    let mut courant: Option<usize> = None;
+    let mut ouverts: Vec<usize> = Vec::new(); // les .SUBCKT ouverts : un circuit imbrique rend la main a celui du dessus
     for l in &lignes {
         // « PARAMS: C=1 » et « C = 1 » se lisent comme « C=1 ».
         let l = _egal_serre(l);
@@ -144,7 +144,7 @@ pub fn lire_spice(texte: &str, nom: &str) -> Res<Circuits> {
             }
             let circuit = Circuit { broches, elements: Vec::new(), params };
             let cle = jetons.get(1).ok_or_else(hors_liste)?.to_uppercase();
-            courant = Some(match circuits.iter().position(|(k, _)| *k == cle) {
+            ouverts.push(match circuits.iter().position(|(k, _)| *k == cle) {
                 Some(i) => {
                     circuits[i].1 = circuit;
                     i
@@ -157,13 +157,16 @@ pub fn lire_spice(texte: &str, nom: &str) -> Res<Circuits> {
             continue;
         }
         if tete == ".ends" || tete == ".end" {
-            courant = None;
+            // « .ENDS NOM » ferme NOM et ceux qu'il contient
+            let nomme = jetons.get(1).map(|n| n.to_uppercase());
+            let reste = ouverts.iter().rposition(|i| nomme.as_ref() == Some(&circuits[*i].0)).unwrap_or(ouverts.len().saturating_sub(1));
+            ouverts.truncate(if tete == ".end" { 0 } else { reste });
             continue;
         }
         if tete.starts_with('.') {
             continue; // .model, .param... : lus par l'element
         }
-        let Some(ic) = courant else {
+        let Some(&ic) = ouverts.last() else {
             continue; // rien hors sous-circuit
         };
         let genre = tete.chars().next().unwrap_or(' ');
@@ -365,6 +368,28 @@ impl ModeleSnp {
         let (freqs, s, z0) = lire_touchstone(texte, nom, None)?;
         let n = s[0].len();
         Ok(ModeleSnp { freqs, s, z0, n, nom: nom.to_string(), reference: MASSE.to_string() })
+    }
+
+    /// Ce que ces frequences demandent au fichier : la plus grande rotation de phase (degres)
+    /// entre les deux points qui en encadrent une (l'interpolation est lineaire), et la plus
+    /// grande puissance rendue pour 1 recue par un port (> 1 : le modele n'est pas passif).
+    pub fn defauts(&self, freqs: &[f64]) -> (f64, f64) {
+        let (mut tour, mut gain) = (0.0f64, 0.0f64);
+        for f in freqs {
+            let k = self.freqs.partition_point(|x| x < f).min(self.freqs.len() - 1);
+            for j in 0..self.n {
+                gain = gain.max((0..self.n).map(|i| self.s[k][i][j].norm_sqr()).sum());
+            }
+            if k == 0 || self.freqs[k] == *f {
+                continue;
+            }
+            for (a, b) in self.s[k - 1].iter().flatten().zip(self.s[k].iter().flatten()) {
+                if a.norm().min(b.norm()) > 0.1 {
+                    tour = tour.max((b * a.conj()).arg().to_degrees().abs());
+                }
+            }
+        }
+        (tour, gain)
     }
 
     pub fn y(&self, f: f64) -> Res<MatC> {

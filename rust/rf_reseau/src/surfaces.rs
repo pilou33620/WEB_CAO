@@ -357,6 +357,12 @@ pub fn capacite_surface(couches: &[Json], s: &Json, cache: &mut Cache) -> Res<(f
     Ok((maxf(&[c, 0.0]), eps))
 }
 
+/// Le tan delta d'une capacite dont une part du champ est dans l'air : er (eps - 1) / (eps (er - 1)),
+/// le facteur de remplissage de `line_losses`.
+pub fn tan_effectif(tan_delta: f64, er: f64, eps: f64) -> f64 {
+    if er > 1.0 && eps > 0.0 { tan_delta * er * (eps - 1.0) / (eps * (er - 1.0)) } else { tan_delta }
+}
+
 /// Resistance par carre du cuivre a la frequence f, en ohms.
 /// shortcut: une seule face conduit (celle du plan), pas de rugosite
 pub fn r_peau(f: f64, ep_mm: f64) -> f64 {
@@ -462,6 +468,8 @@ pub struct Maillage {
     pub cx: Vec<f64>,
     pub cy: Vec<f64>,
     pub c: Vec<f64>,
+    /// la part de `c` que le dielectrique dissipe (F) : Y = jw c + w perte
+    pub perte: Vec<f64>,
     pub aire: Vec<f64>,
     pub ia: Vec<usize>,
     pub ib: Vec<usize>,
@@ -675,13 +683,13 @@ pub fn maillage_zone(couches: &[Json], z: &Json, f_max: f64, cache: &mut Cache) 
     };
     let (c_s, c_b) = s_b(l1.c, l2.c);
     let (c_sa, c_ba) = s_b(l1.c / l1.eps, l2.c / l2.eps);
-    let c_cel: Vec<f64> = (0..n_f)
-        .map(|a| {
-            let partage = sh_d[a] + sh_g[a] + sh_h[a] + sh_b[a];
-            let libre = (4.0 * fkf[a] - partage).max(0.0) * unite;
-            c_s * frac[a] * (cote_mm[a] * 1e-3) * (cote_mm[a] * 1e-3) + c_b * libre * 1e-3
-        })
-        .collect();
+    let cellule = |a: usize, c_s: f64, c_b: f64| -> f64 {
+        let partage = sh_d[a] + sh_g[a] + sh_h[a] + sh_b[a];
+        let libre = (4.0 * fkf[a] - partage).max(0.0) * unite;
+        c_s * frac[a] * (cote_mm[a] * 1e-3) * (cote_mm[a] * 1e-3) + c_b * libre * 1e-3
+    };
+    let c_cel: Vec<f64> = (0..n_f).map(|a| cellule(a, c_s, c_b)).collect();
+    let perte: Vec<f64> = (0..n_f).map(|a| c_cel[a] * tan_effectif(li.tan_delta, li.er, c_cel[a] / cellule(a, c_sa, c_ba))).collect();
     // LA SELF DE CHAQUE LIEN, PAR DUALITE : en quasi-TEM, L' = mu0 eps0 /
     // C'_vide. Chaque lien porte une « rangee » de cuivre, de largeur e : sa
     // capacite dans le vide par metre est sa surface, plus la frange des bords
@@ -714,7 +722,7 @@ pub fn maillage_zone(couches: &[Json], z: &Json, f_max: f64, cache: &mut Cache) 
         ou.push((nom.clone(), n_));
     }
     let aire = (0..n_f).map(|a| frac[a] * (cote_mm[a] * cote_mm[a])).collect();
-    Ok(Some(Maillage { cx, cy, c: c_cel, aire, ia, ib, l_lien, r_lien, ep, acces: ou, grossier, pas_min: minf(&cote_mm), pas_max: maxf(&cote_mm), lam }))
+    Ok(Some(Maillage { cx, cy, c: c_cel, perte, aire, ia, ib, l_lien, r_lien, ep, acces: ou, grossier, pas_min: minf(&cote_mm), pas_max: maxf(&cote_mm), lam }))
 }
 
 // ==========================================================================

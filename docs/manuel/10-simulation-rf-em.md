@@ -148,19 +148,19 @@ Colonnes : **Réf.**, **Valeur**, **Modèle**, **Et si**, et une colonne de comm
 | **📂** | Importe un modèle pour ce composant : `.sNp` (paramètres S mesurés, composants actifs compris) ou sous-circuit SPICE linéaire. | Extensions acceptées : `.s1p`, `.s2p`, `.s3p`, `.s4p`, `.sub`, `.mod`, `.cir`, `.sp`, `.lib`. Gardé avec le projet (éditeur) ou dans le navigateur, sous le nom du fichier (visionneuse). |
 | **✕** | Oublie le modèle importé (info-bulle : « Oublier le modèle importé … »). | N'apparaît que s'il y en a un. |
 | Case **exclu** | Retire le composant du réseau (info-bulle : « Exclure ce composant du réseau RF »). Relance le calcul. | Sa ligne reste, marquée `exclu`. |
-| Ligne `REF.broche` (broche annexe) | Impédance R + j X de la broche, deux champs en Ω. Colonne Modèle : `impédance` ou `ouverte`. | Seulement les autres broches du composant qui porte un port. Vide ou 0 + j0 : ouverte. |
+| Ligne `REF.broche` (broche annexe) | Impédance R + j X de la broche, deux champs en Ω. Colonne Modèle : `impédance` ou `ouverte`. | Seulement les autres broches du composant qui porte un port. Les deux champs vides, ou 0 + j0 : ouverte. Un champ vide vaut 0 : `−25` dans le seul champ de droite donne − j25 Ω. |
 
-Valeurs d'un composant idéal : lues dans le champ Valeur du composant, sous des écritures comme `3.3nH`, `1,5 pF`, `4k7`, `2R2`, `10 kΩ`. Un condensateur ou une résistance dont la valeur n'est pas lisible n'est pas inventé : « aucun modèle RF ». Une self dont la valeur n'est pas lisible (par exemple `10` sans unité) est refusée de la même façon ; seul un zéro explicite (`0 nH`, `0`) donne un court-circuit.
+Valeurs d'un composant idéal : lues dans le champ Valeur du composant, sous des écritures comme `3.3nH`, `1,5 pF`, `4k7`, `2R2`, `10 kΩ`. Une tolérance, une tension, une puissance ou un boîtier à côté ne comptent pas (`1k 5%`, `10p 50V`, `0402 10pF`). Une écriture ambiguë (`1 500 pF`, deux valeurs, `3R3` pour une self) est refusée comme une valeur illisible. Un condensateur ou une résistance dont la valeur n'est pas lisible n'est pas inventé : « aucun modèle RF ». Une self dont la valeur n'est pas lisible (par exemple `10` sans unité) est refusée de la même façon ; seul un zéro explicite (`0 nH`, `0`) donne un court-circuit.
 
 ### Tableaux sous la fiche
 
 | Tableau | Contenu | Limites |
 |---|---|---|
 | **Piste** | Par branche de piste : net, longueur (dont couplée), Z₀ (min–max), section résolue (couche, h au plan, εr), pertes en dB. Lignes « vias de masse … » avec leur self en nH ; « via de la coulée de masse de … » pour une coulée maillée. | L'empilage est celui de l'outil : saisi dans « Empilage physique » (éditeur), lu et complété dans « La carte » (visionneuse). |
-| **Longement** | Pistes couplées, longueur, écart, NEXT saturé. | Absent sans couplage. |
+| **Longement** | Pistes couplées, longueur, écart, NEXT saturé. | Absent sans couplage. Huit pistes au plus par faisceau, sur une même couche. |
 | Énergie des voisines | « Énergie partie dans les pistes d'autres nets, fermées sur leur Z₀ : net x % ». | Pistes d'autres nets à moins de 2 mm, 60 au plus. Seuil d'affichage 0,001 %. |
 | **Couplage magnétique** | Mutuelle (nH) et k entre selfs, et entre self et piste ; les 8 plus fortes, le reste compté. | Sens d'enroulement pris droit ; self multicouche traitée comme bobinée. |
-| **Fente du plan sous** | Largeur de la fente franchie et détours de retour (mm), `(coupé de bord à bord)` si le plan est coupé d'un bord à l'autre. | Estimation d'ingénieur (Ott) ; détour plafonné à 30 mm. |
+| **Fente du plan sous** | Largeur de la fente franchie et détours de retour (mm), `(coupé de bord à bord)` si le plan est coupé d'un bord à l'autre. | Estimation d'ingénieur (Ott), posée à l'abscisse de la fente ; détour plafonné à 30 mm. |
 | Note de capacité | « Capacité au plan comptée : pastilles … pF, zones de cuivre … pF ». | |
 | Notes `·` | Avertissements du calcul (alimentations tenues pour une masse RF, masse idéale faute de via, modèle introuvable, boucle ignorée, domaine de validité dépassé…). | |
 
@@ -169,8 +169,8 @@ Valeurs d'un composant idéal : lues dans le champ Valeur du composant, sous des
 | Format | Pris en charge | Limites |
 |---|---|---|
 | SPICE | R, L, C, sous-circuits imbriqués (`.SUBCKT`), `PARAMS:`. | Un transistor, une diode, une source commandée sont refusés (« n'est pas un élément linéaire ») : il faudrait un point de polarisation. Fournir le `.sNp`. |
-| Touchstone | Versions 1 et 2 ; paramètres S, Y ou Z ; formats MA, DB, RI ; unités Hz à GHz. N ports sur les N broches du composant dans l'ordre des numéros, ou selon `! broches` et `! masse`. | Paramètres G et H refusés. Données de bruit d'un `.s2p` ignorées. Pas d'extrapolation : un fichier hors de sa bande est refusé. |
-| Idéal | R, L, C tirés de la valeur du composant. | Une résistance ou une self nulle est un court-circuit (admittance très grande), pas une fusion de nœuds. |
+| Touchstone | Versions 1 et 2 ; paramètres S, Y ou Z ; formats MA, DB, RI ; unités Hz à GHz. N ports sur les N broches du composant dans l'ordre des numéros, ou selon `! broches` et `! masse`. | Paramètres G et H refusés. Données de bruit d'un `.s2p` ignorées. Pas d'extrapolation : un fichier hors de sa bande est refusé. Une note prévient si la phase tourne de plus de 20° entre deux points (perte fictive de l'interpolation) ou si le fichier n'est pas passif. |
+| Idéal | R, L, C tirés de la valeur du composant. | Sans Q, ESR ni résonance propre : les pertes sont un minimum, et une note nomme ces composants. Une résistance ou une self nulle est un fil : ses deux nœuds sont réunis. |
 
 ### Refus fréquents
 

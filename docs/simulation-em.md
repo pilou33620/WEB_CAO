@@ -1606,7 +1606,8 @@ garde sa fraction de cuivre. Un carré que traverse un bord est toujours
 subdivisé, si bien qu'un cuivre plus étroit que l'échantillonnage n'est pas
 perdu. Ce sont des volumes finis : chaque cellule porte sa capacité au plan —
 une part de SURFACE et une part de BORD libre, tirées de deux résolutions MoM
-(C′(W) = c_s W + 2 c_b) — ; chaque lien entre voisines, de tailles
+(C′(W) = c_s W + 2 c_b) —, avec sa perte diélectrique (tan δ au facteur de
+remplissage près, comme une piste) ; chaque lien entre voisines, de tailles
 quelconques, sa résistance de peau (1/(σ·min(épaisseur, δ)), sans rugosité) et
 sa self PAR DUALITÉ QUASI-TEM,
 L′ = μ₀ε₀ / C′_vide : la « rangée » de cuivre que porte le lien a pour
@@ -1631,7 +1632,8 @@ d'images de raison K = (εr − 1)/(εr + 1) —, ou les images de deux plans en
 triplaque. Bouts, coins et bords : tout y est. Ce modèle 3D ne connaît qu'un
 stratifié homogène et un cuivre mince ; il est donc ÉTALONNÉ sur l'empilage
 réel par la ligne infinie — C = C₃D(pastille) × C′₂D / C′₃D —, ce qui y ramène
-le vernis épargne, l'épaisseur du cuivre et les diélectriques empilés. Le
+le vernis épargne, l'épaisseur du cuivre et les diélectriques empilés. Sa
+perte diélectrique suit tan δ, au même facteur de remplissage que la piste. Le
 morceau de piste qui entre dans la pastille est ôté. Étalonné : le carré
 isolé (0,36679 × 4πε₀a, Read 1997 — À vérifier, référence externe) à 0,5 % près ; la
 capacité par mètre du microruban contre Hammerstad-Jensen (forme de 1980) à 1 % près, dans le
@@ -1650,16 +1652,20 @@ font un. Chaque groupe est découpé le long de son axe, et chaque intervalle o�
 plusieurs conducteurs sont présents devient une ligne couplée à 2N ports : [L]
 et [C] par `ligne_mom.solve_multiline` (masse coplanaire du groupe comprise,
 côté par côté), les pertes du cuivre par effet de peau et celles du
-diélectrique, la **dispersion** du microruban appliquée MODE PAR MODE — la base
+diélectrique — au facteur de remplissage près, comme pour une ligne seule —, la **dispersion** du microruban appliquée MODE PAR MODE — la base
 modale symétrique diagonalise [L] et [C] ensemble, chaque mode reçoit
-l'ε_eff(f) et le Z(f) de Getsinger comme une ligne seule —, et la matrice de
+l'ε_eff(f) et le Z(f) de Getsinger comme une ligne seule ; une masse coplanaire
+proche l'efface, la hauteur h vue par Getsinger devenant h_d, avec
+1/h_d² = 1/h² + (1/e_g² + 1/e_d²)/2 (e : l'écart à la masse de chaque côté) —, et la matrice de
 chaîne par l'exponentielle des équations des
 télégraphistes (Padé, stable même quand tous les modes vont à la même
 vitesse ; sans pertes, elle redonne `crosstalk.chaine_mtl` à 1e-7 près). Aux
 bords de chaque morceau couplé, un raccord d'un micron rend le coude ou le via
 qui s'y trouve à la chaîne voisine, où `simuler` le compte. La fiche liste
 chaque longement, ses conducteurs, sa longueur, son écart et son NEXT
-saturé ; une case permet de le couper pour voir ce qu'il coûte au S₂₁.
+saturé, et la fiche de chaque piste compte la perte et le retard de ses morceaux
+couplés. Un faisceau est coupé au-delà de huit conducteurs, et rien ne se couple
+d'une couche à l'autre ; une case permet de le couper pour voir ce qu'il coûte au S₂₁.
 
 **Les pistes des autres nets.** Une piste d'un autre net — ni masse, ni du
 réseau — qui passe à moins de 2 mm du réseau part avec lui (60 au plus). Si la
@@ -1702,7 +1708,9 @@ Chaque détour d est une self par la formule de Ott (EMC Engineering, 2009 —
 L = (μ₀/π)·2d·ln(2d/W), les deux en parallèle ; en fréquence, chacun est un
 tronçon de fente court-circuité, Z = jωL·tan(βd)/(βd), dans la permittivité
 moyenne des deux faces du plan, avec une perte (Q ≈ 50) qui tient lieu de son
-rayonnement. C'est une estimation d'ingénieur : une fente vraie rayonne. Un
+rayonnement. Elle est posée en série **à son abscisse** : la branche est coupée
+au droit de chaque fente, et la fiche n'en montre qu'une. C'est une estimation
+d'ingénieur : une fente vraie rayonne. Un
 plan coupé de bord à bord plafonne le détour à 30 mm et le dit — le retour y
 passe par des condensateurs ou des coutures que le calcul ne voit pas. Un
 trou dont le détour, des deux côtés, reste sous deux largeurs de piste (un
@@ -1730,14 +1738,19 @@ posée depuis la bibliothèque, à défaut celle de la **ligne du catalogue**
 (`LIB_composants.csv`) retrouvée par la référence fabricant ou le nom de
 pièce : c'est ainsi que la visionneuse, dont le fichier IPC-2581 ne porte que
 le nom de pièce, trouve les vrais modèles ; sinon le modèle rangé sous la
-référence fabricant ; sinon un R, L ou C idéal tiré de la valeur. Un modèle
+référence fabricant ; sinon un R, L ou C idéal tiré de la valeur — sans Q, ESR ni
+résonance propre, donc des pertes optimistes, et la fiche nomme ces composants. Un modèle
 générique (`capacitor.sub`…) n'est qu'un gabarit à paramètres : c'est l'idéal
 tiré de la valeur qui le remplace. Les sous-circuits SPICE sont lus **en linéaire**
 (R, L, C, sous-circuits imbriqués, `PARAMS:`) : un transistor ou une diode
 SPICE est refusé — il lui faudrait un point de polarisation — et la fiche
 demande son `.sNp`. Les Touchstone v1 et v2 sont lus en S, Y ou Z, en MA, DB
 ou RI, sans extrapolation hors de leur bande (paramètres G et H refusés,
-données de bruit d'un `.s2p` ignorées). Un fichier à N ports va sur les
+données de bruit d'un `.s2p` ignorées ; un `[Reference]` qui ne donne pas une
+impédance par port est refusé). Entre deux points du fichier, S est lu en ligne
+droite : si la phase y tourne de plus de 20°, la fiche le dit, avec la perte
+fictive qui en résulte. Un fichier qui rend plus de puissance qu'il n'en reçoit
+est signalé aussi — normal d'un amplificateur, sinon il est faux. Un fichier à N ports va sur les
 N broches du composant, dans l'ordre des numéros ; une puce qui a d'autres
 broches (masse, commandes) le dit dans le fichier, en commentaire :
 `! broches : 5 3 1` met le port k sur la k-ième broche nommée, `! masse : 2`
@@ -1759,14 +1772,17 @@ résistance de peau de la piste au-dessus de son plan, en parallèle avec les
 autres. Une pastille posée dans une **coulée de masse** voit la coulée
 **maillée entière**, sur son cuivre réellement rempli, une seule fois pour
 toutes les pastilles qui s'y posent, et chacun de ses vias la descend au
-plan. Sans aucun via, la masse est idéale et
+plan — celui qu'une de ces pastilles porte déjà n'est compté qu'une fois. Une pastille s'y accroche
+par une seule maille (0,08 mm environ), pas par toute sa surface : son
+inductance d'accès est surestimée, de l'ordre du dixième de nH. Sans aucun via, la masse est idéale et
 c'est dit.
 
 **Le calcul.** Une analyse nodale : chaque branche devient un quadripôle Y,
 chaque composant son admittance ; un bloc Touchstone se pose directement en S,
 ses courants de broche en inconnues — un « thru » mesuré n'a pas de matrice Y.
-Un 0 Ω (ou une self nulle) se pose en très grande admittance (10⁹ S), sans fusionner
-les nœuds. Chaque port est fermé sur sa référence et
+Un 0 Ω (ou une self nulle) de la carte est un fil : ses deux nœuds n'en font
+qu'un. À l'intérieur d'un modèle SPICE, c'est une très grande admittance (10⁹ S).
+Chaque port est fermé sur sa référence et
 attaqué à son tour, ce qui donne les paramètres S **généralisés** (ondes de
 puissance) :
 

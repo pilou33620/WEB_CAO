@@ -95,7 +95,8 @@ fn un_cas(cas: &Json) -> Res<Json> {
             let (l, cm) = (mat(&cas["l"]), mat(&cas["c"]));
             let r: Vec<Vec<f64>> = els(&cas["r"]).iter().map(vec_f).collect();
             let td = nb(&cas["tan_delta"]);
-            let phi = phi_mtl(ParFrequence::Une(&l), ParFrequence::Une(&cm), &r, ParFrequence::Une(&td), nb(&cas["longueur"]), &freqs)?;
+            let pertes: MatR = cm.iter().map(|l| l.iter().map(|x| td * x).collect()).collect();
+            let phi = phi_mtl(ParFrequence::Une(&l), ParFrequence::Une(&cm), &r, ParFrequence::Une(&pertes), nb(&cas["longueur"]), &freqs)?;
             let (ls, cs) = dispersion_modale(&l, &cm, nb(&cas["er"]), nb(&cas["h"]), &freqs)?;
             obj! {"phi" => phi.iter().map(cplx_n).collect::<Vec<Json>>(), "ls" => ls, "cs" => cs}
         }
