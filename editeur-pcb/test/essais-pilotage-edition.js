@@ -87,6 +87,14 @@ TA("échauffement estimé : cuivre relié mesuré, serveur, DRC tant que la cart
     const plan=doc.composants[0].surface_mm2;
     if(!(plan>600&&plan<=30*30+10))throw new Error("cuivre relié par le plan : "+plan);
     if(!("epaisseur_stratifie" in doc.thermique)||Math.abs(doc.carte_mm2-900)>1e-6)throw new Error("le bloc thermique et la surface de la carte partent aussi");
+    // un plan sur une autre couche : sa distance part, et le tube du via qui y descend (0,3 mm percé, 25 µm)
+    if("plan_mm" in JSON.parse(JSON.stringify(doc.composants[0]))||doc.composants[0].vias_w_k!==0)throw new Error("aucun plan sous l'îlot : "+JSON.stringify(doc.composants[0]));
+    const zonesAvant=S.zones, bas=S.cu-1, vb=S.vias;
+    S.zones=[{id:S.nextId++,l:bas,net:"GND",pts:boardZonePts(),connexion:"directe"}];
+    S.vias=[{id:S.nextId++,x:16,y:15,d:0.6,drill:0.3,a:0,b:bas,net:"GND"},{id:S.nextId++,x:25,y:25,d:0.6,drill:0.3,a:0,b:bas,net:"GND"}];touch();
+    const pose=pcbThermiqueDocument().composants[0], hBas=simDCHauteurVia(0,bas), tube=0.39*Math.PI*(0.175*0.175-0.15*0.15)/hBas;
+    if(Math.abs(pose.plan_mm-hBas)>1e-3||Math.abs(pose.vias_w_k-tube)>1e-4)throw new Error("chemin jusqu'au plan : "+JSON.stringify(pose)+" au lieu de "+hBas+" mm et "+tube+" W/K");
+    S.zones=zonesAvant;S.vias=vb;touch();
     // le serveur répond ; le DRC le reprend tant que la carte n'a pas bougé
     let envoye=null;
     global.fetch=async(u,o)=>{envoye=[u,JSON.parse(o.body)];return {ok:true,status:200,json:async()=>({composants:[{ref:"LED1",puissance_w:1,surface_mm2:plan,dT:55,r_th:55,r_etalement:15,r_sortie:40}],modele:"Estimation"})};};

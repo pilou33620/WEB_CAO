@@ -659,7 +659,7 @@ Voir [11-claude-mcp.md](11-claude-mcp.md) pour le protocole de pilotage.
 - Le serpentin ne se pose que sur une portion droite (pas sur un arc).
 - Le laminage séquentiel est jugé via par via. Les micro-vias empilés au même point (même net, une couche commune) sont reconnus : le DRC les juge selon le réglage **Micro-vias empilés** du panneau Empilage physique (à confirmer, acceptés, refusés) et refuse un décalage partiel. Le chercheur de chemin et la pose de vias ne consultent pas la faisabilité du pressage : le DRC le dit après coup.
 - Sans projet ouvert, il n'y a pas de sauvegarde automatique : fermer l'onglet sans `Enregistrer .json` perd le travail (l'avertissement de fermeture le rappelle). Avec un projet, le brouillon est écrit toutes les 30 secondes ; il ne couvre pas les 30 dernières.
-- L'estimation d'échauffement d'un composant est un ordre de grandeur (±30 %), pas une simulation.
+- L'estimation d'échauffement d'un composant est un ordre de grandeur (de −15 à +40 %), pas une simulation.
 - L'impédance différentielle des paires est donnée à ±10 % au mieux ; la ligne de transmission d'une piste à ±5 %.
 - En `file://` (double-clic), deux onglets n'ont pas la même origine : « Montrer au schéma » est désactivé.
 - Tant que la fenêtre Règles est ouverte, les raccourcis de la carte se taisent : seuls `Échap` (ferme), `Ctrl+Z` et `Ctrl+Y` agissent.

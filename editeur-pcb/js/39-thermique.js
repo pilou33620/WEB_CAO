@@ -14,6 +14,10 @@
    comptés au pixel du masque des îlots, et les pistes de leurs nets. Le
    cuivre de l'îlot le plus épais donne l'épaisseur.
 
+   ET LE CHEMIN JUSQU'AU PLAN : la distance de l'îlot au plan le plus proche, et
+   les vias de ses nets qui y descendent. Sans eux, la chaleur traverse le
+   stratifié, qui conduit mal.
+
    Le résultat est gardé pour la révision de la carte (`S.ver`) : le DRC le
    reprend tant que la carte n'a pas bougé, et signale ce qui dépasse
    `S.rule.dTMax` (40 K par défaut).
@@ -21,8 +25,39 @@
 
 var THERMIQUE={ver:-1,res:null,erreur:""};
 
+/* Par couche, la distance (mm) à la plus proche AUTRE couche qui porte un plan — des
+   zones sur au moins 40 % de la carte, le seuil de la visionneuse —, ou null. */
+function pcbDistancesPlan(){
+  const aire=Math.abs(S.board.w*S.board.h), plans=[];
+  for(let i=0;i<S.cu;i++){
+    let a=0;
+    for(const z of S.zones)if(z.l===i&&z.pts&&z.pts.length>=3)a+=Math.abs(signedArea(z.pts));
+    if(aire>0&&a>=0.4*aire)plans.push(i);
+  }
+  return Array.from({length:S.cu},(_,i)=>{
+    const d=plans.filter(j=>j!==i).map(j=>simDCHauteurVia(i,j));
+    return d.length?Math.min(...d):null;
+  });
+}
+
+/* La conductance (W/K) des vias de l'îlot qui descendent dans une zone de leur net sur une
+   autre couche : un tube de cuivre de 25 µm chacun, 390 W/(m·K).
+   shortcut: le tube d'une pastille traversante n'est pas compté (prudent). */
+function pcbViasThermiques(l,surIlot){
+  let g=0;
+  for(const v of S.vias){
+    const a=Math.min(v.a,v.b), b=Math.max(v.a,v.b);
+    if(!v.net||l<a||l>b||!surIlot(v))continue;
+    const h=[];
+    for(let j=a;j<=b;j++)if(j!==l&&S.zones.some(z=>z.l===j&&z.net===v.net&&zoneContient(z,v.x,v.y)))h.push(simDCHauteurVia(l,j));
+    const d=v.drill||Math.max((v.d||0.8)-0.1,0.1);
+    if(h.length)g+=0.39*Math.PI*(Math.pow(d/2+0.025,2)-d*d/4)/Math.min(...h);
+  }
+  return g;
+}
+
 /* Le cuivre relié aux pastilles d'une empreinte, couche par couche (pastilles, îlots de zone
-   touchés par un cuivre réel, pistes de ses nets). Rend {surface, source, cuivre_um, approche} :
+   touchés par un cuivre réel, pistes de ses nets). Rend {surface, source, cuivre_um, couche, vias_w_k, approche} :
    la surface est la PROJECTION — la plus grande des couches, deux plans superposés ne doublent
    pas les faces qui évacuent — et l'épaisseur, celle des couches qui en portent au moins le
    quart. `approche` : un îlot pris en zone entière, faute de rastérisation. */
@@ -67,7 +102,12 @@ function pcbCuivreRelie(fp,masques){
   const A=Math.max(0,...parCouche.values());
   let cuivre=0;
   for(const [l,a] of parCouche)if(a>=A/4)cuivre+=cuT(l)*1000;
-  return {surface:A,source,cuivre_um:cuivre||35,approche};
+  /* la couche de l'îlot, et ses vias : sous une pastille, ou dans un îlot de zone relié */
+  const couche=[...parCouche].reduce((m,q)=>q[1]>m[1]?q:m,[0,0])[0];
+  const surIlot=v=>padsWorld(fp).some(q=>q.net===v.net&&padDist(v.x,v.y,q)<=0)||
+    (nets.has(v.net)&&masques.has(couche+"|"+v.net)&&!!masques.get(couche+"|"+v.net).M&&
+     maskLabels(masques.get(couche+"|"+v.net).M,v.x,v.y,(v.d||0.6)/2,0).some(lb=>vus.has(couche+"|"+v.net+"|"+lb)));
+  return {surface:A,source,cuivre_um:cuivre||35,couche,vias_w_k:pcbViasThermiques(couche,surIlot),approche};
 }
 
 /* La surface de la carte (contour moins découpes) : l'ailette ne sort pas de la carte. */
@@ -77,13 +117,14 @@ function pcbSurfaceCarte(){
 
 /* Ce qui part au serveur : les composants qui dissipent, la carte, et le bloc thermique de la chute DC. */
 function pcbThermiqueDocument(){
-  const masques=new Map(), composants=[], approches=[];
+  const masques=new Map(), composants=[], approches=[], plans=pcbDistancesPlan();
   for(const fp of S.fps){
     if(!(fp.puissance>0))continue;
     const c=pcbCuivreRelie(fp,masques);
     if(c.approche)approches.push(fp.ref);
     composants.push({ref:fp.ref,puissance_w:fp.puissance,surface_mm2:r3(Math.max(c.surface,1e-3)),
-                     source_mm2:r3(Math.max(c.source,1e-3)),cuivre_um:r3(c.cuivre_um)});
+                     source_mm2:r3(Math.max(c.source,1e-3)),cuivre_um:r3(c.cuivre_um),
+                     plan_mm:plans[c.couche]==null?undefined:Math.max(r3(plans[c.couche]),0.01),vias_w_k:r4(c.vias_w_k)});
   }
   return {thermique:simDCThermiquePcb(),carte_mm2:r3(pcbSurfaceCarte()),composants,approches};
 }
@@ -142,7 +183,7 @@ function thermiquePropsHtml(fp){
     numProp("pPuiss","Puissance dissipée (W)",fp.puissance>0?fp.puissance:"",0.05,0)+
     '<div><label>&nbsp;</label><button class="tb" id="pThEst"'+(fp.puissance>0?"":" disabled")+'>Estimer l\'échauffement</button></div></div>'+
     (c?'<div class="empty" style="padding:4px 12px">≈ '+fmt(c.dT,0)+' K au-dessus de l\'ambiante ('+fmt(c.surface_mm2,0)+
-       ' mm² de cuivre relié, '+fmt(c.r_th,1)+' K/W) — un ordre de grandeur, ±30 %.</div>':"");
+       ' mm² de cuivre relié, '+fmt(c.r_th,1)+' K/W) — un ordre de grandeur, de −15 à +40 %.</div>':"");
 }
 function thermiquePropsBind(fp){
   const p=$("pPuiss"), b=$("pThEst");

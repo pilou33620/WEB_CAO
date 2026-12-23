@@ -164,7 +164,7 @@ Plusieurs onglets d'un même outil dans un navigateur : un seul tient la connexi
 | `lib_kicad_convertir` | Convertit un `.kicad_mod` en pcbfp-1 | Calcul, rien d'écrit | 200 Ko au plus ; pastille personnalisée refusée |
 | `cao_calcul` | Lance une analyse dans la page PCB ou la visionneuse et rend son rapport : impedance, diff, retour, crosstalk, oeil, bus, dc, pdn, s21, verif | Calcul, document inchangé | Un calcul à la fois par page ; au-delà de 2 min, « en_attente » ; piste ou net sélectionné requis pour impedance, diff, retour |
 | `cao_drc` | Lance le DRC du PCB ouvert, rend erreurs et remarques avec positions | Calcul | N'entre pas dans l'historique |
-| `cao_thermique` | Estime l'échauffement des composants qui dissipent | Calcul | Ordre de grandeur (±30 %), pas une simulation ; la puissance se règle dans les propriétés de l'empreinte (`#pPuiss`) |
+| `cao_thermique` | Estime l'échauffement des composants qui dissipent | Calcul | Ordre de grandeur (de −15 à +40 %), pas une simulation ; la puissance se règle dans les propriétés de l'empreinte (`#pPuiss`) |
 | `cao_score` | Score du PCB : `routage` ou `placement` | Lecture | Ne modifie rien |
 | `cao_chemin` | Propose des points de passage (A* sur grille, 45°, vias) pour des liaisons ou une paire | Lecture | Rien n'est écrit ; à donner à `cao_router` ou `cao_paire` |
 | `pcbparts_outils`, `pcbparts_appeler` | Relais vers pcbparts.dev (JLCPCB, Mouser, Digi-Key, brochages, règles de fabrication) | Lecture | Liste blanche côté WEB_CAO, passe par Internet |
@@ -237,7 +237,7 @@ Ces outils n'agissent pas sur WEB_CAO ; leur emploi est décrit dans WEB_ANTENNA
 - Les écritures LIB ne se défont pas par la carte : elles partent à l'enregistrement du catalogue.
 - Le panneau couvre le coin bas droit de la page ; un geste « souris » qui tomberait sous lui échoue et demande de le replier.
 - Le MCP ne lance aucun calcul d'antenne.
-- `cao_thermique` est un ordre de grandeur (±30 %), pas une simulation.
+- `cao_thermique` est un ordre de grandeur (de −15 à +40 %), pas une simulation.
 - Pas de rapport complet pour une analyse non affichée : `cao_sim_lire` doit d'abord faire passer le panneau de simulation dessus.
 - Un lot `cao_router` tient en 20 routes, 50 vias seules et 1000 points de passage (200 par route) ; le serveur et la page ont les mêmes plafonds. Au-delà, découper en plusieurs cartes.
 - Les opérations exactes acceptées par la page pour `cao_schema_dessiner` sont celles du serveur ; leur liste complète est dans `commun/pilote-aide.json` (`Pilote.aide("cao_schema_dessiner")` dans la console de la page).
