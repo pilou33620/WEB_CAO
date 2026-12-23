@@ -136,6 +136,7 @@ T("chute DC : la thermique porte la distance au plan et le bord de la carte",()=
   const c=dcCarte();
   const qa=padsWorld(c.a)[0], qb=padsWorld(c.b)[0];
   dcBorne("source",qa.x,qa.y); dcBorne("charge",qb.x,qb.y);
+  S.zones=[];                      // dcCarte pose deux plans de masse
   const nu=SIM_PCB.cuivreDC({courant:1}).thermique;
   if(nu.distance_plan.length!==S.cu||nu.distance_plan.some(d=>d!=null))
     throw new Error("un plan invente : "+JSON.stringify(nu.distance_plan));
