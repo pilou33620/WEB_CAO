@@ -199,7 +199,7 @@
     {cle:"thermique",titre:"Échauffement du composant",ou:"#pThEst",pose:"apres",etapes:[
       {sel:"#pPuiss",titre:"La puissance",texte:"Ce que le composant dissipe en service, en watts."},
       {sel:"#pThEst",titre:"Estimer",texte:"L'élévation de température par étalement dans le cuivre relié, comme la chute DC. "+SERVEUR},
-      {titre:"Lire",texte:"Un ordre de grandeur (±30 %), donné avec la surface de cuivre reliée et la résistance thermique."}]},
+      {titre:"Lire",texte:"Un ordre de grandeur (de −15 à +40 %), donné avec la surface de cuivre reliée et la résistance thermique."}]},
     {cle:"busskew",titre:"Appariement de bus",ou:"#busSkewModal h3",pose:"fin",etapes:[
       {sel:"#bsNom",titre:"Le bus",texte:"Son nom, puis les nets à apparier."},
       {sel:"#bsPresetSelect",titre:"Le protocole",texte:"Il donne l'écart de longueur admis et les temps du bus."},
