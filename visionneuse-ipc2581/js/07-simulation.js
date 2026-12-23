@@ -3180,7 +3180,7 @@ function simDCCuivreNetIpc(net,k,cpt){
   if(!N)
     return {erreur:"Le net "+net+" n'est pas dans le fichier."};
 
-  const polygones=[], creux=[], vias=[], notes=[];
+  const polygones=[], vias=[], notes=[];
   /* CE QUI EST ÉCARTÉ, ET SUR QUELLE COUCHE. « 90 forme(s) écartée(s) » ne
      se corrige pas : il faut savoir LAQUELLE des couches manque à l'empilage
      de calcul pour aller la compléter. Et le compte par couche dit s'il
@@ -3189,7 +3189,7 @@ function simDCCuivreNetIpc(net,k,cpt){
      n'a rien à faire dans un réseau résistif. */
   let horsEmpilage=0;
   const ecartees=new Map();
-  const pose=(couche,pts,plan)=>{
+  const pose=(couche,pts,plan,trous)=>{
     const r=simDCRangIpc(couche);
     if(r<0){
       horsEmpilage++;
@@ -3197,7 +3197,8 @@ function simDCCuivreNetIpc(net,k,cpt){
       return;
     }
     polygones.push(Object.assign({vertices:pts, couche:r, net:net,
-                                  epaisseur:LT.cu[r].ep}, plan?{plan:true}:{}));
+                                  epaisseur:LT.cu[r].ep}, plan?{plan:true}:{},
+                                 trous&&trous.length?{trous:trous}:{}));
   };
 
   for(const pi of N.pistes)
@@ -3208,25 +3209,17 @@ function simDCCuivreNetIpc(net,k,cpt){
     for(const contour of (pl.g||[])){
       const plat=o=>{const t=[];for(let i=0;i+1<o.length;i+=2)
                        t.push([o[i]*k,o[i+1]*k]);return t;};
-      if(contour.o&&contour.o.length>=6)pose(pl.c,plat(contour.o),true);
-      /* LES DÉCOUPES DU PLAN partent en `trou` : un plan évidé qu'on
-         calculerait plein rendrait une chute trop faible — du côté qui
-         rassure, le pire. */
-      for(const t of (contour.t||[]))
-        if(t&&t.length>=6){
-          const r=simDCRangIpc(pl.c);
-          if(r>=0)creux.push({vertices:plat(t), couche:r, net:net,
-                              epaisseur:LT.cu[r].ep, trou:true});
-        }
+      /* LES DÉCOUPES partent avec LEUR contour, en `trous` : un plan évidé
+         qu'on calculerait plein rendrait une chute trop faible — du côté qui
+         rassure, le pire —, et une découpe posée à part évidait aussi l'îlot
+         ou la piste du même net qui la traverse. */
+      if(contour.o&&contour.o.length>=6)
+        pose(pl.c,plat(contour.o),true,
+             (contour.t||[]).filter(t=>t&&t.length>=6).map(plat));
     }
   for(const q of N.pads){
     const g=simDCPadPolysIpc(q,k);
-    for(const pts of g.plein)pose(q.c,pts);
-    for(const pts of g.creux){
-      const r=simDCRangIpc(q.c);
-      if(r>=0)creux.push({vertices:pts, couche:r, net:net,
-                          epaisseur:LT.cu[r].ep, trou:true});
-    }
+    for(const pts of g.plein)pose(q.c,pts,false,g.creux);
   }
   if(horsEmpilage){
     /* LA PLUS FOURNIE D'ABORD : c'est celle qui pèse, et celle qu'on va
@@ -3484,7 +3477,7 @@ function simDCCuivreNetIpc(net,k,cpt){
                "chemin manquant — mais si ce sont des coutures de ce plan, "+
                "le chemin vertical qu'elles portent n'est PAS dans ce "+
                "résultat.");
-  return {polygones:polygones.concat(creux), vias:vias, notes:notes};
+  return {polygones:polygones, vias:vias, notes:notes};
 }
 
 /* ==========================================================================

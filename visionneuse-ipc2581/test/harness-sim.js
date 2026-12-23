@@ -1452,7 +1452,7 @@ T("chute DC : un trou NU sous une pastille ne se metallise pas tout seul",()=>{
     throw new Error("la regle de pastille a metallise un trou declare nu");
 });
 
-T("chute DC : les decoupes d'un plan partent en trou",()=>{
+T("chute DC : les decoupes d'un plan partent avec lui, et n'evident que lui",()=>{
   const r0=carte({
     nets:["VDD","GND"],
     piste:{c:0, n:0, w:0.5, p:[10,20, 50,20]},
@@ -1468,11 +1468,12 @@ T("chute DC : les decoupes d'un plan partent en trou",()=>{
   ];
   const r=SIM_IPC.cuivreDC.call({dcBornes:()=>SIM_DCB.bornes});
   if(r.erreur)throw new Error("refus inattendu : "+r.erreur);
-  const trous=r.polygones.filter(g=>g.trou);
-  if(trous.length!==1)throw new Error(trous.length+" trou(s) au lieu d'un");
-  if(!r.polygones[r.polygones.length-1].trou)
-    throw new Error("la decoupe n'est pas en fin de liste : posee avant le "+
-                    "plan, elle n'evide rien");
+  /* la piste du meme net traverse la decoupe : un `trou` a part l'effacerait */
+  if(r.polygones.some(g=>g.trou))throw new Error("une decoupe part a part : elle evide aussi la piste qui la traverse");
+  const plan=r.polygones.filter(g=>g.plan);
+  if(plan.length!==1||!plan[0].trous||plan[0].trous.length!==1)throw new Error("le plan n'a pas sa decoupe : "+JSON.stringify(plan));
+  if(JSON.stringify(plan[0].trous[0][0])!=="[28,18]")throw new Error("decoupe deplacee : "+JSON.stringify(plan[0].trous[0]));
+  if(r.polygones.some(g=>!g.plan&&g.trous))throw new Error("la decoupe du plan est aussi sur la piste");
 });
 
 T("chute DC : aucun cuivre du net n'est laisse sans liaison verticale",()=>{
