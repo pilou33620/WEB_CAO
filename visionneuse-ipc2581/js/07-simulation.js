@@ -5701,17 +5701,39 @@ const SIM_IPC={
       return {erreur:"Aucune couche de cuivre reconnue.",
               conseil:"Vérifiez l'empilage : c'est lui qui dit quelles couches sont du cuivre."};
     const formes=V.modele.formes||{};
+    /* Polygone, forme utilisateur : le rayon inscrit autour du centre (nul s'il
+       tombe hors du cuivre) et le sommet le plus loin. */
+    const etendues=new Map();
+    const etendue=q=>{
+      if(!etendues.has(q.forme)){
+        const pl=simDCFormeIpc(q.forme,0).plein;
+        let r=0,R=0;
+        for(const p of pl){
+          let d=Infinity;
+          p.forEach((a,i)=>{
+            const b=p[(i+1)%p.length];
+            d=Math.min(d,simDistSeg(0,0,a[0],a[1],b[0],b[1]));
+            R=Math.max(R,Math.hypot(a[0],a[1]));
+          });
+          if(mdlDansPoly(p.flat(),0,0))r=Math.max(r,d);
+        }
+        etendues.set(q.forme,pl.length?{r,R}:null);
+      }
+      return etendues.get(q.forme);
+    };
     const rayon=q=>{
       const f=formes[q.forme]||{};
       if(f.d)return f.d/2;
       if(f.w&&f.h)return Math.min(f.w,f.h)/2;
-      return (q.d||0)/2;               // polygone, forme utilisateur : la taille du padstack
+      const c=etendue(q);
+      return c?c.r:(q.d||0)/2;         // forme inconnue : la taille du padstack
     };
     /* La demi-longueur : jusqu'où la pastille porte le cuivre le long de son
        grand axe. Un bout de piste qui s'y arrête y est relié. */
     const demi=q=>{
       const f=formes[q.forme]||{};
-      return f.w&&f.h?Math.max(f.w,f.h)/2:rayon(q);
+      const c=f.d||(f.w&&f.h)?null:etendue(q);
+      return c?c.R:f.w&&f.h?Math.max(f.w,f.h)/2:rayon(q);
     };
     const pistes=[], arcs=[], pastilles=[];
     for(const p of V.modele.pistes||[])

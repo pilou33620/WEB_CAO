@@ -567,7 +567,7 @@ pub fn courts_circuits(k: &Carte) -> Regle {
     // les ponts voulus : (net, net, x, y, rayon)
     let mut ponts: Vec<(String, String, f64, f64, f64)> = Vec::new();
     for cp in doc.liste("composants") {
-        let declare = RE_PONT.is_match(&str_ou_vide(&dict(cp)?["ref"])) || RE_VAL_PONT.is_match(&format!("{} {}", str_ou_vide(&cp["val"]), str_ou_vide(&cp["pkg"])));
+        let declare = cp["pont"].vrai() || RE_PONT.is_match(&str_ou_vide(&dict(cp)?["ref"])) || RE_VAL_PONT.is_match(&format!("{} {}", str_ou_vide(&cp["val"]), str_ou_vide(&cp["pkg"])));
         let mut br = Vec::new();
         for b in els(&cp["broches"]) {
             let (x, y, n) = (flr(b, "x")? * unite, flr(b, "y")? * unite, str_ou_vide(&b["n"]));

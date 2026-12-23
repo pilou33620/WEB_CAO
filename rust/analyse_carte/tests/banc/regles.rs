@@ -457,10 +457,12 @@ fn courts_circuits() {
     assert!(court(obj! {"pistes" => vec![t("S", "Top", vec![0.0, 0.0, 35.0, 0.0]), t("T", "Bot", vec![20.0, -10.0, 20.0, 10.0]),
                                          t("V", "Top", vec![0.0, 0.25, 35.0, 0.25]), t("", "Top", vec![10.0, -10.0, 10.0, 10.0])]}).is_empty());
     // UN PONT DE NETS VOULU : deux pastilles d'un composant qui se touchent, ou un repère NT
-    let pont = |repere: &str, dx: f64| court(obj! {
+    let pont_ = |repere: &str, dx: f64, declare: bool| court(obj! {
         "pistes" => vec![t("AGND", "Top", vec![-10.0, 0.0, dx, 0.0]), t("GND", "Top", vec![dx, 0.0, 10.0, 0.0])],
         "pastilles" => vec![pad_n(0.0, 0.0, "AGND"), pad_n(dx, 0.0, "GND")],
-        "composants" => vec![obj! {"ref" => repere, "c" => "Top", "broches" => vec![obj! {"x" => 0.0, "y" => 0.0, "n" => "AGND"}, obj! {"x" => dx, "y" => 0.0, "n" => "GND"}]}]});
+        "composants" => vec![obj! {"ref" => repere, "c" => "Top", "pont" => declare, "broches" => vec![obj! {"x" => 0.0, "y" => 0.0, "n" => "AGND"}, obj! {"x" => dx, "y" => 0.0, "n" => "GND"}]}]});
+    let pont = |repere: &str, dx: f64| pont_(repere, dx, false);
+    assert!(pont_("U1", 1.0, true).is_empty()); // déclaré dans l'éditeur
     assert!(pont("NT1", 1.0).is_empty(), "{:?}", pont("NT1", 1.0));
     assert!(pont("R1", 0.2).is_empty(), "{:?}", pont("R1", 0.2));
     assert!(pont("R1", 1.0).len() == 1); // la piste AGND va jusqu'à la pastille GND d'une vraie résistance

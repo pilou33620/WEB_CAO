@@ -4925,6 +4925,8 @@ const SIM_PCB={
       // un non-monté garde ses pastilles et ses perçages, pas sa pièce
       if(simFpMonte(fp)){
         const cp={ref:fp.ref,c:nom(fp.side?S.cu-1:0),broches,val:fp.value||"",pkg:fp.pkg||""};
+        // shortcut: des groupes de pastilles valent toute l'empreinte, à préciser si un pont à groupes cache un court-circuit
+        if(fp.netTie)cp.pont=true;
         /* l'ESL de la LIB (modèle .sub, datasheet) : la règle découplage l'ajoute à
            sa boucle ; sans elle, le serveur prend la valeur typique du boîtier */
         if(/^C[0-9]/i.test(fp.ref||"")&&typeof bclEslLib==="function"){

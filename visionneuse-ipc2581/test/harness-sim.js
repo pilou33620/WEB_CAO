@@ -6387,6 +6387,12 @@ T("vérification de la carte : surfaces, contour, trous et broches partent aussi
     throw new Error("les broches placées, et leur net : "+JSON.stringify(u1));
   if(!d.pastilles.some(q=>q.x===X2&&q.y===Y&&q.n==="N$1"))
     throw new Error("la pastille porte son net");
+  /* Une pastille en polygone : un L autour de son centre. Rayon inscrit 0,2,
+     sommet le plus loin à hypot(1 ; 0,2). */
+  V.modele.formes.c1={t:"POLYGON",p:[-0.2,-0.2, 1,-0.2, 1,0.2, 0.2,0.2, 0.2,1, -0.2,1]};
+  const l=SIM_IPC.carteEntiere().doc.pastilles.find(q=>q.x===X2&&q.y===Y);
+  if(Math.abs(l.r-0.2)>1e-9||Math.abs(l.R-Math.hypot(1,0.2))>1e-9)
+    throw new Error("pastille en polygone : "+JSON.stringify(l));
 });
 
 /* ==========================================================================
