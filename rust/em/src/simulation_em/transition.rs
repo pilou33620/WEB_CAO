@@ -592,12 +592,13 @@ pub fn _modele_transition(
     // inductance equivalente figee au point central manquerait exactement le
     // phenomene qu'on veut voir. On garde donc les parametres et on evalue
     // l'impedance a chaque frequence de la cascade.
+    let f_max = tl::f_max_modes(_nombre(&doc["analyse"]["f_fin"], 0.0));
     let mut param_cav: Option<tl::Traversee> = None;
     if let Some(cav) = cav.as_mut() {
         // la fiche vit dans `trans` des maintenant (sa place parmi les cles) ; elle y est
         // reposee, completee, avant chaque lecture et a la fin
         poser(trans, "cavite", &*cav);
-        param_cav = _param_cavite(cav, 1.0)?;
+        param_cav = _param_cavite(cav, 1.0, f_max)?;
         if let Some(p) = &param_cav {
             let z_c = _impedance_traversee(Some(p), f_eval_cav);
             poser(cav, "impedance_fc_ohm", round(z_c.norm(), 4));
@@ -741,7 +742,7 @@ pub fn _modele_transition(
         if p.modal.as_ref().is_some_and(|m| m.bord.is_some()) {
             poser(cav, "rayonnement", _rayonnement_cavite(p, f0_sig, tr_sig, v0_sig, z0, DISTANCE_MESURE_REPLI, CLASSE_CEM_REPLI));
             if cav["grille"]["via_sur_ilot"].vrai() {
-                let f = traversee_fourchette(cav)?;
+                let f = traversee_fourchette(cav, f_max)?;
                 poser(cav, "fourchette_ilots", f);
             }
         }
@@ -906,7 +907,8 @@ pub fn _modele_transition(
 ///
 /// Rend une liste au MEME FORMAT que les transitions -- `cotes`, `retour`,
 /// `modelise` -- pour que la page n'ait qu'une facon de lire un via.
-pub fn _vias_hors_chaine(vias: &Json, couches: &[Json], z_bornes: &[f64], refs_nets: &Noms, fc: f64, t_r: Option<f64>) -> Res<Vec<Json>> {
+pub fn _vias_hors_chaine(vias: &Json, couches: &[Json], z_bornes: &[f64], refs_nets: &Noms, fc: f64, t_r: Option<f64>, f_fin: f64) -> Res<Vec<Json>> {
+    let f_max = tl::f_max_modes(f_fin);
     let mut out = Vec::new();
     for (rang, v) in els(vias).iter().enumerate() {
         let a_cu = ent(&v["layer_from"], -1);
@@ -968,7 +970,7 @@ pub fn _vias_hors_chaine(vias: &Json, couches: &[Json], z_bornes: &[f64], refs_n
             poser(&mut trans1, "troncon", 1i64);
             let mut cav = _cavite_de_retour(&trans1, v, couches, &encadre, d_percage).filter(Json::vrai);
             if let Some(cav) = cav.as_mut() {
-                if let Some(param) = _param_cavite(cav, 1.0)? {
+                if let Some(param) = _param_cavite(cav, 1.0, f_max)? {
                     let z_c = _impedance_traversee(Some(&param), f_eval);
                     poser(cav, "impedance_fc_ohm", round(z_c.norm(), 4));
                     let (parts, _) = tl::repartition_traversee_param(f_eval, Some(&param));
@@ -986,7 +988,7 @@ pub fn _vias_hors_chaine(vias: &Json, couches: &[Json], z_bornes: &[f64], refs_n
                             &param, if fc != 0.0 { fc } else { f_eval }, tr_ok.unwrap_or(0.35 / f_eval),
                             AMPLITUDE_REPLI, 50.0, DISTANCE_MESURE_REPLI, CLASSE_CEM_REPLI));
                         if cav["grille"]["via_sur_ilot"].vrai() {
-                            let f = traversee_fourchette(cav)?;
+                            let f = traversee_fourchette(cav, f_max)?;
                             poser(cav, "fourchette_ilots", f);
                         }
                     }

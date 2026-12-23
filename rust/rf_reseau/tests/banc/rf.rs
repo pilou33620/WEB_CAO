@@ -1276,9 +1276,9 @@ fn une_piste_couplee_perd_autant_que_seule() {
 /// 0,2 mm sur 1,6 mm de FR-4, la hauteur qui disperse tombe a celle de l'ecart ; sans elle, rien ne bouge.
 fn la_dispersion_couplee_s_efface_devant_la_masse_coplanaire() {
     let h = 1.6e-3;
-    assert!(hauteur_dispersion(h, 0.0, 0.0) == h);
-    proche(hauteur_dispersion(h, 100e-3, 100e-3), h, 0.02, "masse lointaine");
-    assert!(hauteur_dispersion(h, 0.2e-3, 0.2e-3) < 0.2e-3);
+    assert!(tl::hauteur_dispersion(h, 0.0, 0.0) == h);
+    proche(tl::hauteur_dispersion(h, 100e-3, 100e-3), h, 0.02, "masse lointaine");
+    assert!(tl::hauteur_dispersion(h, 0.2e-3, 0.2e-3) < 0.2e-3);
     let z = |e: f64| {
         let couches = vec![_cu("TOP", "signal"), obj! {"name" => "C", "type" => "dielectric", "thickness" => 1.6, "epsilon_r" => 4.3, "tan_delta" => 0.0}, _cu("GND", "plane")];
         let sec = Section { membres: vec![Membre { obj: (0, 0), lat: 0.0, sens: true }, Membre { obj: (1, 0), lat: 1.2, sens: true }], t1: 0.0, t2: 1.0 };

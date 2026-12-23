@@ -605,7 +605,7 @@ static _GRILLES_PAGE: Mutex<Vec<(String, Json)>> = Mutex::new(Vec::new());
 /// `rayonnement_boucle`, amplitude / Z0, en efficace. Aux harmoniques
 /// impaires quand elles sont moins de 400 dans la bande ; au-dela, sur
 /// l'enveloppe, comme si une harmonique tombait partout -- le pire, et dit.
-/// +6 dB de reflexion de sol, comme la boucle.
+/// +6 dB de reflexion de sol jusqu'a 1 GHz, comme la boucle.
 ///
 /// C'EST UNE ESTIMATION DE LA CAVITE SEULE : ni cables, ni mode commun, qui
 /// dominent souvent l'essai. Une marge serree est un signal fort ; une marge
@@ -622,8 +622,8 @@ pub fn _rayonnement_cavite_avec(
     param: &tl::Traversee, f0: f64, tr: f64, v0: f64, z0: f64, distance: f64, classe: &str,
     rayonnement: &dyn Fn(&[f64], &tl::Traversee) -> (Vec<f64>, Vec<f64>),
 ) -> Json {
-    let (f_lo, f_hi) = (30e6, 1e9);
     let f0 = (if f0.is_nan() { 0.0 } else { f0 }).max(1.0);
+    let (f_lo, f_hi) = (30e6, tl::f_max_cispr32(f0));
     let tr = (if tr.is_nan() { 0.0 } else { tr }).max(1e-12);
     let n_bande = (f_hi - f_lo) / (2.0 * f0);
     let (fs, mode): (Vec<f64>, &str) = if n_bande <= 400.0 {
@@ -642,7 +642,8 @@ pub fn _rayonnement_cavite_avec(
     for (i, &f) in fs.iter().enumerate() {
         let amp = 2.0 * v0 * f0 / (pi * f) * sinc(f * tr).abs();
         let i_eff = amp / z0.max(1e-6) / 2.0f64.sqrt();
-        let e = e1[i] / distance * 2.0 * i_eff; // 1/r, sol, courant
+        // 1/r, le sol tant que le site en a un, courant
+        let e = e1[i] / distance * if tl::sol_reflechissant(f) { 2.0 } else { 1.0 } * i_eff;
         let e_db = 20.0 * (e.max(1e-30) * 1e6).log10();
         // `limite or nan` : une limite nulle compte pour absente, comme en Python
         let lim = tl::limite_cispr32(f, distance, classe).filter(|l| *l != 0.0).unwrap_or(f64::NAN);
@@ -678,7 +679,7 @@ pub fn geomspace(a: f64, b: f64, n: usize) -> Vec<f64> {
 /// du pic de traversee, ou None sans ilot. Le chemin reel d'un net entre deux
 /// ilots n'est qu'estime (pistes, vias) : si le verdict change dans la
 /// fourchette, il depend de cette estimation, et il faut le savoir.
-pub fn traversee_fourchette(cav: &mut Json) -> Res<Option<Json>> {
+pub fn traversee_fourchette(cav: &mut Json, f_max: f64) -> Res<Option<Json>> {
     let g = &cav["grille"];
     if !g["ilots"].vrai() {
         return Ok(None);
@@ -693,7 +694,7 @@ pub fn traversee_fourchette(cav: &mut Json) -> Res<Option<Json>> {
         (0.5, 2.0)
     };
     for (nom, k) in [("bas", kb.max(0.05)), ("haut", kh.max(1.0))] {
-        let Some(p) = _param_cavite(cav, k)? else { return Ok(None) };
+        let Some(p) = _param_cavite(cav, k, f_max)? else { return Ok(None) };
         let z: Vec<f64> = tl::impedance_traversee_vec(&fs, Some(&p)).iter().map(|z| z.norm()).collect();
         let mut i = 0;
         for (k, &v) in z.iter().enumerate() {
@@ -704,7 +705,7 @@ pub fn traversee_fourchette(cav: &mut Json) -> Res<Option<Json>> {
         poser(&mut out, &format!("f_{nom}"), fs[i]);
         poser(&mut out, &format!("z_{nom}"), z[i]);
     }
-    _param_cavite(cav, 1.0)?; // la fiche reprend ses valeurs nominales
+    _param_cavite(cav, 1.0, f_max)?; // la fiche reprend ses valeurs nominales
     Ok(Some(out))
 }
 
@@ -941,7 +942,7 @@ pub fn grille_de(g: &Json) -> tl::Grille {
 /// via de parcours (`_modele_transition`), et la verification de la carte
 /// entiere (python/analyse_carte.py), qui juge chaque via a trois frequences.
 /// Deux copies de ces lignes auraient fini par chiffrer deux traversees.
-pub fn _param_cavite(cav: &mut Json, echelle_ilots: f64) -> Res<Option<tl::Traversee>> {
+pub fn _param_cavite(cav: &mut Json, echelle_ilots: f64, f_max: f64) -> Res<Option<tl::Traversee>> {
     if cav.vrai() && cav["modele"].as_str() == Some("modal") && cav["capacite_plans_pF"].vrai() {
         let r = cav["cavite_rect"].clone();
         let (vx, vy) = (cav["via_xy"][0].as_f64().unwrap_or(0.0), cav["via_xy"][1].as_f64().unwrap_or(0.0));
@@ -953,7 +954,7 @@ pub fn _param_cavite(cav: &mut Json, echelle_ilots: f64) -> Res<Option<tl::Trave
             let mut ports = vec![(vx * 1e-3, vy * 1e-3, num(cav, "percage_mm") * 1e-3)];
             ports.extend(els(&cav["ponts_detail"]).iter().map(|p| (num(p, "x") * 1e-3, num(p, "y") * 1e-3, PORT_PONT_MM * 1e-3)));
             let modal = tl::cavite_grille(&grille_de(&grille), num(cav, "hauteur_mm") * 1e-3, num(cav, "er_plans"),
-                                          num(cav, "tan_delta"), &ports, tl::FREQ_MAX_MODES, echelle_ilots)?;
+                                          num(cav, "tan_delta"), &ports, f_max, echelle_ilots)?;
             let g = dans(cav, "grille");
             poser(g, "noeuds", modal.noeuds);
             poser(g, "ponts_hors_ilot", modal.hors);
@@ -987,7 +988,7 @@ pub fn _param_cavite(cav: &mut Json, echelle_ilots: f64) -> Res<Option<tl::Trave
         return Ok(Some(tl::Traversee {
             modal: Some(tl::cavite_modale(num(&r, "a") * 1e-3, num(&r, "b") * 1e-3,
                                           num(cav, "hauteur_mm") * 1e-3, num(cav, "er_plans"),
-                                          num(cav, "tan_delta"), c, &ports, tl::FREQ_MAX_MODES)),
+                                          num(cav, "tan_delta"), c, &ports, f_max)),
             ponts: ponts(&cav["ponts_branches"]), c_plans: Some(c), l_cavite,
             l_pont: None, esr_pont: 0.0, c_pont: None }));
     }

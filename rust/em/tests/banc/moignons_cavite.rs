@@ -333,11 +333,18 @@ fn current_return_path_passe_par_la_cavite_modale() {
     assert!(contient(&cav["ponts_detail"][0], "part"), "{}", dumps(&cav["ponts_detail"]));
     // en basse frequence, c'est le relais qui porte le retour ; en haut de
     // bande, la capacite des plans le reprend
-    let p = _param_cavite(&mut cav, 1.0).unwrap();
+    let p = _param_cavite(&mut cav, 1.0, tl::FREQ_MAX_MODES).unwrap();
     assert!(tl::repartition_traversee_param(1e6, p.as_ref()).0[0] > 0.9);
     assert!(tl::repartition_traversee_param(1e9, p.as_ref()).1 > 0.5);
     assert!(avertis(&r).iter().any(|a| a.contains("Cavité modale")), "{:?}", avertis(&r));
     let _ = dumps(&r);
+    // une bande plus haute que les modes calcules se dit ; celle-ci, non
+    let plafond = |r: &Json| avertis(r).iter().any(|a| a.contains("résonances entre plans"));
+    assert!(!plafond(&r), "{:?}", avertis(&r));
+    let mut haut = _doc_moignon(&_GND_PWR(), 0, 6, &v);
+    poser(dans(&mut haut, "analyse"), "f_fin", 20e9);
+    let r = sim(&haut);
+    assert!(plafond(&r), "{:?}", avertis(&r));
 }
 
 /// LE FORET REPASSE RETIRE LE MOIGNON, ET LE CREUX S'EN VA AVEC LUI.

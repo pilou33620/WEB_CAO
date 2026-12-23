@@ -569,6 +569,13 @@ fn le_spectre_est_celui_d_un_signal_0_v0() {
     let i_eff = 2.0 * 3.3 * 50e6 / (PI * n(&p["freq_hz"])) / 50.0 / 2f64.sqrt();
     proche(n(&p["champ_dbuv_m"]), 20.0 * (2.0 * i_eff / 3.0 * 1e6).log10(), 0.002,
            "champ de la cavite");
+    // Un signal de 200 MHz se juge jusqu'a 2 GHz, et sans reflexion de sol au-dessus de 1 GHz.
+    let fiche = _rayonnement_cavite_avec(&vide, 200e6, 1e-15, 3.3, 50.0, 3.0, CLASSE_CEM_REPLI,
+                                         &|fs, _| (fs.iter().map(|f| (f / 1e9).powi(3)).collect(), Vec::new()));
+    let p = &fiche["pire"];
+    assert!(n(&p["freq_hz"]) == 1.8e9, "{}", dumps(p));
+    let i_eff = 2.0 * 3.3 * 200e6 / (PI * 1.8e9) / 50.0 / 2f64.sqrt();
+    proche(n(&p["champ_dbuv_m"]), 20.0 * (1.8f64.powi(3) * i_eff / 3.0 * 1e6).log10(), 0.002, "champ a 1,8 GHz");
 }
 
 pub fn banc() {

@@ -119,7 +119,7 @@ fn un_via_hors_chaine_chiffre_sa_traversee() {
     assert!(avertis(&r2).iter().any(|a| a.contains("Cavité maillée")), "{:?}", avertis(&r2));
     // sous le premier mode (1,4 GHz), les deux modeles s'accordent ; au-dessus,
     // la grille et le rectangle different legitimement par les ports
-    let z_de = |cav: &Json| tl::impedance_traversee_param(1e8, _param_cavite(&mut cav.clone(), 1.0).unwrap().as_ref()).norm();
+    let z_de = |cav: &Json| tl::impedance_traversee_param(1e8, _param_cavite(&mut cav.clone(), 1.0, tl::FREQ_MAX_MODES).unwrap().as_ref()).norm();
     let zr = z_de(&f["cavite"]);
     let zg = z_de(&f2["cavite"]);
     assert!((zg / zr - 1.0).abs() < 0.15, "{} {} {}", zg, zr, dumps(&f2["modelise"]["traversee_f_hz"]));

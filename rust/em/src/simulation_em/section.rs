@@ -341,7 +341,7 @@ pub fn section_de_couche(
         vec![(erm, ep)]
     } else {
         let mut s = _strates(couches, indice, if haut >= 0 { n } else { -1 }, false);
-        if py::sum(s.iter().map(|x| x.1)) < t.max(1e-9) {
+        if py::sum(s.iter().map(|x| x.1)) < 1e-9 {
             s = Vec::new(); // comme `couverture` dans ligne_mom
         }
         s

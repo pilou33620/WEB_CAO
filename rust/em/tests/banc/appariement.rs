@@ -635,7 +635,9 @@ fn la_masse_interposee_entre_dans_la_section() {
                                        vec![_pis(0.0, 2.0, 20.0, 2.0, "AGR")]), Some(100e-12));
     let avec_m = n(&c["paires"][0]["c_mutuelle"]).abs();
     let sans = n(&nu["paires"][0]["c_mutuelle"]).abs();
-    assert!(avec_m < sans / 1.5,
+    // Differences finies de cette coupe : 1,40 pour des rubans sans epaisseur, 1,59 a 1,72 (nu, verni)
+    // pour 35 um. Le solveur, rubans minces elargis, tombe entre les deux ; plus serait du bruit.
+    assert!((1.40..=1.72).contains(&(sans / avec_m)),
             "la masse interposee ne decouple pas : C_m {} contre {}", fmt_g(avec_m, 4), fmt_g(sans, 4));
 }
 

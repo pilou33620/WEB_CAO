@@ -445,15 +445,6 @@ pub fn perte_dielectrique(l_m: &MatR, c_m: &MatR, er: f64, tan_delta: f64) -> Re
     Ok(c_m.iter().zip(&li).map(|(lc, ll)| lc.iter().zip(ll).map(|(x, y)| k * (x - y / (tl::C_0 * tl::C_0))).collect()).collect())
 }
 
-/// La hauteur (m) que Getsinger doit voir : celle au plan, ramenee vers l'ecart a la masse
-/// coplanaire quand celle-ci est plus proche -- 1/h^2 + (1/e_g^2 + 1/e_d^2)/2, un ecart nul valant
-/// « pas de masse de ce cote ». Le champ tient alors dans l'ecart, et l'onde ne disperse presque plus.
-/// shortcut: copie de la regle de `ligne_mom::pertes`, a remplacer par `tl::hauteur_dispersion` des qu'elle y est
-pub fn hauteur_dispersion(h: f64, e_g: f64, e_d: f64) -> f64 {
-    let part = |e: f64| if e > 0.0 { 0.5 * (h / e) * (h / e) } else { 0.0 };
-    h / (1.0 + part(e_g) + part(e_d)).sqrt()
-}
-
 /// La matrice de chaine 2N x 2N [V(L), I(L)] = Phi [V(0), I(0)] d'un
 /// troncon a N conducteurs, pertes comprises, par frequence.
 ///
@@ -594,7 +585,7 @@ pub fn y_section(couches: &[Json], section: &Section, objs: &[Json], freqs: &[f6
     let lg = (section.t2 - section.t1) * 1e-3;
     // LA DISPERSION DU MICRORUBAN, comme sur les branches ; la triplaque,
     // noyee dans un milieu homogene, n'en a pas, et une masse coplanaire proche l'efface.
-    let h_d = || hauteur_dispersion(num(&info, "h"), e_bas * 1e-3, e_haut * 1e-3);
+    let h_d = || tl::hauteur_dispersion(num(&info, "h"), e_bas * 1e-3, e_haut * 1e-3);
     let disp = if info["topo"].as_str() == Some("micro") { Some(dispersion_modale(&l_m, &c_m, num(&info, "er"), h_d(), freqs)?) } else { None };
     let l_f = disp.as_ref().map_or(ParFrequence::Une(&l_m), |d| ParFrequence::Liste(&d.0));
     let mut c_f = disp.as_ref().map_or(ParFrequence::Une(&c_m), |d| ParFrequence::Liste(&d.1));

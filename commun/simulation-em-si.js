@@ -2045,7 +2045,7 @@ function simRetourNotes(vias){
           cemTxt = 'champ max estimé E<sub>max</sub> &approx; <b>' + simNb(eMax, 1) + ' dB&mu;V/m</b> à 3 m — ' +
             (margeCispr != null && margeCispr < 0
               ? '<span style="color:#e8564a; font-weight:700;">dépassement de ' + simNb(-margeCispr, 1) + ' dB de la norme CISPR 32 Classe B</span>'
-              : 'marge CISPR 32 Classe B : +' + simNb(margeCispr != null ? margeCispr : 40 - eMax, 1) + ' dB');
+              : (margeCispr != null ? 'marge CISPR 32 Classe B : +' + simNb(margeCispr, 1) + ' dB' : 'hors des fréquences limitées par CISPR 32'));
         } else {
           /* Pas de champ rendu par le serveur : on ne chiffre pas. L'estimation
              de repli prenait la fréquence en MHz dans une formule en Hz (champ

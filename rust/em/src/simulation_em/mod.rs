@@ -562,7 +562,13 @@ pub fn simuler(doc: &mut Json, mut journal: Option<&mut dyn FnMut(&str)>, garder
     }
     let bruts: Vec<Json> = els(&doc["vias"]).iter()
         .filter(|v| !deja.contains(&(bits(_nombre(&v["x"], 0.0)), bits(_nombre(&v["y"], 0.0))))).cloned().collect();
-    let vias_seuls = _vias_hors_chaine(&Json::Liste(bruts), &couches, &z_bornes, &refs_nets, fc, Some(t_r))?;
+    let vias_seuls = _vias_hors_chaine(&Json::Liste(bruts), &couches, &z_bornes, &refs_nets, fc, Some(t_r), f_fin)?;
+    if tl::f_max_modes(f_fin) < 1.25 * f_fin && transitions.iter().chain(&vias_seuls).any(|t| t["cavite"]["modele"].as_str() == Some("modal")) {
+        avertissements.push(format!(
+            "Les résonances entre plans ne sont calculées que jusqu'à {} GHz : au-delà, la traversée d'un via \
+             qui change de référence n'est qu'une inductance, et les paramètres S y sont optimistes.",
+            fmt_g(tl::FREQ_PLAFOND_MODES / 1e9, 3)));
+    }
     if transitions.is_empty() {
         // un net ramifie n'a que ces vias-la : ce qu'ils obligent a dire se dit
         avertissements.extend(_avertir_retour(&vias_seuls, f_fin));

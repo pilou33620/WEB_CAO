@@ -13,6 +13,8 @@ use crate::commun::*;
 /// cadence du net, par la réflexion |Γ| = |Z| / |Z + 2 Z0| que cette impédance série cause
 /// sur la ligne.
 pub fn retours(doc: &Doc, couches: &[Json], reg: &Json, unite: f64) -> R<(Vec<Json>, Json)> {
+    // toute la carte y passe : les modes restent bornes a 6 GHz, l'analyse d'un seul net monte plus haut
+    let f_modes = tl::FREQ_MAX_MODES;
     let z_bornes = se::_z_empilage(couches);
     let refs: Noms = doc.liste("reference_nets").iter().map(str_py).filter(|x| !py::strip(x).is_empty()).collect();
     let nom = |i: i64| if 0 <= i && (i as usize) < couches.len() {
@@ -93,7 +95,7 @@ pub fn retours(doc: &Doc, couches: &[Json], reg: &Json, unite: f64) -> R<(Vec<Js
             let mut t1 = trans.clone();
             poser(&mut t1, "troncon", 1i64);
             cav = se::_cavite_de_retour(&t1, v, couches, &encadre, d_percage).unwrap_or_else(|| obj! {});
-            param = se::_param_cavite(&mut cav, 1.0)?;
+            param = se::_param_cavite(&mut cav, 1.0, f_modes)?;
             // `borne` : le pont est SUPPOSÉ au rayon, rien n'y a été trouvé ; le nommer
             // « traversée par un découplage » inventait un composant.
             if cav["pont"].vrai() && !cav["borne"].vrai() {
@@ -223,7 +225,7 @@ pub fn retours(doc: &Doc, couches: &[Json], reg: &Json, unite: f64) -> R<(Vec<Js
             // SUR UN ILOT, la resonance depend du chemin qui le relie a la cavite : on
             // donne la fourchette (du couplage parfait a aucun couplage)
             if cav["grille"]["via_sur_ilot"].vrai() {
-                if let Some(fo) = se::traversee_fourchette(&mut cav)? {
+                if let Some(fo) = se::traversee_fourchette(&mut cav, f_modes)? {
                     let (fb, fh) = (nombre(&fo["f_bas"])?, nombre(&fo["f_haut"])?);
                     resonance += &format!(" ; sur un îlot du recouvrement, entre {} et {} selon son lien", _hz(minf(&[fb, fh])), _hz(maxf(&[fb, fh])));
                 }
