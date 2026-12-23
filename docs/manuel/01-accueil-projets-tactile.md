@@ -11,7 +11,7 @@ L'accueil (`index.html`) s'ouvre en double-clic, sans serveur ; le serveur ajout
 1. Sans rien installer : ouvrir `index.html` dans un navigateur récent. Schéma, routage et exports de fabrication fonctionnent ; chaque outil s'ouvre dans un nouvel onglet et l'accueil reste ouvert.
 2. Avec le serveur local : lancer `./demarrer_WEB_CAO.sh` (Linux, Raspberry Pi, macOS). Rien d'autre à installer : le lanceur met l'exécutable `web_cao` dans `bin/` (compilé sur place si `cargo` est présent, téléchargé depuis GitHub sinon). Le navigateur s'ouvre à la bonne adresse, sauf sur un Raspberry Pi ou un poste Linux sans affichage graphique (voir `--navigateur` / `--sans-navigateur`).
 3. Sous Windows, un double-clic sur `demarrer_WEB_CAO.cmd` suffit : il passe `--local` et garde le message à l'écran si le serveur ne démarre pas.
-4. Au démarrage, le serveur cherche une mise à jour sur GitHub (si `git` est présent et le dossier est un dépôt) et se relance si elle est appliquée ; hors ligne, ou si l'application échoue, il démarre quand même avec la version en place. `--sans-maj` désactive cette étape.
+4. Au démarrage, le serveur cherche une mise à jour sur GitHub (si `git` est présent et le dossier est un dépôt) et l'annonce dans le terminal, sans l'installer : c'est le bouton « Mettre à jour » de WEB·SUITE, ou `git pull`, qui le fait. `--sans-maj` désactive cette étape.
 
 > [!NOTE]
 > Une page ouverte en `file://` (double-clic) ne peut pas appeler le serveur : le serveur n'admet que sa propre origine. Pour tout ce qui passe par lui (simulations, LIB, visionneuse IPC-2581, recherche de composants, projets sur disque saisis par chemin), ouvrir la page à l'adresse qu'affiche `web_cao`.
@@ -270,7 +270,7 @@ L'accueil (`index.html`) s'ouvre en double-clic, sans serveur ; le serveur ajout
 | `--host ADR` | Adresse d'écoute explicite (défaut : toutes les interfaces) | |
 | `--navigateur` / `--sans-navigateur` | Force l'ouverture du navigateur ou non | Par défaut : ouvert sous Windows et sur un bureau Linux ou macOS ; non ouvert sur Raspberry Pi ou Linux sans affichage |
 | `--sans-pause` | Rend la main sans attendre Entrée à la fermeture | Windows, double-clic |
-| `--sans-maj` | Pas de mise à jour GitHub au démarrage | La mise à jour se fait en `--ff-only`, après mise de côté des modifications locales |
+| `--sans-maj` | Pas de recherche de mise à jour GitHub au démarrage | Une mise à jour trouvée est annoncée, jamais installée |
 | `--projets DIR` | Racine(s) des dossiers de projet, répétable, ou plusieurs chemins séparés par le séparateur de chemins du système | Défaut : `projets/` à côté de `index.html` ; un nom ou un chemin relatif se lit sous la première racine, qui sert de défaut à la création ; un chemin complet saisi à la main hors des racines n'est accepté qu'en écoute locale, hors WEB·SUITE |
 | `--projets-reseau` | En écoute réseau, ouvre quand même les projets sous les racines et l'écriture dans la LIB active | Sans mot de passe : réseau de confiance uniquement ; déplacer la LIB et télécharger des datasheets restent locaux ; la console affiche malgré tout « Les dossiers de projet sont refusés dans ce mode » |
 | `--lib DIR` | Dossier de la bibliothèque centrale | Pour ce lancement seulement (non mémorisé) ; défaut `LIB/` du dépôt, sinon `../PROJETS/LIB_CAO` |

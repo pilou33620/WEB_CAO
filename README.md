@@ -140,7 +140,7 @@ La visionneuse IPC-2581 enregistre sa carte puis l'envoie directement. La Gestio
 
 ## 🔄 Mises à jour
 
-Au démarrage, quand `git` est présent et que le dossier est un dépôt, `web_cao` interroge GitHub (`git fetch`, 10 s au plus). S'il y a du nouveau, il applique `git pull --ff-only` puis redémarre seul avec les mêmes options ; un historique réécrit ou divergent est refusé, jamais fusionné. Des fichiers suivis modifiés sur le poste passent par `git stash` le temps du pull, puis reviennent ; en cas de conflit, ils restent dans la réserve et le terminal le dit. Hors ligne ou sur un échec, l'outil démarre avec sa version actuelle. `--sans-maj` coupe cette vérification : le lanceur WEB·SUITE, qui cherche lui-même les mises à jour, la passe aux outils déjà vérifiés.
+Au démarrage, quand `git` est présent et que le dossier est un dépôt, `web_cao` interroge GitHub (`git fetch`, 10 s au plus) et annonce dans le terminal les mises à jour disponibles. Il n'installe rien : c'est le bouton « Mettre à jour » de WEB·SUITE, ou `git pull`, qui le fait. `--sans-maj` coupe cette vérification : le lanceur WEB·SUITE, qui cherche lui-même les mises à jour, la passe aux outils.
 
 ## 🗄️ Où vivent les données
 

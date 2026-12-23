@@ -128,12 +128,6 @@ pub fn analyser(argv: &[String]) -> Result<Options, Arret> {
     Ok(o)
 }
 
-/// La recherche de mise à jour a-t-elle lieu ? Ni avec --sans-maj, ni dans le processus
-/// relancé après une mise à jour (WEB_CAO_DEJA_MAJ=1 : pas de boucle de redémarrage).
-pub fn doit_verifier_maj(o: &Options, deja_maj: Option<&str>) -> bool {
-    o.verifier_maj && deja_maj != Some("1")
-}
-
 /// --projets se repete, et chaque valeur peut en contenir plusieurs :
 /// « --projets D:\projets;E:\clients » comme « --projets a --projets b ».
 pub fn racines_declarees(projets: &[String]) -> Vec<String> {
@@ -189,11 +183,6 @@ unsafe extern "system" fn sur_ctrl_c(evenement: u32) -> i32 {
     1
 }
 
-#[cfg(windows)]
-unsafe extern "system" fn ctrl_c_ignore(evenement: u32) -> i32 {
-    (evenement == windows_sys::Win32::System::Console::CTRL_C_EVENT) as i32
-}
-
 /// Ctrl+C (et SIGTERM) demandent l'arrêt.
 fn ecouter_ctrl_c() {
     #[cfg(unix)]
@@ -204,43 +193,6 @@ fn ecouter_ctrl_c() {
     #[cfg(windows)]
     unsafe {
         windows_sys::Win32::System::Console::SetConsoleCtrlHandler(Some(sur_ctrl_c), 1);
-    }
-}
-
-/// Relance l'outil avec les memes arguments apres une mise a jour.
-fn redemarrer_application(argv: &[String]) {
-    let _ = std::io::stdout().flush();
-    if std::env::var("WEB_CAO_RELANCEUR").as_deref() == Ok("1") {
-        // Le script demarrer_* reboucle : il récupère le nouvel exécutable et le relance
-        // (ce binaire-ci ne peut pas se recompiler).
-        std::process::exit(75);
-    }
-    let lancer = || -> std::io::Result<i32> {
-        let mut cmd = std::process::Command::new(std::env::current_exe()?);
-        cmd.args(argv).env("WEB_CAO_DEJA_MAJ", "1");
-        #[cfg(unix)]
-        {
-            // Sous Unix / macOS, exec remplace l'image du processus courant
-            Err(std::os::unix::process::CommandExt::exec(&mut cmd))
-        }
-        #[cfg(not(unix))]
-        {
-            // Sous Windows, attendre l'enfant permet de conserver la fenetre console
-            // ouverte (en particulier lors d'un lancement par double-clic).
-            // Ctrl+C atteint aussi l'enfant, qui s'arrête proprement : on l'attend.
-            #[cfg(windows)]
-            unsafe {
-                windows_sys::Win32::System::Console::SetConsoleCtrlHandler(Some(ctrl_c_ignore), 1);
-            }
-            Ok(cmd.status()?.code().unwrap_or(1))
-        }
-    };
-    match lancer() {
-        Ok(code) => std::process::exit(code),
-        Err(exc) => {
-            println!("[!] Erreur lors du redemarrage automatique : {}", exc);
-            println!("[*] Poursuite avec le processus actuel...");
-        }
     }
 }
 
@@ -424,11 +376,8 @@ fn principal(argv: &[String]) -> i32 {
     // mode le plus utile. Le mode reseau, lui, reste ce qu'on obtient en
     // lancant le programme a la main -- il ne s'obtient donc pas par accident.
     let double_clic = argv.is_empty() && lance_par_double_clic();
-    // La mise a jour avant tout le reste : le code telecharge ne sert a rien tant que
-    // c'est l'ancien qui tourne. Elle est un plus : son echec ne doit jamais empecher
-    // l'outil de demarrer.
-    if doit_verifier_maj(&o, std::env::var("WEB_CAO_DEJA_MAJ").ok().as_deref()) && crate::maj::verifier_et_appliquer_maj(Path::new(&racine)) {
-        redemarrer_application(argv);
+    if o.verifier_maj {
+        crate::maj::annoncer_maj(Path::new(&racine));
     }
     let mut reseau = !local;
     if double_clic && reseau {
@@ -486,11 +435,11 @@ mod essais {
         assert_eq!((o.hote.as_str(), o.port, o.navigateur), ("", 8000, Some(false)));
         assert_eq!(analyser(&args(&["--navigateur"])).unwrap().navigateur, Some(true));
         assert_eq!(analyser(&[]).unwrap().navigateur, None);
-        // --sans-maj desactive la recherche de mise a jour ; WEB_CAO_DEJA_MAJ=1 aussi
+        // --sans-maj desactive la recherche de mise a jour
         let o = analyser(&args(&["--sans-maj", "--local", "--port", "0", "--sans-navigateur"])).unwrap();
-        assert!(o.local && o.port == 0 && !doit_verifier_maj(&o, None));
+        assert!(o.local && o.port == 0 && !o.verifier_maj);
         let o = analyser(&args(&["--local", "--port=0", "--sans-navigateur"])).unwrap();
-        assert!(doit_verifier_maj(&o, None) && doit_verifier_maj(&o, Some("0")) && !doit_verifier_maj(&o, Some("1")));
+        assert!(o.verifier_maj);
         let o = analyser(&args(&["--projets", "a", "--projets=b", "--lib", "L", "--projets-reseau", "--sans-pause", "--host", "::"])).unwrap();
         assert_eq!((o.projets, o.lib, o.projets_reseau, o.sans_pause, o.hote.as_str()), (args(&["a", "b"]), Some("L".into()), true, true, "::"));
         assert_eq!(analyser(&args(&["-h"])), Err(Arret::Aide));
