@@ -622,6 +622,7 @@ function simRendre(){
   const a=simAnalyse();
   if(!a){box.innerHTML=simRendreVide();SIM_REPERE=null;return;}
   box.innerHTML=a.rendre?a.rendre():"";
+  simDaterResultats();
   /* La courbe vient d'être réécrite : ses gestionnaires sont partis avec
      l'ancien DOM, on les remet. Un seul endroit le fait, comme pour le reste. */
   SIM_LARGEUR=box.clientWidth;
@@ -1482,10 +1483,33 @@ function simRevision(){
    de toute la carte, vérification) portent la révision de la carte calculée.
    Carte modifiée ou autre carte ouverte : ils partent, avec un mot, au lieu
    de peindre l'ancienne carte de tension sur le cuivre déplacé. */
+/* Ceux qui portent sur une sélection aussi : ils restaient à l'écran quand on
+   modifiait la carte depuis un autre onglet. Aucun ne peut être rendu sans
+   passer par `simRendre`, qui les date de la carte affichée. */
+const SIM_DATES=new WeakMap();
+const SIM_DATABLES=[
+  {res:()=>SIM.res, oublier:m=>{simOublierRes();SIM.err=m;}},
+  {res:()=>SIM_XT.res, oublier:m=>{simXtOublier();SIM_XT.err=m;}},
+  {res:()=>SIM_OEIL.res, oublier:m=>{simOeilOublier();SIM_OEIL.err=m;}},
+  {res:()=>SIM_BUS.result, oublier:m=>{SIM_BUS.result=null;SIM_BUS.erreur=m;}},
+  /* sans mot : l'onglet PDN recalcule de lui-même un résultat absent */
+  {res:()=>SIM_PDN.result, oublier:()=>{SIM_PDN.result=null;}}
+];
+function simDaterResultats(){
+  const rev=simRevision();
+  for(const d of SIM_DATABLES){
+    const r=d.res();
+    if(r&&!SIM_DATES.has(r))SIM_DATES.set(r,rev);
+  }
+}
 function simOublierPerimes(){
   const rev=simRevision();
   if(rev===undefined)return;
   const dire="La carte a changé depuis le calcul : relancez-le.";
+  for(const d of SIM_DATABLES){
+    const r=d.res();
+    if(r&&SIM_DATES.has(r)&&SIM_DATES.get(r)!==rev)d.oublier(dire);
+  }
   if(SIM.resDC&&SIM.dcRev!==rev){simDCOublier();SIM.erreurDC=dire;}
   if(SIM_RF.res&&SIM_RF.rev!==rev){SIM_RF.res=null;SIM_RF.err=dire;}
   if(SIM_XT.carte.res&&SIM_XT.carte.rev!==rev){SIM_XT.carte.res=null;SIM_XT.carte.err=dire;}
@@ -1500,9 +1524,10 @@ function simRafraichir(garderCarte){
   /* Une famille sans analyse n'a rien à rafraîchir, et surtout rien à relancer
      en mode « suivre » : le panneau ne doit pas parler au serveur pendant qu'on
      regarde un onglet qui ne calcule pas. */
-  if(!SIM.ouvert||!simCalculable())return;
+  if(!SIM.ouvert)return;
   SIM_GEN++;
   simOublierPerimes();
+  if(!simCalculable())return;
   /* Un résultat porte sur UNE sélection. Dès qu'elle change, il ne vaut plus
      rien : on l'efface, plutôt que de peindre l'impédance d'une piste sur une
      autre. */
