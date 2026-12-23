@@ -1013,32 +1013,65 @@ fn nue() -> Option<String> {
     Some(NUE.to_string())
 }
 
-/// La conductance d'etalement de la carte, posee a la main, en W/(K.m).
+/// La resistance thermique R (K.m/W) d'une piste sur sa carte, RESOLUE A PART : la section, large de 30 cm, en
+/// differences finies 2D (stratifie de 1,6 mm, 0,8 W/(m.K) dans le plan et 0,3 en travers, h = 12 par face), releves
+/// d'un calcul Python a maille graduee. La formule a l'epreuve n'y entre pas.
 ///
-///     Ks = k * h_lamine + 390 * t_cuivre        [W/K]
-///     g  = 2 * sqrt(Ks * 2h)                    [W/(K.m)]
+///   (largeur, distance du plan de 35 um ou 0, externe, R)
+const SECTIONS_2D: [(f64, f64, bool, f64); 9] = [
+    (1.0, 0.0, true, 3.5685),
+    (2.0, 0.0, true, 3.1221),
+    (2.0, 0.0, false, 2.7899),
+    (2.0, 1.6, true, 1.8736),
+    (1.0, 1.6, true, 2.2975),
+    (0.2, 1.6, true, 3.2811),
+    (1.0, 0.2, true, 1.3313),
+    (0.2, 0.2, true, 2.1528),
+    (1.0, 0.2, false, 1.2058),
+];
+
+/// L'echauffement attendu, sur la section resolue a part.
 ///
-/// Deux ailettes semi-infinies, une de chaque cote du conducteur.
-fn g_etalement(cuivre_etaleur: f64, h: f64) -> f64 {
-    let (lamine, k) = (1.6, 0.8);
-    let ks = k * (lamine * 1e-3) + 390.0 * (cuivre_etaleur * 1e-3);
-    2.0 * (ks * 2.0 * h).sqrt()
+///     p' = I^2 rho / A          u = p' R          dT = u / (1 - alpha u)
+fn dt_etalement(courant: f64, largeur_mm: f64, externe: bool, plan_mm: f64) -> f64 {
+    let (rho, alpha) = (1.724e-8, 3.93e-3);
+    let r = SECTIONS_2D.iter().find(|s| (s.0, s.1, s.2) == (largeur_mm, plan_mm, externe)).unwrap().3;
+    let u = courant * courant * rho / (largeur_mm * 1e-3 * 35e-6) * r;
+    u / (1.0 - alpha * u)
 }
 
-/// L'echauffement du modele d'etalement, pose a la main.
-///
-///     p' = I^2 rho / A          g = g_etalement (+ h*W si externe)
-///     dT = u / (1 - alpha u)    u = p'/g
-fn dt_etalement(courant: f64, largeur_mm: f64, externe: bool, cuivre_etaleur: f64) -> f64 {
-    let (ep_mm, h) = (0.035, 12.0);
-    let (rho, alpha) = (1.724e-8, 3.93e-3);
-    let a = (largeur_mm * 1e-3) * (ep_mm * 1e-3);
-    let mut g = g_etalement(cuivre_etaleur, h);
-    if externe {
-        g += h * (largeur_mm * 1e-3);
+/// La piste et son plan, tous les cas de la table : l'ecart annonce est +-10 %. L'ancien modele, qui posait la
+/// piste a la temperature du plan, rendait 1,2 a 4 fois trop froid.
+#[test]
+fn l_etalement_tient_les_differences_finies_plan_compris() {
+    for (w, plan, externe, _) in SECTIONS_2D {
+        let th = format!(
+            r#"{{"k_stratifie": 0.8, "epaisseur_stratifie": 1.6, "h_surface": 12.0, "cuivre_etaleur": {}, "distance_plan": [{plan:?}]}}"#,
+            if plan > 0.0 { 0.035 } else { 0.0 }
+        );
+        let i = 2.0 * w.sqrt(); // de 5 a 30 K
+        let p = pire(&Piste { w, courant: i, externe, pas: w / 10.0, thermique: Some(th), ..Piste::default() });
+        let (obtenu, attendu) = (f(&p["echauffement"]), dt_etalement(i, w, externe, plan));
+        let e = 100.0 * (obtenu / attendu - 1.0);
+        println!("{w} mm, plan a {plan} mm, externe {externe} : {obtenu:.2} K contre {attendu:.2} ({e:+.1} %)");
+        assert!(e.abs() < 10.0);
+        // le plan reste un avantage : IPC-2221, qui l'ignore, annonce plus
+        assert!(plan == 0.0 || f(&p["echauffement_ipc2221"]) > obtenu, "{:?}", p["echauffement_ipc2221"]);
     }
-    let u = courant * courant * rho / (a * g);
-    u / (1.0 - alpha * u)
+}
+
+/// L'ailette s'arrete au bord : la meme piste de 1 mm au milieu d'une carte de 20 mm chauffe plus. Memes
+/// differences finies, section de 20 mm : 3,9635 K.m/W nue, 3,5544 avec un plan a 1,6 mm.
+#[test]
+fn une_carte_etroite_chauffe_plus_qu_une_carte_large() {
+    for (etaleur, r2d) in [(0.0, 3.9635), (0.035, 3.5544)] {
+        let th = |carte: &str| Some(format!(r#"{{"k_stratifie": 0.8, "epaisseur_stratifie": 1.6, "h_surface": 12.0, "cuivre_etaleur": {etaleur:?}{carte}}}"#));
+        let dt = |carte: &str| f(&pire(&Piste { w: 1.0, courant: 1.0, thermique: th(carte), ..Piste::default() })["echauffement"]);
+        let u = 1.724e-8 / (1e-3 * 35e-6) * r2d;
+        let (etroite, attendu) = (dt(r#", "carte": [0, -9.5, 40, 10.5]"#), u / (1.0 - 3.93e-3 * u));
+        assert!((etroite / attendu - 1.0).abs() < 0.10, "{etroite:.3} K contre {attendu:.3}");
+        assert!(etroite > 1.08 * dt(""), "la carte etroite ne se voit pas : {etroite:.3} contre {:.3}", dt(""));
+    }
 }
 
 /// J = I / (W t), et rien d'autre, sur un barreau.
@@ -1078,12 +1111,13 @@ fn un_retrecissement_concentre_le_courant_la_ou_la_chute_ne_le_montre_pas() {
     //
     //   · IPC-2221 va en A^0,725 sous une racine 0,44 : 2^(0,725/0,44) = 3,1.
     //     Elle ne connait que la section, donc elle triple.
-    //   · l'ETALEMENT double, a peu de chose pres : la puissance par metre
-    //     double avec la section, et la carte evacue presque autant -- elle
-    //     perd juste le h*W de la face nue que le col n'a plus. C'est MOINS
-    //     alarmant, et c'est ce que la campagne IPC-2152 a mesure.
+    //   · l'ETALEMENT fait un peu plus que doubler : la puissance par metre
+    //     double avec la section, et la chaleur quitte moins bien un ruban deux
+    //     fois plus etroit -- 2 x 3,5685 / 3,1221 = 2,29 en differences finies.
+    //     C'est MOINS alarmant, et c'est ce que la campagne IPC-2152 a mesure.
     let (ta, tb) = (de(&large, "echauffement"), de(&etroit, "echauffement"));
-    assert!(1.9 < tb / ta && tb / ta < 2.3, "l'etalement fait x{:.3}, hors de [1,9 ; 2,3]", tb / ta);
+    let etal = dt_etalement(3.0, 1.0, true, 0.0) / dt_etalement(3.0, 2.0, true, 0.0);
+    assert!((tb / ta / etal - 1.0).abs() < 0.03, "l'etalement fait x{:.3} au lieu de x{etal:.3}", tb / ta);
     let (ca, cb) = (de(&large, "echauffement_ipc2221"), de(&etroit, "echauffement_ipc2221"));
     let attendu = 2.0f64.powf(0.725 / 0.44);
     assert!((cb / ca - attendu).abs() / attendu < 0.02, "la charte fait x{:.3} au lieu de x{attendu:.3}", cb / ca);
@@ -1120,19 +1154,17 @@ fn la_charte_ipc2221_reste_juste_a_cote_et_sur_demande() {
     println!("{:.2} K contre {attendu:.2} a la main ({e:.2} %), des deux cotes", f(&p["echauffement_ipc2221"]));
 }
 
-/// dT = u / (1 - alpha u), avec u = p' / g. Pose a la main.
+/// dT = u / (1 - alpha u), avec u = p' R, R resolue a part (`SECTIONS_2D`).
 ///
 /// C'EST LE MODELE D'OFFICE, donc celui sur lequel on decide d'elargir une
-/// piste : il doit tomber sur l'arithmetique, pas « a peu pres ». Les trois
-/// termes se posent separement -- la conductance de nappe, les deux ailettes,
-/// la face nue -- et la boucle en resistivite du cuivre par-dessus.
+/// piste. Sur la carte nue il tient les differences finies a 2 %.
 #[test]
 fn l_echauffement_d_office_est_le_modele_d_etalement() {
     let r = document(&piste(&Piste { thermique: nue(), ..Piste::default() }));
     let p = &r["pire_par_net"]["VDD"];
     let attendu = dt_etalement(3.0, 2.0, true, 0.0);
     let e = 100.0 * (f(&p["echauffement"]) - attendu) / attendu;
-    assert!(e.abs() < 1.0, "{:.4} K contre {attendu:.4} attendu ({e:.2} %)", f(&p["echauffement"]));
+    assert!(e.abs() < 2.0, "{:.4} K contre {attendu:.4} attendu ({e:.2} %)", f(&p["echauffement"]));
     // LA LONGUEUR D'ETALEMENT est ce qui explique le chiffre, et elle repart en
     // MILLIMETRES : sqrt(Ks / 2h) = sqrt(1,28e-3 / 24) = 7,3 mm.
     let th = &r["thermique"];
@@ -1145,18 +1177,21 @@ fn l_echauffement_d_office_est_le_modele_d_etalement() {
 ///
 /// Trente-cinq micrometres de cuivre pleine carte portent 390 * 35e-6 =
 /// 1,37e-2 W/K, contre 0,8 * 1,6e-3 = 1,28e-3 pour le stratifie : le plan
-/// etale DIX FOIS mieux que la carte nue. La temperature doit tomber d'un
-/// facteur trois, et la charte doit rendre EXACTEMENT le meme chiffre qu'avant
-/// -- elle ne connait que la section.
+/// etale DIX FOIS mieux que la carte nue. Encore faut-il que la chaleur y
+/// arrive : a travers 1,6 mm de stratifie, la temperature tombe de 1,7 fois,
+/// pas des trois fois qu'annoncait un plan suppose a la temperature de la
+/// piste. La charte doit rendre EXACTEMENT le meme chiffre qu'avant -- elle ne
+/// connait que la section.
 #[test]
 fn un_plan_de_cuivre_refroidit_et_la_charte_ne_le_voit_pas() {
     let nue_ = pire(&Piste { thermique: nue(), ..Piste::default() });
     let avec = pire(&Piste { thermique: Some(NUE_AVEC_PLAN.to_string()), ..Piste::default() });
-    let attendu = dt_etalement(3.0, 2.0, true, 0.035);
+    let attendu = dt_etalement(3.0, 2.0, true, 1.6);
     let e = 100.0 * (f(&avec["echauffement"]) - attendu) / attendu;
-    assert!(e.abs() < 1.0, "{:.4} K contre {attendu:.4} a la main ({e:.2} %)", f(&avec["echauffement"]));
+    assert!(e.abs() < 10.0, "{:.4} K contre {attendu:.4} en 2D ({e:.2} %)", f(&avec["echauffement"]));
     let rapport = f(&nue_["echauffement"]) / f(&avec["echauffement"]);
-    assert!(rapport > 2.5, "le plan ne refroidit que d'un facteur {rapport:.2}");
+    let attendu = dt_etalement(3.0, 2.0, true, 0.0) / dt_etalement(3.0, 2.0, true, 1.6);
+    assert!((rapport / attendu - 1.0).abs() < 0.10, "le plan refroidit d'un facteur {rapport:.2} au lieu de {attendu:.2}");
     assert!(
         (f(&nue_["echauffement_ipc2221"]) - f(&avec["echauffement_ipc2221"])).abs() < 1e-6,
         "la charte a bouge avec le plan : {:.4} contre {:.4}",
@@ -1179,9 +1214,10 @@ fn un_plan_de_cuivre_refroidit_et_la_charte_ne_le_voit_pas() {
 /// supposer que le stratifie n'evacue RIEN.
 ///
 /// La campagne IPC-2152 a mesure le contraire : le lamine conduit mieux que
-/// l'air calme, et une piste noyee est aussi bien refroidie -- a la face nue
-/// pres, qu'elle n'a plus. Le modele d'etalement doit donc les rendre
-/// VOISINES, quelques pour cent, et l'interne a peine plus chaude.
+/// l'air calme, et une piste noyee est au moins aussi bien refroidie : elle n'a
+/// plus sa face nue, mais la chaleur la quitte par ses DEUX cotes. Le modele
+/// doit donc les rendre VOISINES, l'interne un peu plus froide, comme les
+/// differences finies : 2,79 contre 3,12 K.m/W.
 #[test]
 fn la_charte_ecarte_les_couches_de_4_83_l_etalement_les_rapproche() {
     let ext = pire(&Piste { externe: true, thermique: nue(), ..Piste::default() });
@@ -1190,10 +1226,10 @@ fn la_charte_ecarte_les_couches_de_4_83_l_etalement_les_rapproche() {
     let attendu = 2.0f64.powf(1.0 / 0.44);
     assert!((charte - attendu).abs() / attendu < 0.02, "charte : rapport {charte:.3} au lieu de {attendu:.3}");
     let etal = f(&intr["echauffement"]) / f(&ext["echauffement"]);
-    assert!(1.0 < etal && etal < 1.15, "etalement : rapport {etal:.3}, hors de ]1 ; 1,15[");
-    // Et l'ecart doit valoir exactement la face nue qu'on a retiree.
+    let attendu = dt_etalement(3.0, 2.0, false, 0.0) / dt_etalement(3.0, 2.0, true, 0.0);
+    assert!((etal / attendu - 1.0).abs() < 0.02, "etalement : rapport {etal:.3} au lieu de {attendu:.3}");
     let attendu_int = dt_etalement(3.0, 2.0, false, 0.0);
-    assert!((f(&intr["echauffement"]) - attendu_int).abs() / attendu_int < 0.01, "interne : {:.4} K contre {attendu_int:.4} a la main", f(&intr["echauffement"]));
+    assert!((f(&intr["echauffement"]) - attendu_int).abs() / attendu_int < 0.02, "interne : {:.4} K contre {attendu_int:.4} en 2D", f(&intr["echauffement"]));
     println!(
         "charte x{charte:.2} (interne {:.1} K contre {:.1} K) ; etalement x{etal:.3} seulement ({:.2} K contre {:.2} K)",
         f(&intr["echauffement_ipc2221"]),
@@ -1282,8 +1318,13 @@ fn le_modele_thermique_se_nomme_et_nomme_son_successeur() {
     }
     assert!(!m.contains("0.80") && !m.contains("0,80"), "la phrase porte encore les cotes : {m:?}");
 
-    // Tout donne : plus aucun repli a signaler.
+    // Un plan dont la distance n'est pas donnee : c'est dit.
     let d = document(&piste(&Piste { thermique: Some(NUE_AVEC_PLAN.to_string()), ..Piste::default() }));
+    assert!(d["modele_thermique"].as_str().unwrap().contains("distance des pistes au plan"), "{:?}", d["modele_thermique"]);
+
+    // Tout donne : plus aucun repli a signaler.
+    let tout = NUE_AVEC_PLAN.replace('}', r#", "distance_plan": [0.2, null], "carte": [0, -20, 40, 20]}"#);
+    let d = document(&piste(&Piste { thermique: Some(tout), ..Piste::default() }));
     assert!(!d["thermique"]["replis"].vrai(), "{:?}", d["thermique"]["replis"]);
     assert!(!d["modele_thermique"].as_str().unwrap().contains("Supposé"), "{:?}", d["modele_thermique"]);
     println!("{}...", m.chars().take(64).collect::<String>());
@@ -1343,7 +1384,7 @@ fn l_echauffement_lui_ne_bouge_pas_avec_la_trame() {
     assert!((chartes[0] - charte).abs() / charte < 0.01, "charte : {:.3} K contre {charte:.3} a la main", chartes[0]);
     let attendu = dt_etalement(3.0, 1.0, true, 0.0);
     let e = 100.0 * (temperatures[0] - attendu) / attendu;
-    assert!(e.abs() < 1.0, "{:.3} K contre {attendu:.3} a la main", temperatures[0]);
+    assert!(e.abs() < 2.0, "{:.3} K contre {attendu:.3} en 2D", temperatures[0]);
     println!(
         "{:.3} K aux trois pas ({:.3} % d'ecart), contre {attendu:.3} a la main ; la charte, elle, en annonce {:.1}",
         temperatures[0],
@@ -1385,25 +1426,49 @@ fn composants(texte: &str) -> Result<Json, ErreurDC> {
     echauffement_composants(&j(texte))
 }
 
-/// Source = ilot : pas d'etalement, il reste 1 / (2hA + ailette), pose a la main.
+/// L'ilot et sa carte ronde, RESOLUS A PART en differences finies axisymetriques (cuivre 35 um, 1 W ; stratifie de
+/// 1,6 mm a 0,8 et 0,3 W/(m.K), h = 12 ; plan de 35 um) : l'ecart annonce est de -15 a +40 %.
 ///
-/// `attendu` est ce que rendait le banc Python avec scipy.special.k0 et k1 (scipy 1.18) :
-/// 2 / (h2 * A + 2 * pi * ks * x * k1(x) / k0(x)), x = 0.7725484040463791.
+/// L'ancien modele rendait 50 K pour les 174 de l'ilot de 20 mm2 au-dessus d'un plan a 1,6 mm.
 #[test]
-fn echauffement_d_un_composant_la_formule_posee_a_la_main() {
-    let r = composants(
-        r#"{"thermique": {"epaisseur_stratifie": 1.6, "k_stratifie": 0.8, "h_surface": 12},
-            "composants": [{"ref": "U1", "puissance_w": 2, "surface_mm2": 100, "source_mm2": 100, "cuivre_um": 35}]}"#,
-    )
-    .unwrap();
-    let r = &r["composants"][0];
-    let attendu = 167.03548775206798;
-    assert!(f(&r["r_etalement"]) == 0.0 && (f(&r["dT"]) - attendu).abs() < 1e-9 * attendu, "{r:?} {attendu}");
-    // ... et la meme formule, avec les K0 et K1 de la caisse
-    let (ks, h2, a_m2) = (0.8 * 1.6e-3, 24.0f64, 100e-6f64);
-    let x = (a_m2 / PI).sqrt() / (ks / h2).sqrt();
-    let ici = 2.0 / (h2 * a_m2 + 2.0 * PI * ks * x * (k1e(x) / k0e(x)));
-    assert!((ici - attendu).abs() < 1e-9 * attendu, "{ici} {attendu}");
+fn echauffement_d_un_composant_contre_les_differences_finies() {
+    // (ilot, source, carte en mm2, plan en mm ou 0, dT de reference)
+    for (a, s, carte, plan, attendu) in [
+        (20.0, 10.0, 900.0, 0.0, 239.0),
+        (20.0, 10.0, 900.0, 1.6, 174.0),
+        (100.0, 10.0, 10000.0, 0.0, 116.5),
+        (100.0, 10.0, 10000.0, 0.2, 34.5),
+        (100.0, 10.0, 10000.0, 1.6, 60.6),
+        (531.0, 20.0, 10000.0, 0.0, 53.6),
+        (531.0, 20.0, 10000.0, 1.6, 31.7),
+        (2500.0, 20.0, 10000.0, 0.0, 33.4),
+        (2500.0, 20.0, 10000.0, 0.2, 21.9),
+    ] {
+        let etaleur = if plan > 0.0 { 0.035 } else { 0.0 };
+        let plan_mm = if plan > 0.0 { format!(r#", "plan_mm": {plan:?}"#) } else { String::new() };
+        let r = composants(&format!(
+            r#"{{"thermique": {{"epaisseur_stratifie": 1.6, "k_stratifie": 0.8, "h_surface": 12, "cuivre_etaleur": {etaleur:?}}}, "carte_mm2": {carte:?},
+                 "composants": [{{"ref": "U1", "puissance_w": 1, "surface_mm2": {a:?}, "source_mm2": {s:?}, "cuivre_um": 35{plan_mm}}}]}}"#
+        ))
+        .unwrap();
+        let dt = f(&r["composants"][0]["dT"]);
+        println!("{a} mm2, plan a {plan} mm : {dt:.1} K contre {attendu} ({:+.0} %)", 100.0 * (dt / attendu - 1.0));
+        assert!((0.85..1.41).contains(&(dt / attendu)));
+    }
+}
+
+/// Des vias vers le plan refroidissent, jamais au-dela d'un ilot colle a son plan.
+#[test]
+fn echauffement_d_un_composant_les_vias_vers_le_plan_comptent() {
+    let dt = |plus: &str| {
+        let r = composants(&format!(
+            r#"{{"thermique": {{"epaisseur_stratifie": 1.6, "cuivre_etaleur": 0.035}},
+                 "composants": [{{"ref": "U1", "puissance_w": 1, "surface_mm2": 100, "source_mm2": 100, "cuivre_um": 35{plus}}}]}}"#
+        ));
+        f(&r.unwrap()["composants"][0]["dT"])
+    };
+    let (sans, avec, colle) = (dt(""), dt(r#", "vias_w_k": 0.05"#), dt(r#", "vias_w_k": 1000"#));
+    assert!(colle < avec && avec < 0.8 * sans, "{sans} {avec} {colle}");
 }
 
 /// Plus de cuivre ou un cuivre plus epais : plus froid ; deux fois la puissance : deux fois dT.
@@ -1567,6 +1632,74 @@ fn un_trou_de_plan_n_evide_que_son_net_un_trou_sans_net_evide_tout() {
     let r = document(&doc(""));
     assert!(!liste(&r["bornes"]).iter().any(|b| b["net"].as_str() == Some("VA")), "{:?}", r["bornes"]);
     println!("barreau intact : -{:.1} mV ; sans net, le trou l'evide", chute * 1e3);
+}
+
+/// La decoupe d'un plan n'evide que LUI (`trous`) : la piste du meme net qui la traverse garde son cuivre. En `trou`
+/// a part, l'ancienne forme, elle est coupee, et la charge au bout n'a plus de reference.
+#[test]
+fn la_decoupe_d_un_plan_laisse_la_piste_qui_la_traverse() {
+    let doc = |dans: &str, a_part: &str| {
+        format!(
+            r#"{{"format": "cao-sim-dc-1",
+                 "polygones": [{{"vertices": [[0, 0], [4, 0], [4, 4], [0, 4]], "couche": 0, "net": "VA", "epaisseur": 0.035}},
+                               {{"vertices": [[4, 0], [20, 0], [20, 4], [4, 4]], "couche": 0, "net": "VA", "epaisseur": 0.035{dans}}},
+                               {{"vertices": [[3, 1.5], [17, 1.5], [17, 2.5], [3, 2.5]], "couche": 0, "net": "VA", "epaisseur": 0.035}}{a_part}],
+                 "references": [{{"couche": 0, "net": "VA", "tension": 3.3, "boite": [0, 0, 0.2, 4]}}],
+                 "sources": [{{"couche": 0, "net": "VA", "courant": -1.0, "boite": [16.8, 1.5, 17, 2.5], "repere": "U2.VDD"}}],
+                 "pas": 0.1}}"#
+        )
+    };
+    let decoupe = "[[4, 0], [20, 0], [20, 4], [4, 4]]";
+    let r = document(&doc(&format!(r#", "trous": [{decoupe}]"#), ""));
+    // la piste de 4 a 16,8 mm, plus l'epanouissement dans le plan de gauche
+    let barreau = RESISTIVITE_CUIVRE * 12.8e-3 / (1e-3 * 35e-6);
+    let chute = f(&borne(&r, "U2.VDD")["chute"]);
+    assert!(barreau < chute && chute < 1.2 * barreau, "{chute} {barreau}");
+    let coupe = doc("", &format!(r#", {{"vertices": {decoupe}, "couche": 0, "net": "VA", "trou": true, "epaisseur": 0.035}}"#));
+    assert!(resoudre_document(&j(&coupe), None).is_err(), "l'ancienne forme a change de sens");
+}
+
+/// Une piste plus fine que la trame disparait du maillage. Sa charge etait alors rabattue sur le cuivre du net le plus
+/// proche, si loin soit-il : 30 mm, et 1,4 mV au lieu de 75. Le calcul refuse ; au bon pas, il rend la chute.
+#[test]
+fn une_piste_plus_fine_que_la_trame_est_dite() {
+    let doc = |pas: f64, w: f64| {
+        format!(
+            r#"{{"format": "cao-sim-dc-1",
+                 "polygones": [{{"vertices": [[0, 0], [10, 0], [10, 10], [0, 10]], "couche": 0, "net": "VA", "epaisseur": 0.035}},
+                               {{"vertices": [[10, 5.05], [40, 5.05], [40, {y:?}], [10, {y:?}]], "couche": 0, "net": "VA", "epaisseur": 0.035}}],
+                 "references": [{{"couche": 0, "net": "VA", "tension": 3.3, "boite": [0, 0, 0.6, 10]}}],
+                 "sources": [{{"couche": 0, "net": "VA", "courant": -0.5, "boite": [39.8, 5.05, 40, {y:?}], "repere": "U2.VDD"}}],
+                 "pas": {pas:?}}}"#,
+            y = 5.05 + w
+        )
+    };
+    let e = resoudre_document(&j(&doc(0.5, 0.2)), None).expect_err("la charge a ete rabattue sur le plan");
+    assert!(e.message.contains("U2.VDD") && e.conseil.contains("pas"), "{} {}", e.message, e.conseil);
+    let averti = |r: &Json| liste(&r["avertissements"]).iter().any(|a| a.as_str().unwrap().contains("4 carreaux"));
+    let r = document(&doc(0.1, 0.2));
+    assert!(averti(&r), "deux carreaux de large, sans un mot : {:?}", r["avertissements"]);
+    let r = document(&doc(0.05, 0.2));
+    let (chute, main) = (f(&borne(&r, "U2.VDD")["chute"]), 0.5 * RESISTIVITE_CUIVRE * 30e-3 / (0.2e-3 * 35e-6));
+    assert!(!averti(&r) && (chute / main - 1.0).abs() < 0.05, "{chute} {main} {:?}", r["avertissements"]);
+}
+
+/// Un via sans net entre le cuivre de deux nets : le relier serait un court-circuit. Entre deux couches du meme, il
+/// relie. Et une epaisseur de cuivre negative est refusee.
+#[test]
+fn un_via_sans_net_ne_joint_pas_deux_nets() {
+    let doc = |net: &str, ep: f64| {
+        format!(
+            r#"{{"polygones": [{{"vertices": [[0, 0], [10, 0], [10, 1], [0, 1]], "couche": 0, "net": "VA", "epaisseur": {ep:?}}},
+                              {{"vertices": [[0, 0], [10, 0], [10, 1], [0, 1]], "couche": 1, "net": "{net}", "epaisseur": 0.035}}],
+                "references": [{{"couche": 0, "net": "VA", "tension": 3.3, "boite": [0, 0, 0.2, 1]}}, {{"couche": 1, "net": "{net}", "tension": 3.3, "boite": [0, 0, 0.2, 1]}}],
+                "sources": [{{"couche": 0, "net": "VA", "courant": -1.0, "boite": [9.8, 0, 10, 1]}}],
+                "vias": [{{"x": 9, "y": 0.5, "couche_a": 0, "couche_b": 1, "percage": 0.3}}], "pas": 0.1}}"#
+        )
+    };
+    assert_eq!(document(&doc("VB", 0.035))["n_vias"].as_i64(), Some(0));
+    assert_eq!(document(&doc("VA", 0.035))["n_vias"].as_i64(), Some(1));
+    assert!(resoudre_document(&j(&doc("VA", -0.035)), None).is_err());
 }
 
 /// Un morceau de VB que rien ne relie et qui ne porte rien : tenu a sa

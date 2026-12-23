@@ -19,15 +19,15 @@
    L'INDUCTANCE EST CELLE DU MOTEUR DE BOUCLES (rust/rf_reseau/src/boucles.rs) :
    la boucle est découpée en morceaux droits — pistes, corps de composant,
    vias —, z au-dessus du plan de référence, et L est la somme des selfs et
-   mutuelles partielles (Neumann, forme exacte pour deux morceaux parallèles),
-   plus celles de l'IMAGE de chaque morceau dans le plan : c'est le plan qui
+   mutuelles partielles (Neumann, les pistes prises avec leur largeur), plus
+   celles de l'IMAGE de chaque morceau dans le plan : c'est le plan qui
    referme la boucle, et sa hauteur qui fixe L. Le calcul tourne ici, à chaque
    image, pour répondre pendant qu'on déplace la capa ; « Vérifier au serveur »
    envoie les mêmes morceaux à /api/boucles — le moteur de référence —, puis
    relance l'analyse de carte pour le verdict « decouplage » (résonance, λ/40).
 
    LA COPIE JS EST TENUE AU CHIFFRE PRÈS : la piste de référence vaut
-   3,3667 nH dans `boucles::essais` (Rust) et dans test/essais-controles.js. Toucher l'une
+   3,4661 nH dans `boucles::essais` (Rust) et dans test/essais-controles.js. Toucher l'une
    sans l'autre fait tomber un des deux essais.
    ========================================================================== */
 const BCL={vias:true, pistes:true, anim:true, serveurL:null, diag:null,
@@ -55,7 +55,7 @@ function bclDeclarerRail(net){
   if(typeof hint==="function")hint("Net "+net+" rattaché à la classe "+cl.name+
     " : il compte maintenant comme rail. La classe porte aussi des règles de largeur (Règles) ; Ctrl+Z annule.");
 }
-const BCL_MU0_4PI=1e-7, BCL_EP_CU=0.035;
+const BCL_MU0_4PI=1e-7, BCL_EP_CU=0.035, BCL_RGM=0.2235; // rayon géométrique moyen d'un ruban, en part de w + t
 const BCL_GL_X=[-0.9324695142031519,-0.6612093864662645,-0.2386191860831969,0.2386191860831969,0.6612093864662645,0.9324695142031519];
 const BCL_GL_W=[0.17132449237917027,0.3607615730481387,0.46791393457269104,0.46791393457269104,0.3607615730481387,0.17132449237917027];
 
@@ -65,7 +65,7 @@ function bclGrover(u,d){ return u*Math.asinh(u/d)-Math.sqrt(u*u+d*d); }
 function bclMutPar(z1,z2,z3,z4,d){
   return BCL_MU0_4PI*(bclGrover(z4-z1,d)+bclGrover(z3-z2,d)-bclGrover(z4-z2,d)-bclGrover(z3-z1,d));
 }
-/* bobines::_neumann pour un segment contre un segment : Gauss-Legendre à 6 points. */
+/* bobines::_neumann pour deux segments éloignés : Gauss-Legendre à 6 points. */
 function bclNeumann(a,b){
   let s=0;
   for(let i=0;i<6;i++){
@@ -78,44 +78,85 @@ function bclNeumann(a,b){
   let dot=0;for(let k=0;k<3;k++)dot+=(a.q[k]-a.p[k])*(b.q[k]-b.p[k]);
   return BCL_MU0_4PI*a.w*b.w*dot*s;
 }
+/* boucles::dgm : la distance géométrique moyenne de deux rubans à plat, de
+   largeurs wa et wb, décalés de x à plat et de h en hauteur. */
+function bclDgm(wa,wb,x,h){
+  const d=Math.hypot(x,h);
+  if(wa*wb<=0||d>5*(wa+wb))return d;
+  const g=u=>{const d2=u*u+h*h;return d2<=0?0:(u*u-h*h)/4*Math.log(d2)-0.75*u*u+(h>0?u*h*Math.atan(u/h):0);};
+  const s=(wa+wb)/2, t=(wa-wb)/2;
+  return Math.exp((g(x+s)-g(x+t)-g(x-t)+g(x-s))/(wa*wb));
+}
+/* boucles::integrer : l'intervalle est coupé en deux tant que les moitiés ne
+   redonnent pas le tout. */
+function bclGauss(f,a,b){
+  let s=0;for(let k=0;k<6;k++)s+=BCL_GL_W[k]*f(0.5*(a+b+(b-a)*BCL_GL_X[k]));
+  return 0.5*(b-a)*s;
+}
+function bclIntegrer(f,a,b,tout,prof){
+  const m=0.5*(a+b), g=bclGauss(f,a,m), d=bclGauss(f,m,b);
+  if(!prof||Math.abs(g+d-tout)<=1e-4*Math.abs(g+d))return g+d;
+  return bclIntegrer(f,a,m,g,prof-1)+bclIntegrer(f,m,b,d,prof-1);
+}
 function bclImage(m){ return {p:[m.p[0],m.p[1],-m.p[2]], q:[m.q[0],m.q[1],-m.q[2]], r:m.r, w:-m.w}; }
+/* boucles::mutuelle : exacte le long du plus long des deux (asinh), sommée le
+   long de l'autre ; la distance est celle des RUBANS, pas celle des axes. */
 function bclMutuelle(a,b){
-  const ua=a.q.map((v,k)=>v-a.p[k]), ub=b.q.map((v,k)=>v-b.p[k]);
-  const la=Math.hypot(...ua), lb=Math.hypot(...ub);
+  const sous=(p,q)=>[p[0]-q[0],p[1]-q[1],p[2]-q[2]], scal=(p,q)=>p[0]*q[0]+p[1]*q[1]+p[2]*q[2];
+  let ua=sous(a.q,a.p), ub=sous(b.q,b.p), la=Math.hypot(ua[0],ua[1],ua[2]), lb=Math.hypot(ub[0],ub[1],ub[2]);
   if(la<1e-12||lb<1e-12)return 0;
-  const e=ua.map(v=>v/la), f=ub.map(v=>v/lb);
-  const cr=Math.hypot(e[1]*f[2]-e[2]*f[1],e[2]*f[0]-e[0]*f[2],e[0]*f[1]-e[1]*f[0]);
+  if(la>lb){[a,b]=[b,a];[ua,ub]=[ub,ua];[la,lb]=[lb,la];}
+  const e=ub.map(v=>v/lb), cos=scal(ua,e)/la;
+  if(Math.abs(cos)<1e-9)return 0;
+  const large=m=>Math.abs(m.q[2]-m.p[2])<1e-12?m.r/BCL_RGM:0;
+  const wa=large(a), wb=large(b), rmin=Math.max(a.r,b.r);
+  const vu=x=>{
+    const v=sous(x,b.p), s=scal(v,e);
+    return [s,Math.max(bclDgm(wa,wb,Math.hypot(v[0]-s*e[0],v[1]-s*e[1]),Math.abs(v[2]-s*e[2])),rmin)];
+  };
+  const cr=Math.hypot(ua[1]*e[2]-ua[2]*e[1],ua[2]*e[0]-ua[0]*e[2],ua[0]*e[1]-ua[1]*e[0])/la;
   if(cr<1e-9){
-    const v=b.p.map((x,k)=>x-a.p[k]), z3=v[0]*e[0]+v[1]*e[1]+v[2]*e[2];
-    const z4=(b.q[0]-a.p[0])*e[0]+(b.q[1]-a.p[1])*e[1]+(b.q[2]-a.p[2])*e[2];
-    const d=Math.max(Math.hypot(v[0]-z3*e[0],v[1]-z3*e[1],v[2]-z3*e[2]),a.r,b.r);
-    return a.w*b.w*bclMutPar(0,la,z3,z4,d);
+    const [s1,d]=vu(a.p);
+    return a.w*b.w*bclMutPar(0,lb,s1,vu(a.q)[0],d);
   }
-  return bclNeumann(a,b);
+  const loin=[0,1,2].map(k=>0.5*(a.p[k]+a.q[k]-b.p[k]-b.q[k]));
+  if(Math.hypot(loin[0],loin[1],loin[2])>2*(la+lb))return bclNeumann(a,b);
+  const f=t=>{
+    const [s,d]=vu([a.p[0]+t*ua[0],a.p[1]+t*ua[1],a.p[2]+t*ua[2]]);
+    return Math.asinh((lb-s)/d)+Math.asinh(s/d);
+  };
+  return BCL_MU0_4PI*a.w*b.w*cos*la*bclIntegrer(f,0,1,bclGauss(f,0,1),12);
 }
 /* Les morceaux en mm, {a:[x,y,z], b:[x,y,z], largeur | rayon} — le format
    de /api/boucles. Rend L (H) et ses trois parts. */
 function bclLBoucle(morceaux, plan){
   const ms=morceaux.map(m=>({p:m.a.map(v=>v*1e-3), q:m.b.map(v=>v*1e-3), w:1,
-    r:Math.max(m.rayon>0?m.rayon:0.2235*((m.largeur>0?m.largeur:0.25)+BCL_EP_CU),1e-3)*1e-3}));
+    r:Math.max(m.rayon>0?m.rayon:BCL_RGM*((m.largeur>0?m.largeur:0.25)+BCL_EP_CU),1e-3)*1e-3}));
   let propre=0, mutu=0, pl=0;
   for(let i=0;i<ms.length;i++){
     const a=ms[i], l=Math.hypot(a.q[0]-a.p[0],a.q[1]-a.p[1],a.q[2]-a.p[2]);
     if(l>1e-12)propre+=bclMutPar(0,l,0,l,a.r);
-    for(let j=0;j<ms.length;j++){
-      if(j!==i)mutu+=bclMutuelle(a,ms[j]);
-      if(plan)pl+=bclMutuelle(a,bclImage(ms[j]));
+    /* chaque paire une fois : M(i,j) = M(j,i), l'image aussi */
+    for(let j=i;j<ms.length;j++){
+      const n=j===i?1:2;
+      if(j!==i)mutu+=n*bclMutuelle(a,ms[j]);
+      if(plan)pl+=n*bclMutuelle(a,bclImage(ms[j]));
     }
   }
   return {L:propre+mutu+pl, propre, mutu, plan:pl};
 }
-/* Une chaîne de points à hauteur z, en morceaux. */
+/* Une chaîne de points à hauteur z, en morceaux. Un point qui porte `w` donne la
+   largeur du tronçon qui y arrive (bclChemin) ; les autres prennent `largeur`. */
 function bclChaine(pts,z,largeur){
   const out=[];
   for(let i=1;i<pts.length;i++)
     if(Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y)>1e-6)
-      out.push({a:[pts[i-1].x,pts[i-1].y,z], b:[pts[i].x,pts[i].y,z], largeur});
+      out.push({a:[pts[i-1].x,pts[i-1].y,z], b:[pts[i].x,pts[i].y,z], largeur:pts[i].w||largeur});
   return out;
+}
+/* La chaîne parcourue dans l'autre sens : la largeur reste à son tronçon. */
+function bclInverse(pts){
+  return pts.map((p,i)=>({x:p.x,y:p.y,w:i+1<pts.length?pts[i+1].w:undefined})).reverse();
 }
 /* LE CUIVRE RÉEL D'UN NET SUR UNE COUCHE : le remplissage des zones, isolements
    retirés (`zoneMask`), plus ses pastilles, pistes et vias. Rend « ce point
@@ -205,18 +246,18 @@ const BCL_COUL=["#49c07a","#e0a63c","#e8564a"];
 /* Le chemin le plus court par les pistes du net, d'une pastille à l'autre.
    Les nœuds sont les bouts de piste, sans la couche : un via les relie, et
    deux pistes de couches différentes qui finissent au même point sans via
-   sont rares. null si le net ne relie pas les deux pastilles par des pistes.
+   sont rares. Chaque point rend la largeur `w` de la piste qui y mène. null si le net ne relie pas les deux pastilles par des pistes.
    shortcut: un arc compte pour sa corde dans le dessin et l'aire. */
 function bclChemin(net, pa, pb){ /* pb : une pastille, ou une liste (la première atteinte) */
   const pistes=S.tracks.filter(t=>t.net===net);
   if(!pistes.length)return null;
   const cle=(x,y)=>Math.round(x*1000)+","+Math.round(y*1000);
   const adj=new Map(), pos=new Map();
-  const lien=(a,b,d)=>{(adj.get(a)||adj.set(a,[]).get(a)).push([b,d]);};
+  const lien=(a,b,d,w)=>{(adj.get(a)||adj.set(a,[]).get(a)).push([b,d,w]);};
   for(const t of pistes){
     const a=cle(t.x1,t.y1), b=cle(t.x2,t.y2), d=trkLen(t);
     pos.set(a,{x:t.x1,y:t.y1}); pos.set(b,{x:t.x2,y:t.y2});
-    lien(a,b,d); lien(b,a,d);
+    lien(a,b,d,t.w); lien(b,a,d,t.w);
   }
   const dans=q=>[...pos.keys()].filter(k=>{const p=pos.get(k);return padDist(p.x,p.y,q)<=1e-3;});
   const dep=dans(pa), arr=new Set([].concat(pb).flatMap(dans));
@@ -229,12 +270,12 @@ function bclChemin(net, pa, pb){ /* pb : une pastille, ou une liste (la premièr
     if(u===null)return null;
     if(arr.has(u)){
       const out=[];
-      for(let k=u;k!=null;k=prec.get(k))out.unshift(pos.get(k));
+      for(let k=u;k!=null;){const v=prec.get(k);out.unshift(Object.assign({w:v&&v.w},pos.get(k)));k=v&&v.k;}
       return out;
     }
     faits.add(u);
-    for(const [v,d] of adj.get(u)||[])
-      if(du+d<(dd.has(v)?dd.get(v):Infinity)){dd.set(v,du+d);prec.set(v,u);}
+    for(const [v,d,w] of adj.get(u)||[])
+      if(du+d<(dd.has(v)?dd.get(v):Infinity)){dd.set(v,du+d);prec.set(v,{k:u,w});}
   }
 }
 
@@ -280,8 +321,10 @@ function bclDecouplages(){
        sans passer par un via */
     const coulee=!piste&&cuivre&&padLayers(ci,bg).includes(couche)?bclCheminCuivre(cuivre,c.g,[bg],[3,BCL_VIA_LOIN],0.2):null;
     const retour=piste||(coulee&&coulee.pts.slice(1,-1));
-    const w=S.tracks.find(t=>t.net===c.p.net)?.w||0.25;
-    const g=dpStripGeom(couche), z=g.h+g.t/2;
+    /* chaque piste du chemin porte sa largeur ; hors piste, celle de l'arrivée à la capa */
+    const w=(aller&&aller[aller.length-1].w)||0.25;
+    /* z : la face du cuivre côté plan, là où le courant coule en haute fréquence */
+    const g=dpStripGeom(couche), z=g.h;
     /* broche VCC → piste → capa (son corps) → masse → broche GND → le CI referme */
     const tete=[{x:bp.x,y:bp.y}].concat(aller||[],[{x:c.p.x,y:c.p.y},{x:c.g.x,y:c.g.y}]);
     const k=bclPlanVoisin(couche), kv=k==null?couche:k;
@@ -294,7 +337,7 @@ function bclDecouplages(){
     /* LA MÊME LISTE SERT AU CALCUL ET AU DESSIN : ce qui est tracé est ce qui
        est chiffré, vias compris */
     const parLePlan=(vc,vi)=>{
-      const desc=tete.concat(vc.chemin,[pt(vc)]), rem=[pt(vi)].concat(vi.chemin.slice().reverse(),[pt(bg)]);
+      const desc=tete.concat(vc.chemin,[pt(vc)]), rem=[pt(vi)].concat(bclInverse(vi.chemin),[pt(bg)]);
       return {trace:[{ou:"cu",pts:desc},{ou:"plan",pts:[pt(vc),pt(vi)]},{ou:"cu",pts:rem}], vias:[vc,vi],
         morceaux:bclChaine(desc,z,w)
           .concat([{a:[vc.x,vc.y,z],b:[vc.x,vc.y,0],rayon:vc.r},{a:[vi.x,vi.y,0],b:[vi.x,vi.y,z],rayon:vi.r}],
@@ -551,7 +594,7 @@ function bclPistes(pistes){ // sans argument : la sélection
   for(const [net,ts] of parNet){
     const adj=new Map();
     for(const t of ts)for(const k of [cle(t.x1,t.y1),cle(t.x2,t.y2)])(adj.get(k)||adj.set(k,[]).get(k)).push(t);
-    const faits=new Set(), troncons=[];
+    const faits=new Set(), troncons=[], amene=new Map(); // bout de piste → {x: le tronçon qui y mène, d: la longueur depuis le départ}
     /* LE SENS : depuis la pastille du pilote quand on le connaît (le bout de
        piste le plus proche d'elle), sinon depuis un bout libre */
     const pil=bclPilote(net);
@@ -563,6 +606,7 @@ function bclPistes(pistes){ // sans argument : la sélection
     const departs=(depPil?[depPil]:[]).concat([...adj.keys()].filter(k=>adj.get(k).length===1),[...adj.keys()]);
     for(const k0 of departs){
       const file=[k0];
+      if(!amene.has(k0))amene.set(k0,{x:null,d:0});
       while(file.length){
         const k=file.shift();
         for(const t of adj.get(k)){
@@ -579,8 +623,10 @@ function bclPistes(pistes){ // sans argument : la sélection
             if(der&&(der.ref&&der.ref.k)===(r&&r.k))der.b=q.b;else parts.push(q);
           }
           for(const q of parts)q.h=q.ref?dpDiBetween(t.l,q.ref.k).t:0;
-          troncons.push({t,a,b,len,parts,kRef});
-          file.push(cle(b.x,b.y));
+          const x={t,a,b,len,parts,kRef}, kb=cle(b.x,b.y);
+          troncons.push(x);
+          if(!amene.has(kb))amene.set(kb,{x,d:amene.get(k).d+len});
+          file.push(kb);
         }
       }
     }
@@ -595,13 +641,17 @@ function bclPistes(pistes){ // sans argument : la sélection
       couches.set(c,(couches.get(c)||0)+l);
     }
     hMoy=sous>0?hMoy/sous:0;
-    /* L DE LA LIAISON : les tronçons à leur hauteur au-dessus du plan, fermés
-       aux deux bouts par une descente au plan. Seulement si le plan est sous
-       toute la piste : sinon la boucle n'est plus fermée par lui. */
-    let L=0, morceaux=[];
+    /* L DE LA LIAISON : du départ au bout le plus loin, à leur hauteur au-dessus
+       du plan, fermés aux deux bouts par une descente au plan. Un net en T n'est
+       pas une chaîne : ses branches ne portent pas le même courant l'une après
+       l'autre. Seulement si le plan est sous toute la piste : sinon la boucle
+       n'est plus fermée par lui. */
+    let L=0, morceaux=[], chemin=[];
     if(troncons.length&&!(sans>0.05)){
-      morceaux=troncons.map(x=>({a:[x.a.x,x.a.y,hMoy],b:[x.b.x,x.b.y,hMoy],largeur:x.t.w}));
-      const deb=troncons[0].a, fin=troncons[troncons.length-1].b;
+      let loin=[...amene.values()].reduce((m,q)=>q.d>m.d?q:m);
+      for(;loin.x;loin=amene.get(cle(loin.x.a.x,loin.x.a.y)))chemin.unshift(loin.x);
+      morceaux=chemin.map(x=>({a:[x.a.x,x.a.y,hMoy],b:[x.b.x,x.b.y,hMoy],largeur:x.t.w}));
+      const deb=chemin[0].a, fin=chemin[chemin.length-1].b;
       morceaux.unshift({a:[deb.x,deb.y,0],b:[deb.x,deb.y,hMoy],rayon:0.15});
       morceaux.push({a:[fin.x,fin.y,hMoy],b:[fin.x,fin.y,0],rayon:0.15});
       L=bclLBoucle(morceaux,true).L;
@@ -647,7 +697,7 @@ function bclPistes(pistes){ // sans argument : la sélection
     out.push({type:"piste", cle:"piste:"+net, net, troncons, len:long, h:hMoy, sans, sous, coupures,
               pilote:pil,
               ref:[...couches].sort((p,q)=>q[1]-p[1]).map(c=>c[0]).join(" + "),
-              plan:sous>0&&!(sans>0.05), morceaux, L,
+              plan:sous>0&&!(sans>0.05), morceaux, L, branches:chemin.length>0&&chemin.length<troncons.length,
               milieu:{x:(plusLong.a.x+plusLong.b.x)/2,y:(plusLong.a.y+plusLong.b.y)/2}});
   }
   return out;
@@ -817,7 +867,8 @@ function bclCiblePoser(){
    ici à chaque image de l'animation. */
 function bclCalcul(){
   const m=bclMode();
-  const cle=[S.ver,S.sel.tracks.size,S.sel.vias.size,m,BCL.pistes,BCL.cible?BCL.cible.nom:"",connGelee(),(typeof simRefSet==="function"?[...simRefSet()].join(","):"")].join("|");
+  const ids=s=>[...s].map(o=>o.id).join(",");
+  const cle=[S.ver,ids(S.sel.tracks),ids(S.sel.vias),m,BCL.pistes,BCL.cible?BCL.cible.nom:"",connGelee(),(typeof simRefSet==="function"?[...simRefSet()].join(","):"")].join("|");
   if(BCL.cle===cle&&BCL.res)return BCL.res;
   BCL.cle=cle;
   BCL.res={dec:m==="dec"?padsFiges(bclDecouplages):[], pistes:m==="retour"&&BCL.pistes?bclPistes():[]};
@@ -959,7 +1010,7 @@ function bclTrace(c,dpr){
     const titre=(b.net||"(sans net)")+" · "+bclNb(b.len,1)+" mm";
     bclEtiquette(c,dpr,b.milieu.x,b.milieu.y,!b.troncons.some(x=>bclSurvol([x.a,x.b]))?[titre]:[titre,pil].concat(
       b.sous>0?["retour sur "+b.ref+", h "+bclNb(b.h,2)+" mm : 80 % dans ±"+bclNb(BCL_ETALEMENT*b.h,2)+" mm"]:[],
-      b.plan?["L boucle ≈ "+bclNb(b.L*1e9,2)+" nH"]:[],
+      b.plan?["L boucle ≈ "+bclNb(b.L*1e9,2)+" nH"+(b.branches?" (jusqu'au bout le plus loin)":"")]:[],
       b.sans>0.05?[(b.sous>0?bclNb(b.sans,1)+" mm sans plan dessous":"aucun plan dessous")+
         (b.coupures.some(cp=>cp.detour)?" : le retour contourne (orange)":b.coupures.some(cp=>cp.auBout)?" : au bout du net, rien à contourner":" : aucun chemin dans le cuivre à 40 mm, le retour passe par un autre plan")]:[],
       ["signal → jaune · retour ← bleu"]),

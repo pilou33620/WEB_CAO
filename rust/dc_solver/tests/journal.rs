@@ -12,7 +12,7 @@ fn le_journal_dit_ou_on_en_est() {
     let mut lignes = Vec::new();
     let mut journal = |t: &str| lignes.push(t.to_string());
     resoudre_document(&doc, Some(&mut journal)).unwrap();
-    // les durees mises a part, ce qu'ecrit dc_solver.py 2.3.0 pour ce document
+    // les durees mises a part, ce qu'ecrivait dc_solver.py 2.3.0 pour ce document ; 0,66 degre alors, sans la constriction
     let sans_duree: Vec<&str> = lignes
         .iter()
         .map(|l| match (l.rfind(" ("), l.rfind(", ")) {
@@ -28,7 +28,7 @@ fn le_journal_dit_ou_on_en_est() {
         "  dc : gradient conjugue : converge",
         "  dc : culs-de-sac : 0 morceau(x) sans issue, le pire via y porte 0 A",
         "  dc : densite et echauffement : modele 'etalement', 1 couche(s) exterieure(s)",
-        "  dc : termine : 1000 noeuds, 0 via(s) relies, chute max 4.88 mV, 0.66 degres",
+        "  dc : termine : 1000 noeuds, 0 via(s) relies, chute max 4.88 mV, 0.77 degres",
     ]);
     assert!(lignes.iter().all(|l| l.ends_with('\n')));
 }
