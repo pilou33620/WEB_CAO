@@ -10,7 +10,7 @@
 //!
 //! Une erreur (`Err`) porte le message de l'exception que Python levait.
 
-use crate::pattern_recognition::{cherche, est_masse};
+use crate::pattern_recognition::{cherche, est_alimentation, est_masse};
 use crate::py::{self, elements, flottant, get, get_opt, nom_type, objet, sans_attribut, textes, Json, Objet};
 use regex::Regex;
 use std::collections::HashMap;
@@ -22,10 +22,6 @@ macro_rules! rx {
     };
 }
 
-rx!(RE_POWER_NET, r"(?i)VCC|VDD|VEE|VBAT|3V3|3\.3V|5V|12V|\bPWR\b|AVCC|DVCC|\+V");
-// « 0V » seul, pas le 0V de 10V / 20V : ces rails ne sont pas des masses
-// (_RE_GROUND_NET : le même motif que celui des motifs du schéma, `est_masse`)
-
 // Préfixes de repères pour la classification par tiers. Le préfixe doit être
 // suivi d'un chiffre (ou finir le repère) : LED1 n'est pas une inductance L,
 // TRANS1 n'est pas un transistor T.
@@ -35,6 +31,9 @@ rx!(RE_TIER_ANCHOR, r"(?i)^(?:J|P|CONN|USB|SMA|HEADER|H|MH|TP)(?:\d|\n?\z)");
 rx!(RE_TIER_SEMI_FIXED, r"(?i)^(?:U|IC|VR|REG|Q|T)(?:\d|\n?\z)");
 rx!(RE_TIER_FLEXIBLE, r"(?i)^(?:Y|X|OSC|K|RLY|L|TRANS)(?:\d|\n?\z)");
 rx!(RE_REF_CAPA, r"(?i)^C\d");
+// Les circuits intégrés, comme l'audit de carte les lit : ni transistor, ni connecteur
+rx!(RE_REF_CI, r"(?i)^(?:U|IC|VR|REG)(?:\d|\n?\z)");
+rx!(RE_REF_PAS_CI, r"(?i)^(?:CN|X|C|R[NPA]?|L|D|Q|T|F|FB|K|Y|SW)\d"); // 8 pastilles ou plus sans être un CI
 
 fn pas_un_texte(v: &Json) -> String {
     format!("expected string or bytes-like object, got '{}'", nom_type(v))
@@ -301,11 +300,13 @@ struct PastilleAlim<'a> {
     y: f64,
 }
 
-/// Analyse la proximité des condensateurs de découplage par rapport aux CI.
+/// Analyse le découplage des circuits intégrés, circuit par circuit et rail par rail.
 ///
-/// Détecte les CI (U..., IC... ou >= 4 broches) et les condensateurs (C... avec <= 3 broches).
-/// Pour chaque condensateur relié à un rail d'alimentation VCC/3V3/etc.,
-/// cherche la broche d'alimentation de CI la plus proche sur le même net.
+/// On part des broches d'alimentation des CI (U, IC, VR, REG, ou 8 pastilles et plus hors
+/// connecteurs) : chacune cherche le condensateur le plus proche entre SON rail et la masse, et
+/// la broche la plus mal servie juge le rail. Un rail sans condensateur est non conforme
+/// (`cap_ref` et `dist_mm` nuls). Sans circuit alimenté, il n'y a rien à juger : `conform_pct`
+/// est nul, pas 0 ni 100 %.
 pub fn analyser_decouplage(footprints: &[Json], distance_cible_mm: f64) -> Result<Json, String> {
     let mut ic_power_pads: Vec<PastilleAlim> = Vec::new();
     let mut cap_power_pads: Vec<PastilleAlim> = Vec::new();
@@ -320,13 +321,16 @@ pub fn analyser_decouplage(footprints: &[Json], distance_cible_mm: f64) -> Resul
         };
         let ref_ = repere(fp)?;
 
-        let is_ic = cherche(&RE_TIER_SEMI_FIXED, ref_) || nb_pads >= 8;
         let is_cap = cherche(&RE_REF_CAPA, ref_) && nb_pads <= 3;
+        let is_ic = cherche(&RE_REF_CI, ref_)
+            || (nb_pads >= 8 && !cherche(&RE_TIER_ANCHOR, ref_) && !cherche(&RE_REF_PAS_CI, ref_));
 
+        let (mut rails, mut a_la_masse) = (Vec::new(), false);
         for pad in elements(pads)? {
             let Some(net) = get_opt(pad, "net")?.filter(|n| n.vrai()) else { continue };
             let net = net.as_str().ok_or_else(|| pas_un_texte(net))?;
-            if cherche(&RE_POWER_NET, net) && !est_masse(net) {
+            a_la_masse |= est_masse(net);
+            if est_alimentation(net) {
                 let x = match get_opt(pad, "x")? {
                     Some(x) => flottant(x)?,
                     None => coord(fp, "x", 0.0)?,
@@ -335,64 +339,55 @@ pub fn analyser_decouplage(footprints: &[Json], distance_cible_mm: f64) -> Resul
                     Some(y) => flottant(y)?,
                     None => coord(fp, "y", 0.0)?,
                 };
-                let pad_info = PastilleAlim { ref_, net, x, y };
-                if is_ic {
-                    ic_power_pads.push(pad_info);
-                } else if is_cap {
-                    cap_power_pads.push(pad_info);
+                rails.push(PastilleAlim { ref_, net, x, y });
+            }
+        }
+        if is_ic {
+            ic_power_pads.extend(rails);
+        } else if is_cap && a_la_masse {
+            cap_power_pads.extend(rails);
+        }
+    }
+
+    // (circuit, rail) -> sa broche la plus mal servie et le condensateur le plus proche d'elle
+    let mut rang: HashMap<(&str, &str), usize> = HashMap::new();
+    let mut servis: Vec<(&PastilleAlim, Option<(f64, &PastilleAlim)>)> = Vec::new();
+    for ic in &ic_power_pads {
+        // le premier des plus proches
+        let cap = cap_power_pads.iter().filter(|c| c.net == ic.net).map(|c| (py::hypot(c.x - ic.x, c.y - ic.y), c)).reduce(|m, c| if c.0 < m.0 { c } else { m });
+        match rang.get(&(ic.ref_, ic.net)) {
+            None => {
+                rang.insert((ic.ref_, ic.net), servis.len());
+                servis.push((ic, cap));
+            }
+            Some(&i) => {
+                if cap.map(|c| c.0) > servis[i].1.map(|c| c.0) {
+                    servis[i] = (ic, cap);
                 }
             }
         }
     }
 
-    if cap_power_pads.is_empty() || ic_power_pads.is_empty() {
-        return Ok(objet([
-            ("mean_dist_mm", Json::Nul),
-            ("conform_pct", if cap_power_pads.is_empty() { 100.0 } else { 0.0 }.into()),
-            ("total_caps_decouplage", cap_power_pads.len().into()),
-            ("details", Json::Liste(vec![])),
-        ]));
-    }
-
-    let mut details = Vec::new();
-    let mut distances = Vec::new();
-
-    for cap in &cap_power_pads {
-        // Cherche le CI sur le même net le plus proche
-        // min(candidats, key=...) : le premier des plus proches
-        let Some((dist, plus_proche)) = ic_power_pads
-            .iter()
-            .filter(|ic| ic.net == cap.net)
-            .map(|ic| (py::hypot(cap.x - ic.x, cap.y - ic.y), ic))
-            .reduce(|m, c| if c.0 < m.0 { c } else { m })
-        else {
-            continue;
-        };
-        distances.push(dist);
-
-        details.push(objet([
-            ("cap_ref", cap.ref_.into()),
-            ("ic_ref", plus_proche.ref_.into()),
-            ("net", cap.net.into()),
-            ("dist_mm", py::round(dist, 2).into()),
-            ("conforme", (dist <= distance_cible_mm).into()),
-            ("cap_pos", Json::Liste(vec![py::round(cap.x, 2).into(), py::round(cap.y, 2).into()])),
-            ("ic_pos", Json::Liste(vec![py::round(plus_proche.x, 2).into(), py::round(plus_proche.y, 2).into()])),
-        ]));
-    }
-
-    let (mean_d, pct) = if distances.is_empty() {
-        (Json::Nul, 100.0)
-    } else {
-        let n = distances.len() as f64;
-        let conformes = distances.iter().filter(|d| **d <= distance_cible_mm).count() as f64;
-        (py::round(py::sum(distances.iter().copied()) / n, 2).into(), py::round((conformes / n) * 100.0, 1))
-    };
+    let position = |p: &PastilleAlim| Json::Liste(vec![py::round(p.x, 2).into(), py::round(p.y, 2).into()]);
+    let details: Vec<Json> = servis.iter().map(|(ic, cap)| {
+        objet([
+            ("cap_ref", cap.map_or(Json::Nul, |c| c.1.ref_.into())),
+            ("ic_ref", ic.ref_.into()),
+            ("net", ic.net.into()),
+            ("dist_mm", cap.map_or(Json::Nul, |c| py::round(c.0, 2).into())),
+            ("conforme", cap.is_some_and(|c| c.0 <= distance_cible_mm).into()),
+            ("cap_pos", cap.map_or(Json::Nul, |c| position(c.1))),
+            ("ic_pos", position(ic)),
+        ])
+    }).collect();
+    let distances: Vec<f64> = servis.iter().filter_map(|s| s.1.map(|c| c.0)).collect();
+    let conformes = distances.iter().filter(|d| **d <= distance_cible_mm).count() as f64;
+    let part = |v: f64, n: usize, dec: usize| if n == 0 { Json::Nul } else { py::round(v / n as f64, dec).into() };
 
     Ok(objet([
-        ("mean_dist_mm", mean_d),
-        ("conform_pct", pct.into()),
-        ("total_caps_decouplage", details.len().into()),
+        ("mean_dist_mm", part(py::sum(distances.iter().copied()), distances.len(), 2)),
+        ("conform_pct", part(conformes * 100.0, details.len(), 1)),
+        ("total_caps_decouplage", cap_power_pads.iter().filter(|c| ic_power_pads.iter().any(|ic| ic.net == c.net)).count().into()),
         ("details", Json::Liste(details)),
     ]))
 }

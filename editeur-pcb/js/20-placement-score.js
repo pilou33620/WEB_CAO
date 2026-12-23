@@ -403,27 +403,27 @@ var PLACEMENT_SCORE = (function() {
         <div style="background:var(--panel2);border:1px solid var(--border2);border-radius:6px;padding:10px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span style="font-weight:600;text-transform:uppercase;font-size:10px;color:var(--txt-dim);letter-spacing:0.08em;">Découplage HF</span>
-            <span style="font-family:var(--mono);font-weight:700;color:${(dec.conform_pct >= 80) ? '#4cd964' : (dec.conform_pct >= 50 ? 'var(--yellow)' : 'var(--red)')};">
-              ${(dec.conform_pct !== undefined && dec.conform_pct !== null) ? dec.conform_pct.toFixed(0) + '%' : '—'}
+            <span style="font-family:var(--mono);font-weight:700;color:${dec.conform_pct == null ? 'var(--txt-dim)' : (dec.conform_pct >= 80) ? '#4cd964' : (dec.conform_pct >= 50 ? 'var(--yellow)' : 'var(--red)')};">
+              ${dec.conform_pct != null ? dec.conform_pct.toFixed(0) + '%' : '—'}
             </span>
           </div>
           <div style="font-size:11px;color:var(--txt);margin-top:4px;">
-            Distance moy. : <b>${dec.mean_dist_mm !== null && dec.mean_dist_mm !== undefined ? dec.mean_dist_mm + ' mm' : 'N/A'}</b>
-            <span style="color:var(--txt-dim);font-size:10px;">(cible ≤ 3.5 mm)</span>
+            ${dec.conform_pct == null ? "Aucun circuit intégré alimenté à juger." : `Distance moy. : <b>${dec.mean_dist_mm != null ? simNb(dec.mean_dist_mm, 2) + ' mm' : '—'}</b>
+            <span style="color:var(--txt-dim);font-size:10px;">(cible ≤ 3,5 mm)</span>`}
           </div>
 
           <!-- Alertes découplage trop loin -->
           ${Array.isArray(dec.details) && dec.details.filter(d => !d.conforme).length > 0 ? `
             <div style="margin-top:8px;border-top:1px solid var(--border);padding-top:6px;">
-              <div style="font-size:10px;color:var(--yellow);font-weight:600;margin-bottom:4px;">Capas éloignées de leur CI :</div>
+              <div style="font-size:10px;color:var(--yellow);font-weight:600;margin-bottom:4px;">Rails de CI mal découplés :</div>
               <div style="display:flex;flex-direction:column;gap:3px;max-height:80px;overflow-y:auto;">
                 ${dec.details.filter(d => !d.conforme).map(d => `
                   <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(255,180,0,0.08);padding:2px 6px;border-radius:3px;">
                     <span>
-                      <a href="#" class="lk-fp" data-ref="${esc(d.cap_ref)}" style="color:var(--cyan);text-decoration:none;font-weight:600;">${esc(d.cap_ref)}</a>
-                      ➔ <a href="#" class="lk-fp" data-ref="${esc(d.ic_ref)}" style="color:var(--txt);text-decoration:none;">${esc(d.ic_ref)}</a>
+                      <a href="#" class="lk-fp" data-ref="${esc(d.ic_ref)}" style="color:var(--txt);text-decoration:none;">${esc(d.ic_ref)}</a> ${esc(d.net)}
+                      ${d.cap_ref != null ? `➔ <a href="#" class="lk-fp" data-ref="${esc(d.cap_ref)}" style="color:var(--cyan);text-decoration:none;font-weight:600;">${esc(d.cap_ref)}</a>` : ""}
                     </span>
-                    <span style="font-family:var(--mono);font-size:10px;color:var(--red);">${d.dist_mm} mm</span>
+                    <span style="font-family:var(--mono);font-size:10px;color:var(--red);">${d.dist_mm != null ? simNb(d.dist_mm, 2) + " mm" : "aucun condensateur"}</span>
                   </div>
                 `).join("")}
               </div>

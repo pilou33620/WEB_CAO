@@ -13,6 +13,11 @@ fn pad_n(x: f64, y: f64, net: &str) -> Json {
     avec(&pad(x, y), obj! {"n" => net})
 }
 
+/// Une pastille traversante : sur toutes les couches.
+fn pad_th(x: f64, y: f64, net: &str) -> Json {
+    obj! {"x" => x, "y" => y, "r" => 0.3, "n" => net}
+}
+
 fn percage(x: f64, y: f64, net: &str) -> Json {
     obj! {"x" => x, "y" => y, "d" => 0.3, "n" => net}
 }
@@ -78,6 +83,11 @@ fn fentes() {
     let coupe = vec![obj! {"c" => "L2", "n" => "GND", "o" => carre(-10.0, -20.0, 40.0, 20.0)}, obj! {"c" => "L2", "n" => "GND", "o" => carre(42.0, -20.0, 110.0, 20.0)}];
     let k = de(&carte(coupe), "fente");
     assert!(!k.is_empty() && msg(&k[0]).contains("bord à l'autre"), "{k:?}");
+    // AC-12 : 300 × 200 mm ne tiennent en quatre millions de pixels qu'au pas de 0,12 mm : le
+    // rapport le dit ; une carte ordinaire, lue à 0,05 mm, n'en dit rien
+    let grande = carte(vec![obj! {"c" => "L2", "n" => "GND", "o" => carre(0.0, -100.0, 300.0, 100.0)}]);
+    assert!(notes(&grande).iter().any(|x| x.contains("au pas de 0.12 mm")), "{:?}", grande["notes"]);
+    assert!(!notes(&res).iter().any(|x| x.contains("au pas de")), "{:?}", res["notes"]);
 }
 
 fn deux_plans(net_l3: &str) -> Vec<Json> {
@@ -179,7 +189,8 @@ fn bord() {
     // la règle des 20 H : 3V3 aussi grand que la masse
     let k = de(&analyser(obj! {"contour" => contour(), "plans" => deux_plans("3V3"), "net_l3" => "3V3",
                                "natures" => j(r#"{"GND": "Masse", "3V3": "Alimentation"}"#)}), "bord");
-    assert!(k.len() == 1 && txt(&k[0], "severite") == "info" && msg(&k[0]).contains("20 H"), "{k:?}");
+    let h20: Vec<&Json> = k.iter().filter(|x| msg(x).contains("20 H")).collect();
+    assert!(h20.len() == 1 && txt(h20[0], "severite") == "info", "{k:?}");
     assert!(notes(&analyser(obj! {})).iter().any(|x| x.contains("contour")));
 }
 
@@ -218,6 +229,27 @@ fn test_paires() {
     assert!(n(&k[0]["frequences"][0]["plan_bancal"]) > 0.1, "{:?}", k[0]["frequences"]);
 }
 
+/// AC-1 : une paire hors cible coupée en morceaux réfléchit autant que d'un seul tenant.
+fn paire_decoupee() {
+    let paire = |m: usize| -> Json {
+        let brin = |net: &str, y: f64| piste_(&(0..=m).map(|q| (50.0 * q as f64 / m as f64, y)).collect::<Vec<_>>(), net, 0, 0.1);
+        let sur_top = |p: Json| avec(&p, obj! {"c" => "Top"});
+        let k = de(&analyser(obj! {"pistes" => vec![sur_top(brin("D_P", 0.0)), sur_top(brin("D_N", 0.4))], "paires" => j(r#"[["D_P", "D_N"]]"#),
+                                   "natures" => j(r#"{"D_P": "USB HS", "D_N": "USB HS"}"#)}), "paire");
+        assert!(k.len() == 1 && txt(&k[0], "severite") == "critique", "{m} morceaux : {k:?}");
+        k[0].clone()
+    };
+    let un = paire(1);
+    // L'ÉTALON : 50 mm aller-retour valent plus d'un front de 0,5 ns (0,33 ns même dans le
+    // vide, 0,6 ns dans le FR-4) ; la réflexion est donc le |Γ| plein, |Z - 90| / (Z + 90)
+    let z = nombre_apres(msg(&un), "Z_diff ", " ");
+    let gamma = |z: f64| (z - 90.0) / (z + 90.0);
+    assert!(gamma(z - 0.5) - 1e-3 <= valeur_max(&un) && valeur_max(&un) <= gamma(z + 0.5) + 1e-3, "{un:?}");
+    for m in [5, 10, 50] {
+        assert!((valeur_max(&paire(m)) - valeur_max(&un)).abs() < 1e-3, "{m} morceaux : {:?} contre {un:?}", paire(m));
+    }
+}
+
 fn orphelins() {
     let s = |y: f64, x1: f64, x2: f64| droite_("S", y, x1, x2, "Top", 0.2);
     // une antenne : 10 mm depuis une pastille, vers rien
@@ -238,6 +270,20 @@ fn orphelins() {
     let plan = obj! {"c" => "Top", "n" => "GND", "o" => carre(8.0, -5.0, 20.0, 5.0)};
     assert!(de(&analyser(obj! {"pistes" => vec![droite_("GND", 0.0, 0.0, 10.0, "Top", 0.2)], "pastilles" => vec![pad(0.0, 0.0)], "plans" => vec![plan]}),
                "orphelin").is_empty());
+    // AC-11 : 35 mm (moins les 0,3 mm de la pastille de départ) vers un via d'où rien ne repart
+    let vers_via = |champs: Json| de(&analyser(avec(&obj! {"pistes" => vec![s(0.0, 0.0, 35.0)], "pastilles" => vec![pad_n(0.0, 0.0, "S"), pad_n(35.0, 0.0, "S")],
+                                                           "percages" => j(r#"[{"x": 35, "y": 0, "d": 0.3, "n": "S", "de": "Top", "a": "Bot"}]"#)}, champs)), "orphelin");
+    let k = vers_via(obj! {});
+    assert!(k.len() == 1 && msg(&k[0]).contains("Via qui ne mène nulle part : 34.70 mm"), "{k:?}");
+    // le net repart sur Bot, sur Top même, dans un versement, dans un plan de l'empilage, ou
+    // le trou est celui d'une broche : rien à dire
+    let suite = |c: &str| obj! {"pistes" => vec![s(0.0, 0.0, 35.0), droite_("S", 0.0, 35.0, 60.0, c, 0.2)],
+                                "pastilles" => vec![pad_n(0.0, 0.0, "S"), pad_th(35.0, 0.0, "S"), pad_th(60.0, 0.0, "S")]};
+    let verse = obj! {"plans" => vec![obj! {"c" => "Bot", "n" => "S", "o" => carre(30.0, -5.0, 45.0, 5.0)}]};
+    let broche = j(r#"{"composants": [{"ref": "J1", "c": "Top", "broches": [{"x": 35, "y": 0, "n": "S", "pin": "1"}]}]}"#);
+    for ok in [suite("Bot"), suite("Top"), verse, obj! {"net_l3" => "S"}, broche] {
+        assert!(vers_via(ok.clone()).is_empty(), "{ok:?} -> {:?}", vers_via(ok.clone()));
+    }
     // bien reliée aux deux bouts : rien
     assert!(de(&analyser(obj! {"pistes" => vec![s(0.0, 0.0, 10.0)], "pastilles" => vec![pad(0.0, 0.0), pad(10.0, 0.0)]}), "orphelin").is_empty());
 }
@@ -284,6 +330,29 @@ fn nouvelles_regles() {
     // le T posé AU MILIEU d'un segment (le tronc d'un seul tenant) est vu aussi
     let t2 = j(r#"[{"c": "Top", "n": "CLK", "w": 0.2, "p": [0, 0, 40, 0]}, {"c": "Top", "n": "CLK", "w": 0.2, "p": [20, 0, 20, 15]}]"#);
     assert!(!branche(t2, &pads).is_empty());
+    // AC-4 : LE MÊME T de 15 mm coupé par un via à 2 mm, la suite sur Bot : même constat, à la
+    // même longueur, jusqu'à la charge et non jusqu'au via
+    let t3 = j(r#"[{"c": "Top", "n": "CLK", "w": 0.2, "p": [0, 0, 40, 0]}, {"c": "Top", "n": "CLK", "w": 0.2, "p": [20, 0, 20, 2]},
+                   {"c": "Bot", "n": "CLK", "w": 0.2, "p": [20, 2, 20, 15]}]"#);
+    let v = j(r#"[{"x": 20, "y": 2, "d": 0.3, "n": "CLK", "de": "Top", "a": "Bot"}]"#);
+    let avec_via = |pistes: &Json, percages: &Json, pastilles: Vec<Json>| de(&analyser(obj! {"pistes" => pistes, "pastilles" => pastilles, "percages" => percages,
+                                                                                            "natures" => j(r#"{"CLK": "Rapide"}"#)}), "branche");
+    let k1 = avec_via(&t3, &v, vec![pads[0].clone(), pads[1].clone(), pad_th(20.0, 15.0, "CLK"), pad_n(20.0, 2.0, "CLK")]);
+    assert!(k1.len() == 1 && txt(&k1[0], "severite") == "critique" && msg(&k1[0]).contains("15.0 mm") && valeur_max(&k1[0]) == valeur_max(&k[0]), "{k1:?}");
+    // le T posé sur le via même : 15 mm encore
+    let t4 = j(r#"[{"c": "Top", "n": "CLK", "w": 0.2, "p": [0, 0, 20, 0, 40, 0]}, {"c": "Bot", "n": "CLK", "w": 0.2, "p": [20, 0, 20, 15]}]"#);
+    let v4 = j(r#"[{"x": 20, "y": 0, "d": 0.3, "n": "CLK", "de": "Top", "a": "Bot"}]"#);
+    let k1 = avec_via(&t4, &v4, vec![pads[0].clone(), pads[1].clone(), pad_th(20.0, 15.0, "CLK"), pad_n(20.0, 0.0, "CLK")]);
+    assert!(k1.len() == 1 && msg(&k1[0]).contains("15.0 mm"), "{k1:?}");
+    // une dérivation qui se ramifie : jusqu'à sa charge la plus lointaine (12 + 5 mm), pas
+    // jusqu'au second T
+    let t5 = j(r#"[{"c": "Top", "n": "CLK", "w": 0.2, "p": [0, 0, 40, 0]}, {"c": "Top", "n": "CLK", "w": 0.2, "p": [20, 0, 20, 12]},
+                   {"c": "Top", "n": "CLK", "w": 0.2, "p": [17, 12, 25, 12]}]"#);
+    let k1 = branche(t5, &[pads[0].clone(), pads[1].clone(), pad_n(17.0, 12.0, "CLK"), pad_n(25.0, 12.0, "CLK")]);
+    assert!(k1.len() == 1 && msg(&k1[0]).contains("17.0 mm"), "{k1:?}");
+    // une boucle n'est pas une dérivation
+    let t6 = j(r#"[{"c": "Top", "n": "CLK", "w": 0.2, "p": [0, 0, 40, 0]}, {"c": "Top", "n": "CLK", "w": 0.2, "p": [10, 0, 10, 15, 30, 15, 30, 0]}]"#);
+    assert!(branche(t6, &pads[..2]).is_empty());
     // une chaîne sans T : rien
     assert!(branche(els(&t)[..2].j(), &pads[..2]).is_empty());
 
@@ -303,12 +372,17 @@ fn nouvelles_regles() {
                                                            {"x": 2, "y": 0, "n": "GND", "pin": "3"}]},
                       {"ref": "U2", "c": "Top", "val": "USBLC6-2", "broches": [{"x": 3, "y": 0, "n": "DP", "pin": "1"}, {"x": 4, "y": 0, "n": "GND", "pin": "2"}]},
                       {"ref": "J2", "c": "Top", "broches": [{"x": 50, "y": 0, "n": "SWD", "pin": "1"}, {"x": 51, "y": 0, "n": "GND", "pin": "2"}]}]"#);
-    let k = de(&analyser(obj! {"composants" => comps, "natures" => j(r#"{"GND": "Masse"}"#)}), "esd");
+    let esd = |comps: Json| de(&analyser(obj! {"composants" => comps, "natures" => j(r#"{"GND": "Masse"}"#)}), "esd");
+    let k = esd(comps);
     let de_ref = |r: &str| k.iter().find(|x| msg(x).split(" :").next() == Some(r)).unwrap_or_else(|| panic!("{r} absent de {k:?}"));
     let (j1, j2) = (de_ref("J1"), de_ref("J2"));
     assert!(txt(j1, "severite") == "vigilance" && msg(j1).contains("DN"), "{k:?}");
     assert!(!msg(j1).split("sur ").nth(1).unwrap().contains("DP"), "{k:?}");
     assert!(txt(j2, "severite") == "info" && msg(j2).contains("interne"), "{k:?}");
+    // AC-13 : une LED en repère D ne protège rien ; la même place tenue par une TVS, si
+    let garde = |val: &str| esd(j(&format!(r#"[{{"ref": "J1", "c": "Top", "broches": [{{"x": 0, "y": 0, "n": "S", "pin": "1"}}]}},
+        {{"ref": "D1", "c": "Top", "val": "{val}", "broches": [{{"x": 3, "y": 0, "n": "S", "pin": "1"}}, {{"x": 4, "y": 0, "n": "GND", "pin": "2"}}]}}]"#))).len();
+    assert_eq!((garde("LED verte"), garde("BAT54"), garde("SMAJ5.0A")), (1, 0, 0));
 
     // COURANT : un étranglement de 0,2 mm sur un rail tiré à 1 mm ; avec 2 A annoncés,
     // critique (la piste tient ~0,74 A à +10 °C)
@@ -323,6 +397,30 @@ fn nouvelles_regles() {
     // le courant jugé se dit, même sans constat ; sans courant, rien de neuf
     assert!(ok["bilan"]["courant"] == j(r#"{"rails": 1, "courants_donnes": 1}"#), "{:?}", ok["bilan"]);
     assert!(courant(obj! {})["bilan"]["courant"] == j(r#"{"rails": 1}"#));
+
+    // AC-6 : UNE DÉRIVATION N'A PAS LE COURANT DU RAIL. 1 A de J1 à U1 dans 1 mm (elle tient
+    // 2,4 A à +10 °C, IPC-2221), et 0,15 mm (0,6 A ; 0,82 A à +20 °C) vers une seule broche
+    let rail = |repere: &str, val: &str, large: f64| {
+        let broche = |r: &str, val: &str, x: f64, y: f64| obj! {"ref" => r, "val" => val, "c" => "Top", "broches" => vec![obj! {"x" => x, "y" => y, "n" => "3V3", "pin" => "1"}]};
+        let mut comps = vec![broche("J1", "", 0.0, 0.0), broche("U1", "", 50.0, 0.0), broche("U2", "", 50.0, 5.0)];
+        comps.push(broche(repere, val, 25.0, 8.0));
+        de(&analyser(obj! {"pistes" => vec![droite_("3V3", 0.0, 0.0, 50.0, "Top", large), obj! {"c" => "Top", "n" => "3V3", "w" => 0.15, "p" => vec![25.0, 0.0, 25.0, 8.0]},
+                                            obj! {"c" => "Top", "n" => "3V3", "w" => 1.0, "p" => vec![50.0, 0.0, 50.0, 5.0]}],
+                           "pastilles" => vec![pad_n(0.0, 0.0, "3V3"), pad_n(50.0, 0.0, "3V3"), pad_n(50.0, 5.0, "3V3"), pad_n(25.0, 8.0, "3V3")],
+                           "composants" => comps, "natures" => j(r#"{"3V3": "Alimentation"}"#), "courants" => j(r#"{"3V3": 1.0}"#)}), "courant")
+    };
+    // rappel de 10 kΩ, condensateur : rien n'y passe
+    assert!(rail("R1", "10k", 1.0).is_empty(), "{:?}", rail("R1", "10k", 1.0));
+    assert!(rail("C1", "100nF", 1.0).is_empty());
+    // un circuit : jamais critique, et le message pose la condition
+    let k = rail("U3", "", 1.0);
+    assert!(k.len() == 1 && txt(&k[0], "severite") == "vigilance" && msg(&k[0]).contains("0.15 mm") && msg(&k[0]).contains("à condition que"), "{k:?}");
+    // un connecteur peut alimenter le rail : le courant entier reste en cause
+    let k = rail("J2", "", 1.0);
+    assert!(k.len() == 1 && txt(&k[0], "severite") == "critique" && msg(&k[0]).contains("si tout le courant"), "{k:?}");
+    // le tronc trop étroit, lui, reste condamné : 0,18 mm en sortie de J1
+    let k = rail("C1", "100nF", 0.18);
+    assert!(k.len() == 1 && txt(&k[0], "severite") == "critique" && msg(&k[0]).contains("0.18 mm"), "{k:?}");
 
     // CLÔTURE DE VIAS LE LONG DU BORD : des vias au centre seulement
     let centre: Vec<Json> = (15..40).step_by(5).flat_map(|x| (15..40).step_by(5).map(move |y| percage(x as f64, y as f64, "GND"))).collect();
@@ -343,6 +441,60 @@ fn nouvelles_regles() {
     }
     let k = cloture(tous);
     assert!(k.is_empty(), "{k:?}");
+}
+
+/// AC-5 : une piste qui touche un autre net sur sa couche.
+fn courts_circuits() {
+    let court = |champs: Json| de(&analyser(champs), "court_circuit");
+    let t = |net: &str, c: &str, p: Vec<f64>| obj! {"c" => c, "n" => net, "w" => 0.2, "p" => p};
+    // S finit sur la pastille d'AUTRE, et T croise S
+    let k = court(obj! {"pistes" => vec![t("S", "Top", vec![0.0, 0.0, 35.0, 0.0]), t("T", "Top", vec![20.0, -10.0, 20.0, 10.0])],
+                        "pastilles" => vec![pad_n(0.0, 0.0, "S"), pad_n(35.0, 0.0, "AUTRE")]});
+    assert!(k.len() == 2 && k.iter().all(|x| txt(x, "severite") == "critique"), "{k:?}");
+    assert!(k.iter().any(|x| msg(x).contains("AUTRE et S") && msg(x).contains("pastille") && n(&x["x"]) == 35.0), "{k:?}");
+    assert!(k.iter().any(|x| msg(x).contains("S et T") && n(&x["x"]) == 20.0 && n(&x["y"]) == 0.0), "{k:?}");
+    // sur une autre couche, à 0,05 mm de cuivre à cuivre, ou contre du cuivre sans net : rien
+    assert!(court(obj! {"pistes" => vec![t("S", "Top", vec![0.0, 0.0, 35.0, 0.0]), t("T", "Bot", vec![20.0, -10.0, 20.0, 10.0]),
+                                         t("V", "Top", vec![0.0, 0.25, 35.0, 0.25]), t("", "Top", vec![10.0, -10.0, 10.0, 10.0])]}).is_empty());
+    // UN PONT DE NETS VOULU : deux pastilles d'un composant qui se touchent, ou un repère NT
+    let pont = |repere: &str, dx: f64| court(obj! {
+        "pistes" => vec![t("AGND", "Top", vec![-10.0, 0.0, dx, 0.0]), t("GND", "Top", vec![dx, 0.0, 10.0, 0.0])],
+        "pastilles" => vec![pad_n(0.0, 0.0, "AGND"), pad_n(dx, 0.0, "GND")],
+        "composants" => vec![obj! {"ref" => repere, "c" => "Top", "broches" => vec![obj! {"x" => 0.0, "y" => 0.0, "n" => "AGND"}, obj! {"x" => dx, "y" => 0.0, "n" => "GND"}]}]});
+    assert!(pont("NT1", 1.0).is_empty(), "{:?}", pont("NT1", 1.0));
+    assert!(pont("R1", 0.2).is_empty(), "{:?}", pont("R1", 0.2));
+    assert!(pont("R1", 1.0).len() == 1); // la piste AGND va jusqu'à la pastille GND d'une vraie résistance
+}
+
+/// AC-10 : tout le cuivre au bord, et ce qui est dehors.
+fn bord_tout_cuivre() {
+    let carte = |champs: Json| de(&analyser(avec(&obj! {"contour" => obj! {"o" => carre(0.0, 0.0, 50.0, 50.0), "t" => vec![carre(20.0, 20.0, 30.0, 30.0)]}}, champs)), "bord");
+    let seul = |champs: Json| { let k = carte(champs); assert!(k.len() == 1, "{k:?}"); k[0].clone() };
+    let trou = |x: f64| vec![obj! {"x" => x, "y" => 10.0, "d" => 0.3, "n" => "S", "de" => "Top", "a" => "Bot"}];
+    let p = |x: f64| vec![obj! {"x" => x, "y" => 10.0, "r" => 0.3, "R" => 0.3, "c" => "Top", "n" => "S"}];
+    // un via de 0,6 mm à 0,4 mm du bord : 0,1 mm de cuivre à bord ; à 0,7 mm : 0,4 mm ; à 5 mm : rien
+    let k = seul(obj! {"percages" => trou(0.4), "pastilles" => p(0.4)});
+    assert!(txt(&k, "severite") == "critique" && msg(&k).contains("0.10 mm"), "{k:?}");
+    let k = seul(obj! {"percages" => trou(0.7), "pastilles" => p(0.7)});
+    assert!(txt(&k, "severite") == "vigilance" && msg(&k).contains("0.40 mm"), "{k:?}");
+    assert!(carte(obj! {"percages" => trou(5.0), "pastilles" => p(5.0)}).is_empty());
+    // la même pastille, sur un composant, puis sur une embase de bord de carte
+    let piece = |repere: &str, x: f64| seul(obj! {"pastilles" => p(x), "composants" => vec![obj! {"ref" => repere, "c" => "Top", "broches" => vec![obj! {"x" => x, "y" => 10.0, "n" => "S"}]}]});
+    assert!(txt(&piece("R1", 0.4), "severite") == "critique" && txt(&piece("J1", 0.4), "severite") == "info");
+    assert!(msg(&piece("R1", -8.0)).contains("hors de la carte") && txt(&piece("R1", -8.0), "severite") == "vigilance");
+    // une piste dehors, une autre qui traverse la découpe de 10 mm
+    let k = seul(obj! {"pistes" => vec![droite_("S", 10.0, 60.0, 70.0, "Top", 0.2)]});
+    assert!(txt(&k, "severite") == "critique" && msg(&k).starts_with("10.0 mm de piste hors de la carte"), "{k:?}");
+    let k = seul(obj! {"pistes" => vec![droite_("S", 25.0, 10.0, 40.0, "Top", 0.2)]});
+    assert!((nombre_apres(&format!("|{}", msg(&k)), "|", " mm") - 10.0).abs() < 0.3, "{k:?}");
+    // un versement jusqu'au bord, puis à 0,3 mm, puis à 1 mm (découpe comprise)
+    let plan = |d: f64| obj! {"plans" => vec![obj! {"c" => "Top", "n" => "GND", "o" => carre(d, d, 50.0 - d, 50.0 - d), "t" => vec![carre(20.0 - d, 20.0 - d, 30.0 + d, 30.0 + d)]}],
+                              "natures" => j(r#"{"GND": "Masse"}"#)};
+    let k = seul(plan(0.0));
+    assert!(txt(&k, "severite") == "critique" && msg(&k).contains("jusqu'au bord"), "{k:?}");
+    let k = seul(plan(0.3));
+    assert!(txt(&k, "severite") == "info" && (nombre_apres(msg(&k), "à ", " mm") - 0.3).abs() <= 0.05, "{k:?}");
+    assert!(carte(plan(1.0)).is_empty(), "{:?}", carte(plan(1.0)));
 }
 
 fn classes_d_interface() {
@@ -433,7 +585,10 @@ pub fn banc() {
     T("test_decouplage", decouplage);
     T("test_bord", bord);
     T("test_paires", test_paires);
+    T("test_paire_decoupee", paire_decoupee);
     T("test_orphelins", orphelins);
+    T("test_courts_circuits", courts_circuits);
+    T("test_bord_tout_cuivre", bord_tout_cuivre);
     T("test_nouvelles_regles", nouvelles_regles);
     T("test_classes_d_interface", classes_d_interface);
 }

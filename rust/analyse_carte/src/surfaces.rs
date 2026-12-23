@@ -90,6 +90,13 @@ impl Surfaces {
         Ok(s)
     }
 
+    /// La même grille, sans image, élargie de `m` pixels de chaque côté.
+    pub fn elargie(&self, m: usize) -> Surfaces {
+        let d = m as f64 * self.pas;
+        Surfaces { ids: IndexMap::new(), images: IndexMap::new(), pas: self.pas, x0: self.x0 - d, y0: self.y0 - d, w: self.w + 2 * m, h: self.h + 2 * m,
+                   masses: OnceLock::new() }
+    }
+
     /// Le contour `o` (x, y, x, y…, en mm) peint à `val` dans `img`.
     pub fn peindre(&self, img: &mut [i32], o: &[f64], val: i32) {
         // centre du pixel j : fj == j

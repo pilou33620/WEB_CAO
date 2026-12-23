@@ -6,7 +6,7 @@
    (ou node editeur-pcb/test/harness.js verification).
    ============================================================================= */
 "use strict";
-const {T,carteVide}=require("./commun.js");
+const {T,TA,carteVide}=require("./commun.js");
 
 /* ==========================================================================
    Vérification de la carte (famille « Audit de la carte ») : ce que l'éditeur envoie, et
@@ -339,6 +339,34 @@ T("Vérification de la carte : dérogations, référence et tout peindre",()=>{
     localStorage.removeItem(SIM_CARTE_REF);
     Object.assign(SIM_CARTE,garde);
   }
+});
+
+T("Vérification de la carte : chaque règle du serveur a son bloc dans le rapport",()=>{
+  /* le rapport ne parcourt que SIM_CARTE_REGLES : une règle oubliée ici rendrait ses constats invisibles */
+  const lire=f=>require("fs").readFileSync(__dirname+"/../../"+f,"utf8");
+  const src=lire("rust/analyse_carte/src/lib.rs"), page=lire("commun/simulation-em-audit.js");
+  const regles=[...src.matchAll(/^ +"(\w+)" => (?:regles|topologie|diaphonie|retours)::/gm)].map(m=>m[1]);
+  const sans=regles.filter(r=>!page.includes("\n  "+r+":{titre:"));
+  if(regles.length<10||sans.length)throw new Error(regles.length+" règles lues, sans bloc : "+sans.join(", "));
+});
+
+TA("Score de placement : sans circuit alimenté « — », sans condensateur c'est dit",async()=>{
+  const f0=global.fetch, el=document.getElementById("pnlPlacementBody");
+  const rendre=async decouplage=>{
+    global.fetch=async()=>({ok:true,status:200,json:async()=>({succes:true,hpwl_mm:1,decouplage})});
+    PLACEMENT_SCORE.actualiser(0);
+    await new Promise(r=>setTimeout(r,30));
+    return el.innerHTML;
+  };
+  carteVerif();
+  if(!S.fps.length)S.fps.push(mkFp("C1","100n","0805",2));
+  try{
+    const vide=await rendre({conform_pct:null,mean_dist_mm:null,total_caps_decouplage:0,details:[]});
+    if(!/—/.test(vide)||/>\s*0%/.test(vide)||!/Aucun circuit intégré alimenté/.test(vide))throw new Error("null mal rendu : "+vide.slice(0,3000));
+    const nu=await rendre({conform_pct:0,mean_dist_mm:null,total_caps_decouplage:0,
+      details:[{cap_ref:null,ic_ref:"U<1",net:"1V8",dist_mm:null,conforme:false,cap_pos:null,ic_pos:[0,0]}]});
+    if(!/0%/.test(nu)||!/aucun condensateur/.test(nu)||!/U&lt;1/.test(nu)||/null/.test(nu))throw new Error("rail nu : "+nu.slice(0,3000));
+  }finally{global.fetch=f0;}
 });
 
 T("Vérification de la carte : zones, contour, trous et broches partent aussi",()=>{

@@ -297,8 +297,10 @@ mod banc_patterns {
             let alims = alims_de(&format!(r#"{{"{ref_}": {{"val": "AMS1117-3.3"}}}}"#));
             assert_eq!(alims[0]["output_voltage"].as_f64(), Some(3.3), "{ref_}");
         }
-        // Sans tension lisible dans la valeur : 3,3 V par défaut
-        assert_eq!(alims_de(r#"{"U1": {"val": "MCP1700"}}"#)[0]["output_voltage"].as_f64(), Some(3.3));
+        // Sans tension lisible dans la valeur, elle est inconnue : la fiche du MCP1700 va de 1,2 à 5 V
+        for val in ["MCP1700", "AMS1117"] {
+            assert_eq!(alims_de(&format!(r#"{{"U1": {{"val": "{val}"}}}}"#))[0]["output_voltage"], Json::Nul, "{val}");
+        }
         assert_eq!(alims_de(r#"{"U1": {"val": "LP5907-1.8"}}"#)[0]["output_voltage"].as_f64(), Some(1.8));
     }
 
@@ -558,7 +560,47 @@ mod banc_patterns {
         );
         let mut paires: Vec<Vec<String>> = res["paires_diff"].as_liste().unwrap().iter().map(tries).collect();
         paires.sort();
-        assert_eq!(paires, [["$BN2", "$BN3"], ["$BN4", "$BN5"], ["DATA_N", "DATA_P"], ["LVDS_CLK_N", "LVDS_CLK_P"]]);
+        assert_eq!(paires, [["$BN2", "$BN3"], ["DATA_N", "DATA_P"], ["LVDS_CLK_N", "LVDS_CLK_P"]]);
+    }
+
+    /// Les noms de rails, un par un : ce qui alimente, ce qui n'en est que le signal.
+    #[test]
+    fn test_noms_d_alimentation() {
+        use crate::pattern_recognition::{est_alimentation, est_masse};
+        for n in ["VCC", "VDD_ADC", "AVCC", "DVDD", "VCCIO", "VEE", "3V3", "+3.3V", "3V3A", "P5V", "1V8", "+1V8", "1P8V", "24V", "+24V", "-15V", "48V", "0V9", "9V",
+                  "VBUS", "USB_VBUS", "VSYS", "VIN", "VBAT", "PWR", "VDD_1V2", "+5V_USB", "/alim/+12V", "VCC_3V3", "5V0", "+3V3_USB", "V3V3"] {
+            assert!(est_alimentation(n), "{n} est un rail");
+        }
+        for n in ["5V_EN", "VCC_EN", "3V3_PG", "5V_SENSE", "VBUS_DET", "VIN_SENSE", "VBAT_ADC", "VBUS_FAULT", "VCC_OK", "12V_MON", "3V3_PGOOD", "1V8_FB", "VBUSDET", "SW", "LED", "RESET_N",
+                  "GND", "AGND", "0V", "VSS", "VIN_P", "VIN_N", "VREF", "CLK_25M", "V", "GPIO5", "UART1_TX", ""] {
+            assert!(!est_alimentation(n), "{n} n'est pas un rail");
+        }
+        for n in ["GND", "AGND", "GND_ADC", "VSS", "0V", "PGND"] {
+            assert!(est_masse(n), "{n} est une masse");
+        }
+        for n in ["GND_DET", "GND_SENSE", "10V", "3V3"] {
+            assert!(!est_masse(n), "{n} n'est pas une masse");
+        }
+    }
+
+    /// Un P ou un N collé n'est un suffixe de paire que derrière un nom de liaison ; ni les
+    /// rails ni les entrées d'un ampli opérationnel n'en forment.
+    #[test]
+    fn test_fausses_paires() {
+        let paires = |components: &str, nets: &[&str]| {
+            let nets: Vec<String> = nets.iter().map(|n| format!(r#""{n}": []"#)).collect();
+            let res = analyser_motifs_schema(&j(&format!(r#"{{"components": {components}, "nets": {{{}}}}}"#, nets.join(", ")))).unwrap();
+            res["paires_diff"].as_liste().unwrap().len()
+        };
+        for (a, b) in [("STEP", "STEN"), ("STOP", "STON"), ("VSENSE+", "GND"), ("VDD+", "VDD-"), ("+5V_P", "+5V_N")] {
+            assert_eq!(paires("{}", &[a, b]), 0, "{a} / {b}");
+        }
+        for (a, b) in [("TXP", "TXN"), ("USB_DP", "USB_DN"), ("DATA_P", "DATA_N"), ("ETH_RXP", "ETH_RXN"), ("LANE0P", "LANE0N"), ("REFCLKP", "REFCLKN"), ("USB_D+", "USB_D-")] {
+            assert_eq!(paires("{}", &[a, b]), 1, "{a} / {b}");
+        }
+        let res = analyser_motifs_schema(&j(r#"{"components": {"U1": {"val": "TL072"}}, "nets": {
+            "SIG_P": [{"ref": "U1", "nom": "IN+"}], "SIG_N": [{"ref": "U1", "nom": "IN-"}]}}"#)).unwrap();
+        assert_eq!(dumps(&res["paires_diff"]), "[]");
     }
 
     #[test]
@@ -644,18 +686,36 @@ mod banc_pcb_scoring {
 
     #[test]
     fn test_decouplage() {
-        // U1 avec pin VCC à (10, 10)
-        // C1 (decouplage proche) avec pin VCC à (11, 10) -> distance 1 mm (conforme <= 3.5 mm)
-        // C2 (decouplage loin) avec pin VCC à (30, 10) -> distance 20 mm (non conforme)
+        // U1 avec pin VCC à (10, 10) : C1 à 1 mm le sert, C2 (réservoir) à 20 mm n'y change rien
         let fps = l(r#"[
             {"ref": "U1", "x": 10.0, "y": 10.0, "pads": [{"n": 1, "net": "3V3", "x": 10.0, "y": 10.0}, {"n": 2, "net": "GND", "x": 10.0, "y": 12.0}]},
             {"ref": "C1", "x": 11.0, "y": 10.0, "pads": [{"n": 1, "net": "3V3", "x": 11.0, "y": 10.0}, {"n": 2, "net": "GND", "x": 12.0, "y": 10.0}]},
             {"ref": "C2", "x": 30.0, "y": 10.0, "pads": [{"n": 1, "net": "3V3", "x": 30.0, "y": 10.0}, {"n": 2, "net": "GND", "x": 31.0, "y": 10.0}]}]"#);
         let dec = analyser_decouplage(&fps, 3.5).unwrap();
         assert_eq!(dec["total_caps_decouplage"].as_i64(), Some(2));
-        assert_eq!(dec["conform_pct"].as_f64(), Some(50.0));
-        assert_eq!(dec["details"][0]["conforme"], Json::Bool(true));
-        assert_eq!(dec["details"][1]["conforme"], Json::Bool(false));
+        assert_eq!(dec["conform_pct"].as_f64(), Some(100.0));
+        let d = dec["details"].as_liste().unwrap();
+        assert!(d.len() == 1 && d[0]["cap_ref"].as_str() == Some("C1") && d[0]["dist_mm"].as_f64() == Some(1.0) && d[0]["conforme"] == Json::Bool(true), "{}", dumps(&dec));
+    }
+
+    /// Deux circuits, un condensateur collé à U1 : U2 n'en a pas sur son rail, la note est 50 %.
+    #[test]
+    fn test_decouplage_par_circuit() {
+        let u1 = fp("U1", 0.0, 0.0, &[(1, "3V3", 0.0, 0.0), (2, "3V3", 9.0, 0.0)]);
+        let u2 = fp("U2", 50.0, 0.0, &[(1, "1V8", 50.0, 0.0), (2, "1V8_EN", 52.0, 0.0)]);
+        let c1 = fp("C1", 0.0, 3.0, &[(1, "3V3", 0.0, 3.0), (2, "GND", 0.0, 4.0)]);
+        let q1 = fp("Q1", 80.0, 0.0, &[(1, "24V", 80.0, 0.0)]);
+        // la broche la plus mal servie juge : (9 ; 0) à (0 ; 3), √90 = 9,49 mm
+        let dec = analyser_decouplage(&[u1.clone(), u2.clone(), c1.clone(), q1.clone()], 3.5).unwrap();
+        assert_eq!((dec["conform_pct"].as_f64(), dec["mean_dist_mm"].as_f64()), (Some(0.0), Some(9.49)), "{}", dumps(&dec));
+        let c2 = fp("C2", 9.0, 1.0, &[(1, "3V3", 9.0, 1.0), (2, "GND", 9.0, 2.0)]);
+        // C3, entre deux rails sans masse, ne découple rien
+        let c3 = fp("C3", 50.0, 1.0, &[(1, "1V8", 50.0, 1.0), (2, "3V3", 50.0, 2.0)]);
+        let dec = analyser_decouplage(&[u1, u2, c1, c2, c3, q1], 3.5).unwrap();
+        assert_eq!((dec["conform_pct"].as_f64(), dec["mean_dist_mm"].as_f64()), (Some(50.0), Some(3.0)), "{}", dumps(&dec));
+        let d = dec["details"].as_liste().unwrap();
+        assert!(d.len() == 2 && d[1]["ic_ref"].as_str() == Some("U2") && d[1]["net"].as_str() == Some("1V8"), "{}", dumps(&dec));
+        assert!(d[1]["cap_ref"] == Json::Nul && d[1]["dist_mm"] == Json::Nul && d[1]["conforme"] == Json::Bool(false), "{}", dumps(&dec));
     }
 
     #[test]
@@ -753,29 +813,30 @@ mod banc_pcb_scoring {
 
     #[test]
     fn test_decouplage_cas_limites() {
-        // Pas de condensateur : 100 % conforme par vacuité
+        // Pas de condensateur : le circuit n'est pas découplé
         let dec = analyser_decouplage(&[fp("U1", 0.0, 0.0, &[(1, "VCC", 0.0, 0.0)])], 3.5).unwrap();
-        assert!(dec["conform_pct"].as_f64() == Some(100.0) && dec["mean_dist_mm"] == Json::Nul);
-        // Des condensateurs mais aucun CI : rien de conforme
+        assert!(dec["conform_pct"].as_f64() == Some(0.0) && dec["mean_dist_mm"] == Json::Nul);
+        // Des condensateurs mais aucun CI : rien à juger, ni 0 ni 100 %
         let dec = analyser_decouplage(&[fp("C1", 0.0, 0.0, &[(1, "VCC", 0.0, 0.0), (2, "GND", 1.0, 0.0)])], 3.5).unwrap();
-        assert_eq!(dec["conform_pct"].as_f64(), Some(0.0));
-        // Capa sur un autre rail que le CI : ignorée
+        assert_eq!(dec["conform_pct"], Json::Nul);
+        // Capa sur un autre rail que le CI : elle ne le sert pas
         let fps = [fp("U1", 0.0, 0.0, &[(1, "3V3", 0.0, 0.0)]), fp("C1", 1.0, 0.0, &[(1, "5V", 1.0, 0.0), (2, "GND", 2.0, 0.0)])];
         let dec = analyser_decouplage(&fps, 3.5).unwrap();
-        assert!(dec["total_caps_decouplage"].as_i64() == Some(0) && dumps(&dec["details"]) == "[]");
+        assert!(dec["total_caps_decouplage"].as_i64() == Some(0) && dec["conform_pct"].as_f64() == Some(0.0) && dec["details"][0]["cap_ref"] == Json::Nul, "{}", dumps(&dec));
         // Un point de test TP1 n'est pas un CI
         let fps = [fp("TP1", 0.0, 0.0, &[(1, "VCC", 0.0, 0.0)]), fp("C1", 1.0, 0.0, &[(1, "VCC", 1.0, 0.0), (2, "GND", 2.0, 0.0)])];
         let dec = analyser_decouplage(&fps, 3.5).unwrap();
-        assert!(dumps(&dec["details"]) == "[]" && dec["conform_pct"].as_f64() == Some(0.0), "{}", dumps(&dec));
-        // Le plus proche des deux CI est retenu, à la frontière exacte de la cible
+        assert!(dumps(&dec["details"]) == "[]" && dec["conform_pct"] == Json::Nul, "{}", dumps(&dec));
+        // Un condensateur pour deux CI : chacun est jugé à sa distance, U2 à la frontière exacte
+        // de la cible (3,5 mm), U1 au-delà (6,5 mm)
         let fps = [
             fp("U1", 0.0, 0.0, &[(1, "VDD", 0.0, 0.0)]),
             fp("U2", 10.0, 0.0, &[(1, "VDD", 10.0, 0.0)]),
             fp("C1", 6.5, 0.0, &[(1, "VDD", 6.5, 0.0), (2, "GND", 7.0, 0.0)]),
         ];
         let dec = analyser_decouplage(&fps, 3.5).unwrap();
-        assert_eq!(dec["details"][0]["ic_ref"].as_str(), Some("U2"));
-        assert_eq!(dec["details"][0]["conforme"], Json::Bool(true));
+        assert_eq!((dec["details"][0]["ic_ref"].as_str(), &dec["details"][0]["conforme"]), (Some("U1"), &Json::Bool(false)));
+        assert_eq!((dec["details"][1]["ic_ref"].as_str(), &dec["details"][1]["conforme"]), (Some("U2"), &Json::Bool(true)));
     }
 
     #[test]

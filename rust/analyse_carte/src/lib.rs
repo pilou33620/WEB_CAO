@@ -14,7 +14,7 @@
 //! Puis, sur l'empilage et à la cadence de chaque classe (voir `commun`) : l'empilage,
 //! l'impédance de chaque net, le chemin de retour de chaque via, les fentes des plans de
 //! référence, les vias de couture, la diaphonie, le découplage, le bord de carte, les paires
-//! différentielles et les bouts de piste orphelins.
+//! différentielles, les bouts de piste orphelins et les courts-circuits.
 //!
 //! Entrée : le format de la visionneuse, dans les unités du fichier -- pistes {c, n, w, p:
 //! [x, y, x, y, ...]}, arcs {c, n, s, e, m, h (horaire)}, pastilles {x, y, r (rayon inscrit),
@@ -198,7 +198,7 @@ pub fn analyser_document_avec(doc: &Json, mut journal: Option<&mut dyn FnMut(&st
     dire(format!("    angles et surfaces... {duree:.1} s\n"));
 
     let k = Carte { doc: &d, couches, reg: &reg, unite, troncons: &troncons, surf: surf.as_ref() };
-    let mut etapes = vec!["orphelin", "quartz", "esd", "courant", "decouplage"];
+    let mut etapes = vec!["orphelin", "court_circuit", "quartz", "esd", "courant", "decouplage"];
     if couches.is_empty() {
         notes.push("Pas d'empilage dans le document : empilage, impédances, chemins de retour, fentes, coutures, diaphonie, bord de carte, \
                     paires différentielles, moignons de vias et branches en T non vérifiés.".into());
@@ -221,9 +221,10 @@ pub fn analyser_document_avec(doc: &Json, mut journal: Option<&mut dyn FnMut(&st
         let t0 = std::time::Instant::now();
         let (c, b) = match regle {
             "orphelin" => topologie::orphelins(&k),
+            "court_circuit" => topologie::courts_circuits(&k),
             "quartz" => topologie::quartz(&k),
             "esd" => topologie::esd(&k),
-            "courant" => topologie::courants(&k),
+            "courant" => topologie::courants(&k, &mut notes),
             "decouplage" => regles::decouplages(&k, &mut notes, !couches.is_empty()),
             "retour" => retours::retours(&d, couches, &reg, unite),
             "diaphonie" => diaphonie::diaphonie(&d, couches, &reg, unite, &mut notes, &troncons, surf.as_ref()),
@@ -231,7 +232,7 @@ pub fn analyser_document_avec(doc: &Json, mut journal: Option<&mut dyn FnMut(&st
             "bord" => regles::bords(&k, &mut notes),
             "paire" => regles::paires_diff(&k),
             "moignon_via" => topologie::moignons_vias(&k),
-            "branche" => topologie::branches_t(&k),
+            "branche" => topologie::branches_t(&k, &mut notes),
             "fente" => regles::fentes(&k, surf.as_ref().unwrap(), &mut notes),
             _ => regles::coutures(&k, surf.as_ref().unwrap()),
         }?;
