@@ -2806,6 +2806,14 @@ function simDCThermiqueIpc(){
     etaleur+=(cu.ep||0)*Math.max(0,Math.min(cu.taux||0,1));
   const th={cuivre_etaleur:etaleur};
   if(diel>0)th.epaisseur_stratifie=diel;
+  /* Par couche, la distance au plan le plus proche ; nul s'il n'y en a pas. */
+  th.distance_plan=LT.cu.map((_,i)=>{
+    const d=LT.cu.map((cu,j)=>j!==i&&cu.taux>=0.4?simDCHauteurIpc(i,j):Infinity);
+    const h=Math.min(...d);
+    return isFinite(h)?h:null;
+  });
+  const b=V.bbox, k=mdlK();
+  if(b)th.carte=[b.x1*k,b.y1*k,b.x2*k,b.y2*k];
   return th;
 }
 

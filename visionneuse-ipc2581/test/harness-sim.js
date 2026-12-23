@@ -1391,6 +1391,12 @@ T("chute DC : les cotes thermiques viennent de l'empilage, pas d'un repli",()=>{
   const th2=simDCThermiqueIpc();
   if(!(th2.cuivre_etaleur>0.03))
     throw new Error("le plan n'etale pas : "+th2.cuivre_etaleur);
+  /* ET OU IL EST : la distance au plan, par couche, et le bord de la carte. */
+  const h=simDCHauteurIpc(0,1);
+  if(Math.abs(th2.distance_plan[0]-h)>1e-9||th2.distance_plan[1]!==null)
+    throw new Error("distance au plan : "+JSON.stringify(th2.distance_plan));
+  if(!(th2.carte[2]>th2.carte[0]&&th2.carte[3]>th2.carte[1]))
+    throw new Error("bord de la carte : "+th2.carte);
 });
 
 T("carte DC : cet outil PROPOSE la couche de la charge, il ne l'impose plus",()=>{

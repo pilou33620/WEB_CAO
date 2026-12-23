@@ -115,7 +115,7 @@ T("chute DC : un via d'un autre net ne part pas",()=>{
     throw new Error("le via GND est parti avec : "+vs.length+" vias");
 });
 
-T("chute DC : une decoupe part en trou, pas en cuivre",()=>{
+T("chute DC : une decoupe evide sa zone, pas la piste qui la traverse",()=>{
   const c=dcCarte();
   simZone("VDD",5,15,55,25);
   simCoupe(28,17,32,23);
@@ -123,13 +123,30 @@ T("chute DC : une decoupe part en trou, pas en cuivre",()=>{
   dcBorne("source",qa.x,qa.y);
   dcBorne("charge",qb.x,qb.y);
   const r=SIM_PCB.cuivreDC({courant:1});
-  const trous=r.polygones.filter(g=>g.trou);
-  if(trous.length!==1)throw new Error("1 trou attendu, "+trous.length);
-  /* ET IL DOIT VENIR APRES : une decoupe posee avant le plan qu'elle evide
-     n'evide rien. Le solveur reordonne, mais l'envoyer deja dans l'ordre est
-     ce qui rend la lecture du document possible. */
-  if(!r.polygones[r.polygones.length-1].trou)
-    throw new Error("la decoupe n'est pas en fin de liste");
+  /* Un seul polygone porte la decoupe : la zone. En polygone a part
+     (`trou:true`), elle retirait aussi la piste posee dedans. */
+  const avec=r.polygones.filter(g=>g.trous&&g.trous.length);
+  if(avec.length!==1||avec[0].trous.length!==1||avec[0].trous[0].length!==4)
+    throw new Error("une zone a un trou attendue : "+JSON.stringify(avec));
+  if(Math.max(...avec[0].vertices.map(v=>v[0]))<50)throw new Error("le trou n'est pas sur la zone");
+  if(r.polygones.some(g=>g.trou))throw new Error("une decoupe est encore partie a part");
+});
+
+T("chute DC : la thermique porte la distance au plan et le bord de la carte",()=>{
+  const c=dcCarte();
+  const qa=padsWorld(c.a)[0], qb=padsWorld(c.b)[0];
+  dcBorne("source",qa.x,qa.y); dcBorne("charge",qb.x,qb.y);
+  const nu=SIM_PCB.cuivreDC({courant:1}).thermique;
+  if(nu.distance_plan.length!==S.cu||nu.distance_plan.some(d=>d!=null))
+    throw new Error("un plan invente : "+JSON.stringify(nu.distance_plan));
+  if(nu.carte[2]-nu.carte[0]!==S.board.w||nu.carte[3]-nu.carte[1]!==S.board.h)
+    throw new Error("bord de la carte faux : "+nu.carte);
+  const b=S.board;
+  S.zones.push({id:S.nextId++,l:1,net:"GND",clear:0.3,thermal:false,
+    pts:[{x:b.x,y:b.y},{x:b.x+b.w,y:b.y},{x:b.x+b.w,y:b.y+b.h},{x:b.x,y:b.y+b.h}]});
+  const d=SIM_PCB.cuivreDC({courant:1}).thermique.distance_plan;
+  if(!(Math.abs(d[0]-simDCHauteurVia(0,1))<1e-9)||d[1]!=null)
+    throw new Error("distances : "+JSON.stringify(d));
 });
 
 T("chute DC : la borne part en boite, pas en point",()=>{

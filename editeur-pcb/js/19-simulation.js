@@ -2156,7 +2156,11 @@ function simDCThermiquePcb(){
     const taux=aire>0?Math.min(a/aire,1):0;
     etaleur+=cuT(i)*taux;
   }
-  return {epaisseur_stratifie:stackDiT(), cuivre_etaleur:etaleur};
+  /* La distance au plan le plus proche, par couche, et le bord de la carte :
+     sans eux le solveur suppose le plan à toute l'épaisseur du stratifié. */
+  return {epaisseur_stratifie:stackDiT(), cuivre_etaleur:etaleur,
+          distance_plan:pcbDistancesPlan(),
+          carte:[S.board.x,S.board.y,S.board.x+S.board.w,S.board.y+S.board.h]};
 }
 
 /* `net` restreint au cuivre de ce net : avec la masse dans le même calcul, le
@@ -2181,10 +2185,14 @@ function simDCCouchesTouchees(x,y,a,b,polygones,net){
 function simDCCuivreDesNets(nets){
   const polygones=[], vias=[];
   const masseDabord=(a,b)=>(pcbNomEstMasse(b.net)?1:0)-(pcbNomEstMasse(a.net)?1:0);
+  const decoupes=cutsCuivre(true).filter(c=>c.pts&&c.pts.length>=3);
   for(const z of S.zones.slice().sort(masseDabord)){
     if(!nets.has(z.net)||!z.pts||z.pts.length<3)continue;
-    polygones.push({vertices:z.pts.map(q=>[q.x,q.y]), couche:z.l, net:z.net,
-                    epaisseur:cuT(z.l)});
+    /* LES DÉCOUPES partent avec la zone, en `trous` : posées à part, elles
+       évidaient aussi la piste ou la pastille qui les traverse. */
+    const trous=decoupes.filter(c=>c.l===z.l).map(c=>c.pts.map(q=>[q.x,q.y]));
+    polygones.push(Object.assign({vertices:z.pts.map(q=>[q.x,q.y]), couche:z.l,
+                    net:z.net, epaisseur:cuT(z.l)}, trous.length?{trous:trous}:{}));
   }
   for(const t of S.tracks){
     if(!nets.has(t.net))continue;
@@ -2198,15 +2206,6 @@ function simDCCuivreDesNets(nets){
       for(const cu of padLayers(fp,q))
         polygones.push({vertices:pts, couche:cu, net:q.net, epaisseur:cuT(cu)});
     }
-  /* LES DÉCOUPES EN DERNIER, et en `trou` : elles retirent du cuivre. Une
-     découpe ne porte pas de net — elle évide ce qu'elle recouvre, tous nets
-     confondus (un trou AVEC net n'évide que le sien). */
-  for(const ct of cutsCuivre(true)){
-    if(!ct.pts||ct.pts.length<3)continue;
-    polygones.push({vertices:ct.pts.map(q=>[q.x,q.y]), couche:ct.l,
-                    net:"", epaisseur:cuT(ct.l), trou:true});
-  }
-
   /* CE QUI FAIT CHANGER DE COUCHE : les VIAS, et le PERÇAGE MÉTALLISÉ D'UNE
      PASTILLE TRAVERSANTE, dont le tube relie l'anneau que la pastille pose
      sur chaque couche.
