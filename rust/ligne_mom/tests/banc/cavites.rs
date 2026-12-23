@@ -440,6 +440,84 @@ fn la_fondamentale_d_un_signal_0_v0() {
     proche(h1.amplitude, 2.0 / PI, 1e-9, "fondamentale 0 -> 1 V");
 }
 
+/// Z(0,0) d'une cavite rectangulaire par la serie double, chaque mode avec SON pole et son Q
+/// (Okoshi) : aucun n'est mis dans une queue. Rend Z et la self de la queue au-dessus de `f_max`.
+fn serie_double(a: f64, b: f64, h: f64, er: f64, td: f64, (x, y, w): (f64, f64, f64), f: f64, f_max: f64) -> (Complex64, f64) {
+    let c = capacite_paire_plans(a * b, h, er);
+    let om = 2.0 * PI * f;
+    let sinc = |u: f64| if u == 0.0 { 1.0 } else { (PI * u).sin() / (PI * u) };
+    let axe = |cote: f64, p: f64| -> Vec<f64> {
+        (0..=(1.6 * cote / w).ceil() as usize)
+            .map(|m| (if m > 0 { 2.0 } else { 1.0 }) * ((m as f64 * PI / cote * p).cos() * sinc(m as f64 * w / (2.0 * cote))).powi(2))
+            .collect()
+    };
+    let mut z = 1.0 / (om * c * Complex64::new(td, 1.0));
+    let mut l = 0.0;
+    for (m, kx) in axe(a, x).iter().enumerate() {
+        for (n, ky) in axe(b, y).iter().enumerate().filter(|(n, _)| m + n > 0) {
+            let f_mn = C_0 / (2.0 * er.sqrt()) * (m as f64 / a).hypot(n as f64 / b);
+            let (w_mn, inv_q) = (2.0 * PI * f_mn, td + 1.0 / (PI * f_mn * MU_0 * SIGMA_CU).sqrt() / h);
+            z += Complex64::new(0.0, om * kx * ky / c) / Complex64::new(w_mn * w_mn - om * om, om * w_mn * inv_q);
+            if f_mn > f_max {
+                l += kx * ky / (c * w_mn * w_mn);
+            }
+        }
+    }
+    (z, l)
+}
+
+/// LES RESONANCES DE CAVITE SUIVENT LA BANDE DEMANDEE. Coupee a 6 GHz, la cavite rendait
+/// 0,03 + 30j ohms a 10 GHz : ni pertes ni resonance. Et la cavite maillee n'en rend pas une
+/// autre depuis son cache quand la bande change.
+fn la_cavite_suit_la_bande_demandee() {
+    assert!(f_max_modes(3e9) == FREQ_MAX_MODES && f_max_modes(8e9) == 10e9 && f_max_modes(40e9) == FREQ_PLAFOND_MODES);
+    let (a, b, h, er) = (50e-3, 40e-3, 0.71e-3, 4.37f64);
+    let port = (12.25e-3, 17.25e-3, 0.25e-3);
+    let cav = cavite_modale(a, b, h, er, 0.02, capacite_paire_plans(a * b, h, er), &[port], f_max_modes(10e9));
+    for f in [1.43e9, 5e9, 8e9, 10e9] {
+        let (z, vu) = (serie_double(a, b, h, er, 0.02, port, f, 0.0).0, _z_ports(2.0 * PI * f, &cav)[(0, 0)]);
+        // la resistance a 5 % ; la reactance perd ce que les modes au-dessus de f_max ont de dynamique
+        assert!((vu.re - z.re).abs() < 0.05 * z.norm() && (vu - z).norm() < 0.16 * z.norm(), "{:.2} GHz : {vu:.2} contre {z:.2}", f / 1e9);
+    }
+    let g = Grille { pas: 1.0, lignes: (0..20).map(|j| (j, vec![0, 25])).collect(), ..Default::default() };
+    let modes = |f_max: f64| cavite_grille(&g, h, er, 0.02, &[(12e-3, 8e-3, 0.25e-3)], f_max, 1.0).unwrap().w_mn.len();
+    let (bas, haut) = (modes(6e9), modes(10e9));
+    assert!(bas < haut, "le cache rend {haut} modes a 10 GHz comme a 6");
+}
+
+/// LA SELF D'ETALEMENT NE DEPEND PAS DE LA TAILLE DE LA CARTE quand le via est loin des bords ;
+/// la serie arretee a 400 rangs en perdait 18 % sur 300 mm et 33 % sur 500.
+fn la_self_du_via_tient_sur_une_grande_carte() {
+    let (h, er) = (0.2e-3, 4.3);
+    for (a, b) in [(0.1, 0.08), (0.3, 0.2), (0.5, 0.4)] {
+        let port = (0.31 * a, 0.43 * b, 0.25e-3);
+        let cav = cavite_modale(a, b, h, er, 0.02, capacite_paire_plans(a * b, h, er), &[port], FREQ_MAX_MODES);
+        proche(cav.l_queue[0][0], serie_double(a, b, h, er, 0.02, port, 1e9, FREQ_MAX_MODES).1, 0.01, &format!("carte de {:.0} mm", a * 1e3));
+    }
+}
+
+/// CISPR 32 VA JUSQU'A 6 GHZ : une horloge de 1,2 ou 2,4 GHz a une limite, a 3 m, et un verdict.
+fn une_horloge_au_dessus_du_gigahertz_a_un_verdict() {
+    for (classe, bas, haut) in [("B", 50.0, 54.0), ("A", 56.0, 60.0)] {
+        assert!(limite_cispr32(2.4e9, 3.0, classe) == Some(bas) && limite_cispr32(5e9, 3.0, classe) == Some(haut));
+        assert!(limite_cispr32(3e9, 3.0, classe) == Some(bas), "a la frontiere, la plus severe");
+        assert!(limite_cispr32(2.4e9, 10.0, classe).is_none(), "la norme ne fixe rien a 10 m au-dessus de 1 GHz");
+        assert!(limite_cispr32(6.1e9, 3.0, classe).is_none());
+    }
+    assert!(limite_cispr32(1e9, 3.0, "B") == Some(47.0) && limite_cispr32(1e9, 3.0, "A") == Some(56.0));
+    let r = |f0: f64, d: f64| rayonnement_boucle(f0, 50e-12, 1e-6, 50.0, 1.0, d, "B").unwrap();
+    // LE CHAMP A LA MAIN : a 2,4 GHz, boucle de 1 mm2, 1 V sur 50 ohms, sans sol
+    let h1 = r(2.4e9, 3.0).harmoniques[0].clone();
+    let i = 2.0 / PI * (PI * 0.12f64).sin() / (PI * 0.12) / 50.0 / 2f64.sqrt();
+    proche(h1.champ_dbuv_m.unwrap(), 20.0 * (1.31686e-14 * 2.4e9f64.powi(2) * 1e-6 * i / 3.0 * 1e6).log10(), 1e-3, "le champ en espace libre");
+    assert!(!r(1.2e9, 3.0).hors_bande && !r(2.4e9, 3.0).hors_bande && r(2.4e9, 10.0).hors_bande && r(7e9, 3.0).hors_bande);
+    // JUSQU'OU MESURER suit le rythme du signal.
+    for (f0, f_fin) in [(100e6, 1e9), (200e6, 2e9), (900e6, 5e9), (1.2e9, 6e9)] {
+        let haut = r(f0, 3.0).harmoniques.iter().map(|h| h.freq_hz).fold(0.0, f64::max);
+        assert!(haut <= f_fin && haut > f_fin - 2.0 * f0, "{f0} : {haut}");
+    }
+}
+
 pub fn banc() {
     titre("La traversee entre deux plans, le bilan de sante, le rayonnement");
     T("la cavite modale ne resonne que la ou la carte resonne", la_cavite_modale_ne_resonne_que_la_ou_la_carte_resonne);
@@ -454,5 +532,8 @@ pub fn banc() {
     T("le rayonnement suit l'aire de la boucle et le rythme", le_rayonnement_suit_l_aire_de_la_boucle_et_le_rythme);
     T("le spectre est celui d'un signal 0 -> v0 (la part ligne_mom de son cas)", la_fondamentale_d_un_signal_0_v0);
     T("une horloge lente a un verdict", une_horloge_lente_a_un_verdict);
+    T("une horloge au-dessus du gigahertz a un verdict", une_horloge_au_dessus_du_gigahertz_a_un_verdict);
+    T("la cavite suit la bande demandee", la_cavite_suit_la_bande_demandee);
+    T("la self d'un via tient sur une grande carte", la_self_du_via_tient_sur_une_grande_carte);
     T("tous les ponts comptent, pas seulement le plus proche", tous_les_ponts_comptent_pas_seulement_le_plus_proche);
 }

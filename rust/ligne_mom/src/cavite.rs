@@ -29,6 +29,19 @@ use std::collections::HashSet;
 use std::f64::consts::PI;
 
 pub const FREQ_MAX_MODES: f64 = 6e9;
+/// La plus haute frequence de mode calculee : au-dela le temps de la cavite maillee, qui croit
+/// comme f^2 a f^4, devient genant (100 x 80 mm : quatre fois plus long a 10 GHz qu'a 6).
+pub const FREQ_PLAFOND_MODES: f64 = 12.5e9;
+
+/// Le `f_max` a donner a `cavite_modale` et `cavite_grille` pour une bande qui finit a `f_fin`.
+///
+/// Les modes gardes doivent DEPASSER la bande : un mode juste au-dessus de `f_max` passe dans
+/// la queue, purement inductive, et le haut de la bande y perd ses resistances. Un quart de
+/// marge (la reactance y reste 15 % basse en haut de bande) ; jamais moins de 6 GHz ; au plus
+/// `FREQ_PLAFOND_MODES`, soit une bande de 10 GHz -- au-dela de `f_max` ni pertes ni resonances de cavite, et l'appelant doit le dire.
+pub fn f_max_modes(f_fin: f64) -> f64 {
+    (1.25 * f_fin).clamp(FREQ_MAX_MODES, FREQ_PLAFOND_MODES)
+}
 pub const PORT_MIN: f64 = 50e-6;
 
 /// La cavite a ports que `cavite_modale` et `cavite_grille` preparent, et que
@@ -94,8 +107,8 @@ pub fn cavite_modale(a: f64, b: f64, h: f64, epsilon_r: f64, tan_d: f64, c_plans
     };
 
     // LES MODES QUI RESONNENT dans la bande : chacun son pole et son Q.
-    let m_max = ((2.0 * a * f_max / v) as usize).clamp(1, 64);
-    let n_max = ((2.0 * b * f_max / v) as usize).clamp(1, 64);
+    let m_max = ((2.0 * a * f_max / v) as usize).clamp(1, 256);
+    let n_max = ((2.0 * b * f_max / v) as usize).clamp(1, 256);
     let frequence = |&(m, n): &(usize, usize)| v / 2.0 * ((m as f64 / a) * (m as f64 / a) + (n as f64 / b) * (n as f64 / b)).sqrt();
     let modes: Vec<(usize, usize)> = grille(m_max, n_max).into_iter().filter(|mn| frequence(mn) <= f_max).collect();
     let f_mn: Vec<f64> = modes.iter().map(frequence).collect();
@@ -107,19 +120,42 @@ pub fn cavite_modale(a: f64, b: f64, h: f64, epsilon_r: f64, tan_d: f64, c_plans
     // inductent. Sommes une fois pour toutes (simPDNInductancesEpandage) ;
     // c'est elle qui porte l'etalement local autour de chaque port.
     let w_min = ws.iter().copied().fold(f64::INFINITY, f64::min);
-    let borne = |cote: f64| ((1.6 * cote / w_min).ceil() as usize).clamp(8, 400);
+    // La somme va jusqu'a 1,6 cote / w : arretee a 400 rangs, comme avant la 2.13.0, elle
+    // perdait 18 % de la self d'un via sur une carte de 300 mm, 33 % sur 500 mm.
+    // shortcut: au-dela de RANG_CROISE, la self seule -- les croisees y oscillent autour de
+    // zero ; deux ports a moins de cote / 400 l'un de l'autre gardent une mutuelle un peu basse.
+    const RANG_CROISE: usize = 400;
+    let borne = |cote: f64| ((1.6 * cote / w_min).ceil() as usize).clamp(8, 6000);
     let deja: HashSet<(usize, usize)> = modes.iter().copied().collect();
-    let queue: Vec<(usize, usize)> = grille(borne(a), borne(b)).into_iter().filter(|mn| !deja.contains(mn)).collect();
-    let kq = kappa(&queue);
     let p = ports.len();
+    // le motif de chaque rang sur chaque axe, une fois : la somme double n'a plus de cosinus
+    let axe = |cote: f64, pos: &[f64]| -> Vec<Vec<f64>> {
+        (0..=borne(cote)).map(|m| (0..p).map(|i| (m as f64 * PI / cote * pos[i]).cos() * sinc(m as f64 / (2.0 * cote) * ws[i])).collect()).collect()
+    };
+    let (kx, ky) = (axe(a, &xs), axe(b, &ys));
     let mut l_queue = vec![vec![0.0; p]; p];
-    for (&(mq, nq), k) in queue.iter().zip(&kq) {
-        let k2 = (mq as f64 / a) * (mq as f64 / a) + (nq as f64 / b) * (nq as f64 / b);
-        let base = MU_0 * h * double(mq) * double(nq) / (PI * PI * a * b * k2);
-        for i in 0..p {
-            for j in 0..p {
-                l_queue[i][j] += k[i] * base * k[j];
+    for (mq, kx) in kx.iter().enumerate() {
+        for (nq, ky) in ky.iter().enumerate() {
+            if mq + nq == 0 || (mq <= m_max && nq <= n_max && deja.contains(&(mq, nq))) {
+                continue;
             }
+            let k2 = (mq as f64 / a) * (mq as f64 / a) + (nq as f64 / b) * (nq as f64 / b);
+            let base = MU_0 * h * double(mq) * double(nq) / (PI * PI * a * b * k2);
+            let croise = mq <= RANG_CROISE && nq <= RANG_CROISE;
+            for i in 0..p {
+                let k = kx[i] * ky[i] * base;
+                l_queue[i][i] += k * kx[i] * ky[i];
+                if croise {
+                    for j in 0..i {
+                        l_queue[i][j] += k * kx[j] * ky[j];
+                    }
+                }
+            }
+        }
+    }
+    for i in 0..p {
+        for j in 0..i {
+            l_queue[j][i] = l_queue[i][j];
         }
     }
 

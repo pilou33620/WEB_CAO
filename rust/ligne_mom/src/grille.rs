@@ -731,7 +731,7 @@ struct Preparee {
     convergence: Mutex<Option<Option<f64>>>,
 }
 
-type CleGrille = (u64, u64, u64, u64);
+type CleGrille = (u64, u64, u64, u64, u64);
 static _GRILLES: Mutex<Vec<(CleGrille, Arc<Preparee>)>> = Mutex::new(Vec::new());
 
 fn _grille_preparee(grille: &Grille, h: f64, epsilon_r: f64, tan_d: f64, f_max: f64) -> Res<Arc<Preparee>> {
@@ -741,7 +741,7 @@ fn _grille_preparee(grille: &Grille, h: f64, epsilon_r: f64, tan_d: f64, f_max: 
         hacher_reseau(&mut hacheur, r);
     }
     (grille.pas.to_bits(), grille.x0.to_bits(), grille.y0.to_bits()).hash(&mut hacheur);
-    let cle = (hacheur.finish(), arrondi(h, 9).to_bits(), arrondi(epsilon_r, 6).to_bits(), arrondi(tan_d, 6).to_bits());
+    let cle = (hacheur.finish(), arrondi(h, 9).to_bits(), arrondi(epsilon_r, 6).to_bits(), arrondi(tan_d, 6).to_bits(), f_max.to_bits());
     if let Some((_, p)) = _GRILLES.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(k, _)| *k == cle) {
         return Ok(p.clone());
     }
