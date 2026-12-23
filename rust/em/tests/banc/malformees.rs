@@ -26,8 +26,35 @@ fn refus_xt(doc: &str) {
     });
 }
 
+/// Des nombres hors du physique, sur un document par ailleurs juste.
+fn valeurs_hors_du_physique() {
+    let juste = || crate::appariement::_doc_couplage(vec![crate::appariement::_pis(0.0, 0.0, 10.0, 0.0, "SIG")], vec![]);
+    sim(&juste());
+    let essais: [(&str, fn(&mut Json)); 6] = [
+        ("port de -50 ohms", |d| poser(d, "ports", j(r#"[{"id": 1, "impedance": -50}]"#))),
+        ("port en texte", |d| poser(d, "ports", j(r#"[{"id": 1, "impedance": "cinquante"}]"#))),
+        ("cible en texte", |d| poser(d, "cible_diff", "abc")),
+        ("cible negative", |d| poser(d, "cible_diff", -90.0)),
+        ("tan delta negatif", |d| poser(dans(d, "stackup"), "layers", j(r#"[{"type": "copper", "name": "TOP", "role": "signal", "thickness": 0.035},
+            {"type": "dielectric", "name": "pp", "thickness": 0.2, "epsilon_r": 4.3, "tan_delta": -0.02},
+            {"type": "copper", "name": "GND", "role": "plane", "thickness": 0.035}]"#))),
+        ("epsilon sous 1", |d| poser(dans(d, "stackup"), "layers", j(r#"[{"type": "copper", "name": "TOP", "role": "signal", "thickness": 0.035},
+            {"type": "dielectric", "name": "pp", "thickness": 0.2, "epsilon_r": 0.5, "tan_delta": 0.02},
+            {"type": "copper", "name": "GND", "role": "plane", "thickness": 0.035}]"#))),
+    ];
+    for (quoi, abime) in essais {
+        let mut d = juste();
+        abime(&mut d);
+        match simuler(&mut d, None, false, None) {
+            Err(e) => assert!(!e.interne && !e.message.is_empty(), "{quoi} : {}", e.message),
+            Ok(_) => panic!("{quoi} : accepte"),
+        }
+    }
+}
+
 pub fn banc() {
     titre("Les documents malformes sont refuses proprement");
+    T("les valeurs hors du physique sont refusees", valeurs_hors_du_physique);
     for doc in [r#""x""#, "[]", r#"{"format": 1}"#, r#"{"pistes": "x"}"#, r#"{"empilage": "x"}"#] {
         refus(doc);
     }

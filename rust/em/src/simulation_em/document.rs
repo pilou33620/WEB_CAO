@@ -30,6 +30,32 @@ pub fn doc_valide(doc: &Json) -> Result<(Vec<Json>, Vec<Json>, Json), ErreurSimu
             "Complétez l'empilage dans la page avant de lancer le calcul."));
     }
 
+    // UNE VALEUR SAISIE HORS DU PHYSIQUE SE REFUSE, elle ne se calcule pas : une
+    // ligne qui amplifie ou un port de -50 ohms rendaient une courbe propre.
+    let positive = |v: &Json, quoi: &str| -> Result<(), ErreurSimulation> {
+        if matches!(v, Json::Nul) || nb_opt(v).is_some_and(|x| x >= 0.0) {
+            return Ok(());
+        }
+        Err(ErreurSimulation::new(format!("{} : « {} » n'est pas un nombre positif.", quoi, str_py(v)), "Corrigez la valeur saisie."))
+    };
+    for (k, p) in els(&doc["ports"]).iter().enumerate() {
+        positive(&p["impedance"], &format!("Impédance du port {}", k + 1))?;
+    }
+    positive(&doc["cible_diff"], "Impédance différentielle visée")?;
+    for (i, c) in couches.iter().enumerate() {
+        let nom = if c["name"].vrai() { str_py(&c["name"]) } else { (i + 1).to_string() };
+        if nb(&c["tan_delta"]) < 0.0 {
+            return Err(ErreurSimulation::new(format!("Couche {} : tan δ négatif ({}).", nom, str_py(&c["tan_delta"])),
+                                             "Corrigez l'empilage : un diélectrique ne rend pas d'énergie."));
+        }
+        // zero : la case d'un conducteur
+        let er = nb(&c["epsilon_r"]);
+        if er != 0.0 && er < 1.0 {
+            return Err(ErreurSimulation::new(format!("Couche {} : εr = {}, il ne peut pas être inférieur à 1.", nom, str_py(&c["epsilon_r"])),
+                                             "Corrigez l'empilage : l'air vaut 1, un FR-4 environ 4,3."));
+        }
+    }
+
     let objets = els(&doc["geometry"]["objects"]).to_vec();
     if objets.is_empty() {
         return Err(ErreurSimulation::new(
