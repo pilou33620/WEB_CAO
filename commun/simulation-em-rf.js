@@ -195,21 +195,40 @@ const SIM_RF_MULT={p:1e-12,n:1e-9,u:1e-6,"µ":1e-6,k:1e3,K:1e3,G:1e9,R:1,r:1};
 /* « 3.3nH », « 1,5 pF », « 4k7 », « 2R2 », « 10 kΩ » -> unités SI. Pour un
    condensateur ou une self, un nombre nu n'est pas une valeur qu'on sache
    lire : -1 (refusé par l'appelant) plutôt qu'un farad ou un court-circuit
-   inventé ; seul un 0 explicite (« 0 nH », « 0 ») reste 0. */
+   inventé ; seul un 0 explicite (« 0 nH », « 0 ») reste 0.
+
+   CE QUI ENTOURE LA VALEUR NE S'Y COLLE PAS : « 1k 5% », « 10p 50V »,
+   « 0402 10pF ». Tolérance, tension, courant et puissance s'ôtent, le reste se
+   lit mot par mot ; l'unité de la pièce l'emporte sur un préfixe seul, qui
+   l'emporte sur un nombre nu. Deux valeurs différentes de même rang : -1. */
 function simRfValeurSI(txt,genre){
   /* « meg » vaut méga, comme en SPICE et dans simParseResistance (« 1meg » se
      lisait 1 mΩ) ; le μ grec vaut le µ. */
-  const s=String(txt||"").trim().replace(",",".").replace(/\s+/g,"")
-            .replace(/μ/g,"µ").replace(/^(\d*\.?\d+)meg/i,"$1M");
-  const mult=l=>l==="m"?1e-3:l==="M"?1e6:
-                (SIM_RF_MULT[l]!=null?SIM_RF_MULT[l]:null);
-  let m=s.match(/^(\d+)([pnuµmkKMGRr])(\d+)/);
-  if(m&&mult(m[2])!=null)return parseFloat(m[1]+"."+m[3])*mult(m[2]);
-  m=s.match(/^(\d*\.?\d+)([pnuµmkKMGRr]?)/);
-  if(!m)return -1;
-  const v=parseFloat(m[1]);
-  if(!m[2])return genre==="R"||v===0?v:-1;
-  return mult(m[2])!=null?v*mult(m[2]):-1;
+  const U=genre==="C"?"F":genre==="L"?"H":"(?:Ω|\u2126|ohms?|R)";
+  const s=String(txt||"").replace(/(\d),(?=\d)/g,"$1.").replace(/μ/g,"µ")
+    .replace(/(\d)\s*meg/gi,"$1M")
+    .replace(/(?:±|\+\/-)\s*[\d.]+\s*[a-zµΩ%]*/gi," ")
+    .replace(/\d*\.?\d+(?:\/\d+)?\s*(?:%|[mk]?[VWA]\d?\b)/g," ")
+    .replace(new RegExp("(\\d)\\s+(?=(?:[pnuµmkKMG]?"+U+"|[pnuµmkKMG])(?![\\wµΩ]))","gi"),"$1");
+  if(/^\s*[1-9]\d{0,2}\s+\d{3}(?!\d)/.test(s))return -1;   // « 1 500 pF », ou « 805 100nF » ?
+  const mult=l=>l==="m"?1e-3:l==="M"?1e6:(SIM_RF_MULT[l]!=null?SIM_RF_MULT[l]:1);
+  const lus=[];                                    // [rang, valeur]
+  for(const mot of s.split(/[\s,;:|/_()]+|(?<![\d.]e)-+/i)){
+    let m=mot.match(genre==="R"?/^(\d+)([pnuµmkKMGRr])(\d+)(.*)$/:/^(\d+)([pnuµmkKMG])(\d+)(.*)$/);
+    let v, reste;
+    if(m){v=parseFloat(m[1]+"."+m[3])*mult(m[2]); reste=m[4];}
+    else{
+      m=mot.match(/^(\d*\.?\d+)([pnuµmkKMG]?)(.*)$/);
+      if(!m)continue;
+      v=parseFloat(m[1])*mult(m[2]); reste=m[3];
+    }
+    if(new RegExp("^"+U+"$","i").test(reste))lus.push([3,v]);
+    else if(reste==="")lus.push([m[2]?2:1,v]);
+  }
+  const rang=Math.max(0,...lus.map(l=>l[0]));
+  const vs=lus.filter(l=>l[0]===rang).map(l=>l[1]);
+  if(!vs.length||vs.some(v=>v!==vs[0]))return -1;
+  return rang>1||genre==="R"||vs[0]===0?vs[0]:-1;
 }
 
 function simRfIdeal(c){
@@ -990,7 +1009,8 @@ function simCorpsRf(){
         ".s2p</button>"+
       simXtCase("simRfCouplage","couplage entre pistes",
         "Deux pistes du réseau qui se longent à moins de trois hauteurs au "+
-        "plan sont calculées en lignes couplées. Décochez pour voir ce que "+
+        "plan sont calculées en lignes couplées : huit au plus par faisceau, "+
+        "et rien d'une couche à l'autre. Décochez pour voir ce que "+
         "ce couplage coûte au S21.")+
     "</div>"+
     '<input type="file" id="simRfFichier" style="display:none" '+
@@ -1286,8 +1306,8 @@ function simRfTableComposants(){
       h+="<tr><td>"+esc(c.ref)+"</td><td>"+esc(c.valeur)+"</td><td>"+
          (c.z?"impédance":"ouverte")+"</td><td>"+
          '<input class="simChamp" data-rfbr="'+i+'" data-p="re" value="'+
-         (c.z?nb(c.z.re):"")+'" title="Partie réelle, en ohms. Vide : '+
-         'broche ouverte.">'+'<span class="simU">+ j</span>'+
+         (c.z?nb(c.z.re):"")+'" title="Partie réelle, en ohms. Les deux '+
+         'champs vides (ou à 0) : broche ouverte.">'+'<span class="simU">+ j</span>'+
          '<input class="simChamp" data-rfbr="'+i+'" data-p="im" value="'+
          (c.z?nb(c.z.im):"")+'" title="Partie imaginaire, en ohms.">'+
          '<span class="simU">Ω</span></td><td></td></tr>';
@@ -1325,7 +1345,13 @@ function simRfTableComposants(){
          'type="checkbox" data-rfexc="'+i+'"'+(c.exclu?" checked":"")+
          "> exclu</label></td></tr>";
   });
-  return h+"</tbody></table>";
+  h+="</tbody></table>";
+  const ideaux=L.filter(c=>!c.exclu&&!c.broche&&(c.source==="idéal"||c.source==="et si"));
+  if(ideaux.length)
+    h+='<p class="simNote">· Modèle idéal, sans Q, ESR ni résonance propre : '+
+       esc(ideaux.map(c=>c.ref).join(", "))+". Les pertes affichées sont un minimum ; "+
+       "un .s2p ou un modèle SPICE les donne.</p>";
+  return h;
 }
 
 /* Les pistes, avec la SECTION RÉSOLUE : couche, hauteur au plan, εr. C'est
@@ -1436,9 +1462,8 @@ function simRfApres(){
     e.onchange=function(){
       const i=+this.dataset.rfbr, c=L[i];
       const lu=p=>simRfNb(tous('[data-rfbr="'+i+'"][data-p="'+p+'"]')[0]);
-      const re=lu("re"), im=lu("im");
-      simRfBroche(c.ref,(isFinite(re)&&(re!==0||isFinite(im)&&im!==0))
-                          ?{re:re, im:isFinite(im)?im:0}:null);
+      const re=lu("re")||0, im=lu("im")||0;       // vide vaut 0 : une broche purement réactive
+      simRfBroche(c.ref,re!==0||im!==0?{re:re, im:im}:null);
       simRfGo();
     };
   for(const e of tous("[data-rfimp]"))

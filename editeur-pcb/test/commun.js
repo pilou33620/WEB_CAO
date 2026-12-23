@@ -415,7 +415,7 @@ const EXPOSE=["bclDecouplages","bclCibler","bclBilan","bclBilanHtml","bclCheminC
   /* La simulation RF : le réseau entre deux ports, et sa persistance. */
   "simRfProbleme","simRfClic","SIM_RF_ATTENTE","simRfEtat","normRf","simRfVariante",
   "simRfZ","simRfExclure","simRfImporter","simRfOublierModele","simRfBroche",
-  "simRfValeurSI","trkAt","simRfMasque",
+  "simRfValeurSI","simRfApres","simRfTableComposants","trkAt","simRfMasque",
   /* les liens des bouts de piste, et la transformation des boîtiers */
   "transformFps","linkSync","fpXformInv","groupeEtendreSel","groupeCadre","groupeCuivre","pcbAppliquerDefEmpreinte","padDist","updateRoute","hitTest",
   /* plans de fabrication et d'assemblage (29-draftsman.js) */

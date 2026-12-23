@@ -198,6 +198,44 @@ TA("simulation RF : pastilles comptées, zone du net en nœud, broche annexe sai
   carteVide();S.rf={};
 });
 
+T("simulation RF : la valeur ne se colle ni à la tolérance, ni à la tension, ni au boîtier",()=>{
+  const cas=[["1k 5%","R",1e3],["10p 50V","C",1e-11],["0402 10pF","C",1e-11],["22 5%","R",22],["22R 1%","R",22],
+             ["0 5%","R",0],["4.7k 1%","R",4700],["100nF 16V X7R","C",1e-7],["10uF6V3","C",1e-5],["10nF-50V","C",1e-8],
+             ["10 nH ±5%","L",1e-8],["1,5 pF +/-0,1pF","C",1.5e-12],["10uH 2.5A 30mΩ","L",1e-5],["10k 1/16W 0402","R",1e4],
+             ["10 k","R",1e4],["10 kΩ","R",1e4],["4k7Ω","R",4700],["2R2","R",2.2],["100 pF / 25 V","C",1e-10],["1 meg","R",1e6],
+             // ambigu ou sans unité : refusé, pas deviné
+             ["0402 100","R",-1],["1 500 pF","C",-1],["10pF 12pF","C",-1],["3R3","L",-1],["600R@100MHz","L",-1],["0402","C",-1],["1e-9","C",-1]];
+  for(const [t,g,att] of cas){
+    const v=simRfValeurSI(t,g);
+    if(Math.abs(v-att)>Math.abs(att)*1e-12)throw new Error("« "+t+" » ("+g+") : "+v+" au lieu de "+att);
+  }
+});
+T("simulation RF : une broche purement réactive se saisit ; les modèles idéaux se disent",()=>{
+  const avant={qsa:document.querySelectorAll, comp:SIM_RF.composants, occupe:SIM_RF.occupe};
+  carteRf();
+  try{
+    SIM_RF.occupe=true;                               // simRfGo ne part pas
+    SIM_RF.composants=[{ref:"U1.1",broche:true,valeur:""}];
+    const champs={re:{value:"",dataset:{rfbr:"0"}},im:{value:"-25",dataset:{rfbr:"0"}}};
+    document.querySelectorAll=sel=>{
+      const m=/data-p="(re|im)"/.exec(sel);
+      return m?[champs[m[1]]]:sel==="[data-rfbr]"?[champs.re,champs.im]:[];
+    };
+    simRfApres();
+    for(const [re,im,att] of [["","-25",{re:0,im:-25}],["0","-25",{re:0,im:-25}],["50","",{re:50,im:0}],["","",undefined],["0","0",undefined]]){
+      champs.re.value=re; champs.im.value=im; champs.im.onchange();
+      const z=simRfEtat().broches["U1.1"];
+      if(JSON.stringify(z)!==JSON.stringify(att))throw new Error("« "+re+" » + j « "+im+" » : "+JSON.stringify(z));
+    }
+    SIM_RF.composants=[{ref:"C1",source:"idéal",nom:"idéal",genre:"C",valeurSI:1e-12},{ref:"L1",source:"bibliothèque",nom:"l.sub",genre:"L"}];
+    const note=/sans Q, ESR ni résonance propre : ([^.]*)\./.exec(simRfTableComposants());
+    if(!note||note[1]!=="C1")throw new Error("note des modèles idéaux : "+(note&&note[1]));
+  }finally{
+    document.querySelectorAll=avant.qsa; SIM_RF.composants=avant.comp; SIM_RF.occupe=avant.occupe;
+    carteVide();S.rf={};
+  }
+});
+
 TA("simulation RF : un T sur un arc est coupé ; la masse passe par sa piste",async ()=>{
   const {c1,P}=carteRf();
   /* RF_MID devient UN arc de L1.2 à J1.1, et la branche de C1 part de son
@@ -264,7 +302,7 @@ TA("simulation RF : piste voisine d'un autre net, self géométrique, fente du p
     throw new Error("géométrie de L1 : "+JSON.stringify(L1.geo));
   const out=d.branches.find(b=>b.net==="RF_OUT");
   const f=out&&out.fentes&&out.fentes[0];
-  if(!f||Math.abs(f.x-15)>0.1||Math.abs(f.d1-3)>0.15||Math.abs(f.d2-3)>0.15||
+  if(!f||Math.abs(f.x-15)>0.1||Math.abs(f.y-20)>0.1||Math.abs(f.d1-3)>0.15||Math.abs(f.d2-3)>0.15||
      Math.abs(f.g-0.4)>0.11||f.borne||!(f.plan>0))
     throw new Error("fente : "+JSON.stringify(out&&out.fentes));
   if(d.branches.some(b=>b.net!=="RF_OUT"&&b.fentes))
