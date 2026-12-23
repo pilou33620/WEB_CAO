@@ -279,6 +279,7 @@ const SIM_PAS=0.25;             // mm ; le pas d'échantillonnage sur l'axe
 const SIM_ECH_MAX=400;          // au-delà, la piste est longue et le pas grossit
 const SIM_PLAGE_MIN=0.5;        // mm ; en deçà, ce n'est pas une section
 const SIM_PLAGE_TOL=0.10;       // 10 % : deux échantillons de la même plage
+const SIM_SANS_PLAN_MIN=2.0;    // mm ; en deçà, un manque de plan est une fente qu'on franchit, pas une section
 
 function simMemeEcart(a,b){
   if(!(a>0)&&!(b>0))return true;            // ni l'un ni l'autre : même classe
@@ -653,29 +654,48 @@ function simSpansMoins(a, b){
    voisin, compter les côtés qui portent de la masse. Ce n'est pas le problème
    d'ici.
 
-   Rend {plages, pas, n} : `plages` porte {u1, u2, longueur, g, d}, l'écart
+   Rend {plages, pas, n} : `plages` porte {u1, u2, longueur, g, d, nus}, l'écart
    retenu d'une plage étant le point le plus SERRÉ qu'elle contient. Le minimum
    reste le choix prudent — mais sur une plage homogène il ne s'écarte plus de
    la moyenne que de dix pour cent, alors qu'un minimum pris sur la piste
-   entière pouvait en être à un facteur dix. */
+   entière pouvait en être à un facteur dix.
+
+   `nus`, que `mesure` peut rendre : les couches coulées qui n'ont PAS de cuivre
+   sous ce point. Un plan qui s'arrête change la section, il découpe donc aussi. */
+/* Un manque plus court que SIM_SANS_PLAN_MIN ne compte pas, sauf s'il couvre
+   la piste entière. */
+function simOublierFentes(ech,pas){
+  for(const c of new Set(ech.flatMap(e=>e.nus||[])))
+    for(let i=0;i<ech.length;i++){
+      let j=i;
+      while(j<ech.length&&(ech[j].nus||[]).includes(c))j++;
+      if(j>i&&j-i<ech.length&&(j-i)*pas<SIM_SANS_PLAN_MIN)
+        for(let k=i;k<j;k++)ech[k].nus=ech[k].nus.filter(x=>x!==c);
+      i=j;
+    }
+}
 function simPlagesDe(total,mesure){
   if(!(total>0))return {plages:[], pas:0, n:0};
   const n=Math.max(1,Math.min(SIM_ECH_MAX,Math.ceil(total/SIM_PAS)));
   const pas=total/n;
-  const plages=[];
+  const plages=[], ech=[];
   /* `w`, facultatif : la largeur du conducteur quand elle n'est pas celle de
      la piste — un plan du même net qui l'élargit. Zéro veut dire « la piste ».
      Elle découpe comme un écart, et la plage en garde la moyenne. */
+  for(let i=0;i<n;i++)ech.push(mesure((i+0.5)/n,i)||{g:0,d:0});
+  simOublierFentes(ech,pas);
   for(let i=0;i<n;i++){
-    const e=mesure((i+0.5)/n,i)||{g:0,d:0};
-    const w=e.w||0;
+    const e=ech[i];
+    const w=e.w||0, nus=e.nus||[];
     const p=plages[plages.length-1];
-    if(p&&simMemeEcart(p.g,e.g)&&simMemeEcart(p.d,e.d)&&
-       simMemeEcart(p.ws/(p.i2-p.i1+1),w)){
+    /* Au PREMIER écart de la plage, pas à son minimum : celui-ci glisse avec
+       un écart qui se resserre, et la plage avalait alors tout le biseau. */
+    if(p&&simMemeEcart(p.g0,e.g)&&simMemeEcart(p.d0,e.d)&&
+       p.nus.join()===nus.join()&&simMemeEcart(p.ws/(p.i2-p.i1+1),w)){
       p.i2=i; p.ws+=w;
       if(e.g>0)p.g=(p.g>0)?Math.min(p.g,e.g):e.g;
       if(e.d>0)p.d=(p.d>0)?Math.min(p.d,e.d):e.d;
-    }else plages.push({i1:i, i2:i, g:e.g||0, d:e.d||0, ws:w});
+    }else plages.push({i1:i, i2:i, g:e.g||0, d:e.d||0, g0:e.g||0, d0:e.d||0, ws:w, nus:nus});
   }
 
   /* Les plages trop courtes rejoignent leur voisine la plus longue. On
@@ -705,10 +725,17 @@ function simPlagesDe(total,mesure){
     n:n, pas:pas,
     plages:plages.map(function(p){
       return {u1:p.i1/n, u2:(p.i2+1)/n,
-              longueur:(p.i2-p.i1+1)*pas, g:p.g, d:p.d,
+              longueur:(p.i2-p.i1+1)*pas, g:p.g, d:p.d, nus:p.nus,
               w:Math.round(p.ws/(p.i2-p.i1+1)*1000)/1000};
     })
   };
+}
+
+/* Les plages d'une piste ramenées au morceau [ua, ub] de son parcours — celui
+   qu'une jonction en T a coupé. */
+function simBornerPlages(plages,ua,ub){
+  return plages.filter(p=>Math.min(p.u2,ub)-Math.max(p.u1,ua)>1e-9)
+    .map(p=>Object.assign({},p,{u1:Math.max(p.u1,ua), u2:Math.min(p.u2,ub)}));
 }
 
 /* ==========================================================================
@@ -839,7 +866,10 @@ function simPorts(res){
     "idéaux — le port est posé là, mais ni la pastille, ni le via, ni le "+
     "connecteur, ni la longueur d'accès n'entrent dans le modèle : S₁₁ est la "+
     "réflexion du cuivre nu, et il est nécessairement meilleur qu'une mesure "+
-    "au VNA.</p>";
+    "au VNA.</p>"+
+    '<p class="simNote">· Un plan déclaré est supposé continu sous la piste : '+
+    "ses fentes et ses découpes ne changent pas Z₀ ici. L'onglet Crosstalk, "+
+    "lui, les cherche.</p>";
 }
 
 /* Fiche d'adaptation et composants schéma pour la ligne sous Impédance */
@@ -865,7 +895,7 @@ function simFicheSchemaAdaptation(res){
     h+='<div class="simSchemaRterm">'+
        'Terminaison série détectée : <b>'+esc(info.rTermRef||"R")+' = '+simNb(info.rTerm,1)+' Ω</b>'+
        (info.rTermComp&&info.rTermComp.mpn?' ('+esc(info.rTermComp.mpn)+')':'')+'. '+
-       'Source équivalente R<sub>s</sub> ≈ '+simNb(rs,1)+' Ω (driver ~20 Ω + R<sub>série</sub>), '+
+       'Source équivalente R<sub>s</sub> ≈ '+simNb(rs,1)+' Ω (émetteur supposé à 20 Ω, à vérifier dans son modèle IBIS, + R<sub>série</sub>), '+
        'Z₀ ligne ≈ '+simNb(z0,1)+' Ω → réflexion source <b>Γ ≈ '+(gamma>=0?"+":"")+simNb(gamma,2)+'</b> ('+evalTxt+').'+
        '</div>';
   }else if(res&&res.ligne&&res.ligne.retard>300e-12){
@@ -3128,7 +3158,7 @@ function simDocDiff(piste1, piste2, opts){
   return {
     doc:{
       carte:SIM_ED.carte(), net:nom1,
-      stackup:P.stackup(),
+      stackup:P.stackup([...g1.envoi,...g2.envoi]),
       geometry:{objects:g1.envoi},
       vias:g1.vias||((g1.chaine||{}).vias)||[],
       ports:[{id:1, impedance:opts.z0||50}, {id:2, impedance:opts.z0||50}],
@@ -4356,6 +4386,7 @@ const SIM_BUS_PROTOCOLES={
     nom:"SPI (Synchrone)",
     court:"SPI",
     methode:"timing",
+    fenetre:"front",
     freq:25,
     tsu:3.0,
     th:1.5,
@@ -4369,6 +4400,7 @@ const SIM_BUS_PROTOCOLES={
     nom:"QSPI Flash (Rapide)",
     court:"QSPI",
     methode:"timing",
+    fenetre:"front",
     freq:100,
     tsu:1.5,
     th:0.8,
@@ -4408,6 +4440,7 @@ const SIM_BUS_PROTOCOLES={
     nom:"RGMII Gigabit (125 MHz)",
     court:"RGMII",
     methode:"timing",
+    fenetre:"ddr",
     freq:125,
     tsu:1.0,
     th:0.8,
@@ -5225,26 +5258,38 @@ function simBrancherBus(){
 
 /* Les noms d'une ligne de retour SPI (l'esclave répond au maître). */
 const SIM_BUS_RETOUR=/miso|din|rx|so\b|somi/i;
+/* Ce que la fiche dit de la fenêtre de capture, par protocole. */
+const SIM_BUS_FENETRES={
+  front:"capture sur le front opposé à celui de l'émission : T_cyc / 2. Un contrôleur qui décale son échantillonnage se calcule en « Manuel »",
+  ddr:"double débit, un bit par demi-période : T_cyc / 2. Pour un PHY à retard interne (RGMII-ID), l'ajouter à T_co min et T_co max"
+};
+const SIM_BUS_CENTRER_MAX=50;   // mm ; au-delà, centrer coûte plus de cuivre qu'il ne rapporte de marge
 /* Marges setup et hold d'UNE donnée, en ps. Seul calcul des deux écrans (onglet
    Bus et fenêtre « bus synchrone » de l'éditeur PCB), qui en avaient chacun une
-   copie. `retour` : ligne lue par le maître (MISO). */
-function simBusMarges(TcycPs,clkDelay,sDelay,tsuPs,thPs,tcoMinPs,tcoMaxPs,psmm,retour){
+   copie. `retour` : ligne lue par le maître (MISO). `fenetre`, celle du
+   protocole : "front" (SPI, la donnée change une demi-période avant et après la
+   capture), "ddr" (un bit par demi-période), ou rien (une donnée par cycle, même
+   front : SDRAM). */
+function simBusMarges(TcycPs,clkDelay,sDelay,tsuPs,thPs,tcoMinPs,tcoMaxPs,psmm,retour,fenetre){
   let slackSuPs, slackHPs;
+  const avance=fenetre==="front"?TcycPs/2:0;     // de la capture au changement suivant
+  if(fenetre)TcycPs/=2;
   if(retour){
     // aller de l'horloge + temps interne de l'esclave + retour de la donnée
     slackSuPs=_simR1(TcycPs - (clkDelay + tcoMaxPs + sDelay) - tsuPs);
     /* Au retour la donnée ne quitte l'esclave qu'APRÈS l'aller de l'horloge :
        le retard d'horloge s'AJOUTE à l'arrivée, il ne se retranche pas. */
-    slackHPs=_simR1(clkDelay + sDelay + tcoMinPs - thPs);
+    slackHPs=_simR1(avance + clkDelay + sDelay + tcoMinPs - thPs);
   }else{
     slackSuPs=_simR1((TcycPs + clkDelay - sDelay) - (tcoMaxPs + tsuPs));
-    slackHPs=_simR1((sDelay - clkDelay) + tcoMinPs - thPs);
+    slackHPs=_simR1(avance + (sDelay - clkDelay) + tcoMinPs - thPs);
   }
   let status="ok", meanderNeededMm=0, meanderOptMm=0;
   /* Le retard de donnée qui égalise setup et hold ; au retour l'horloge
      compte en moins (elle retarde déjà la donnée). */
-  const tdataOptPs=(TcycPs + (retour?-2:2)*clkDelay + thPs - tsuPs - tcoMinPs - tcoMaxPs)/2;
+  const tdataOptPs=(TcycPs - avance + (retour?-2:2)*clkDelay + thPs - tsuPs - tcoMinPs - tcoMaxPs)/2;
   if(tdataOptPs>sDelay) meanderOptMm=_simR2((tdataOptPs - sDelay)/psmm);
+  if(meanderOptMm>SIM_BUS_CENTRER_MAX) meanderOptMm=0;
   if(slackHPs<0){
     status="hold_violation";
     meanderNeededMm=_simR2(-slackHPs/psmm);
@@ -5458,7 +5503,7 @@ function simBusCalculer(){
 
     const psmm=sInfo.psmm||clkInfo.psmm||6.7;
     const {slackSuPs,slackHPs,status,meanderNeededMm,meanderOptMm}=
-      simBusMarges(TcycPs,clkDelay,sDelay,tsuPs,thPs,tcoMinPs,tcoMaxPs,psmm,isSpiReturn);
+      simBusMarges(TcycPs,clkDelay,sDelay,tsuPs,thPs,tcoMinPs,tcoMaxPs,psmm,isSpiReturn,pCfg.fenetre);
     if(slackHPs<worstHoldSlack) worstHoldSlack=slackHPs;
     if(slackSuPs<worstSetupSlack) worstSetupSlack=slackSuPs;
     if(status!=="ok") allPass=false;
@@ -5512,6 +5557,7 @@ function simBusCalculer(){
       worstHoldSlack:worstHoldSlack===Infinity?0:worstHoldSlack,
       worstSetupSlack:worstSetupSlack===Infinity?0:worstSetupSlack,
       worstSkewPs:worstSkewPs,
+      fenetre:pCfg.fenetre||"",
       freqMhz:freq,
       Tcyc:Tcyc,
       clocksCount:SIM_BUS.clocks.length,
@@ -5604,7 +5650,7 @@ function simRendreBus(){
       '</tr>';
     }
     h+='</tbody></table></div>';
-    h+='<p class="simNote" style="margin-top:8px">· <b>Norme I2C</b> : La capacité totale d\'une ligne ne doit pas dépasser 400 pF (ou 550 pF en Fast+). Le temps de montée dépend directement de la résistance de pull-up (<code>t_r ≈ 0.847 · R_pu · C_bus</code>).</p>';
+    h+='<p class="simNote" style="margin-top:8px">· <b>Norme I2C</b> : La capacité totale d\'une ligne ne doit pas dépasser 400 pF (ou 550 pF en Fast+). Le temps de montée dépend directement de la résistance de pull-up (<code>t_r ≈ 0.847 · R_pu · C_bus</code>). C_bus est ici celle du cuivre seul : ajouter celle des broches, jusqu\'à 10 pF par composant.</p>';
 
   }else if(r.methode==="uart"){
     const s=r.summary;
@@ -5715,6 +5761,8 @@ function simRendreBus(){
     }
 
     h+='</tbody></table></div>';
+    if(SIM_BUS_FENETRES[s.fenetre])
+      h+='<p class="simNote">· Fenêtre : '+esc(SIM_BUS_FENETRES[s.fenetre])+'.</p>';
     h+='<p class="simNote" style="margin-top:8px">· <b>Violation Hold</b> : le signal arrive trop vite sur le récepteur et écraserait la donnée précédente avant la fin de <code>t_h</code>. L\'ajout d\'un serpentin retarde la ligne pour la caler dans la fenêtre valide.<br>'+
        '· <b>Violation Setup</b> : le signal arrive trop tard sur le récepteur (piste trop longue). En SPI, sur <code>MISO</code>, le temps total compte l\'aller de l\'horloge + le délai esclave + le retour de la donnée.</p>';
   }

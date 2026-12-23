@@ -85,7 +85,7 @@ const FICHIERS=[
   /* plans (Draftsman) : fabrication et assemblage */
   path.join(RACINE,"js","10-plans.js")
 ];
-const EXPOSE=["mdlBoitePlan","mdlPlanContient","simDsChamp","simCarteF","simBusMarges","simPDNLireChamps","simDsLire","simDsEcrire","SIM_DS","SIM_PDN","simPDNAssistantActif","SIM_UNITES","simUnite","simUniteChanger","simNbLibre",
+const EXPOSE=["mdlBoitePlan","mdlPoserNature","mdlPlanContient","simDsChamp","simCarteF","simBusMarges","simPDNLireChamps","simDsLire","simDsEcrire","SIM_DS","SIM_PDN","simPDNAssistantActif","SIM_UNITES","simUnite","simUniteChanger","simNbLibre",
   "simSaisie","simPorts","SIM_FORMAT",
   "V","LT","ltAire","ltPreparer","LT_SEUIL_PLAN","mdlLongueur",
   "mdlNetNom","mdlNb","mdlLg","pnlDetail","mdlTexteTrace","mdlCharger","mdlCouches","mdlPlansDans",
@@ -4354,6 +4354,7 @@ T("SIM_BUS dans visionneuse IPC-2581 : extraction temps de vol et fermeture temp
   SIM_BUS.nom = "Bus IPC Test";
   SIM_BUS.clocks = ["CLK"];
   SIM_BUS.datas = ["DATA0", "DATA1"];
+  SIM_BUS.protocole = "custom";        // T_co max 17,8 ns sur 20 : une donnée par cycle, pas un SPI
   SIM_BUS.dataClockMap = {};
   SIM_BUS.freqMhz = 50;
   SIM_BUS.tsu = 2.0;
@@ -6882,7 +6883,8 @@ T("les paires du fichier partent au serveur devant celles devinées, et nomment 
                    contraintes:{},groupes:[],matrice:{}};
   /* le serveur devine AUTRE_P / AUTRE_N, et redirait LVDS_P avec GND : la
      seconde tombe, LVDS_P étant déjà apparié par le fichier */
-  V.modele.natures_nets={classes:{},paires:[["LVDS_P","GND"],["AUTRE_P","AUTRE_N"]]};
+  V.modele.natures_nets={classes:{AUTRE_P:"Rapide",AUTRE_N:"Rapide"},paires:[["LVDS_P","GND"],["AUTRE_P","AUTRE_N"]]};
+  for(const n of V.parNet)mdlPoserNature(n);
   const pf=simPairesFichierIpc();
   if(JSON.stringify(pf)!==JSON.stringify([{nom:"LVDS",p:"LVDS_P",n:"LVDS_N"}]))
     throw new Error("paires du fichier : "+JSON.stringify(pf));
@@ -7431,12 +7433,18 @@ T("bus SPI : au retour (MISO) le retard d'horloge s'ajoute au maintien", functio
       dataClockMap:{},freqMhz:10,tsu:2,th:0.5,tcoMin:0.5,tcoMax:5});
     simBusCalculer();
     const miso=SIM_BUS.result.signals.find(x=>x.net==="MISO");
-    const mosi=SIM_BUS.result.signals.find(x=>x.net==="MOSI");
-    /* retour : 1000 + 67 + 500 - 500 ; aller : 67 - 1000 + 500 - 500 */
-    if(miso.slackHPs!==1067)throw new Error("maintien MISO "+miso.slackHPs+" ps au lieu de +1067");
+    let mosi=SIM_BUS.result.signals.find(x=>x.net==="MOSI");
+    /* 10 MHz : la donnée ne change qu'une demi-période (50 000 ps) après la capture.
+       retour : 50000 + 1000 + 67 + 500 - 500 ; aller : 50000 + 67 - 1000 + 500 - 500 */
+    if(miso.slackHPs!==51067)throw new Error("maintien MISO "+miso.slackHPs+" ps au lieu de +51067");
     if(miso.status!=="ok")throw new Error("MISO ne viole rien : "+miso.status);
+    if(mosi.slackHPs!==49067||mosi.status!=="ok")
+      throw new Error("maintien MOSI "+mosi.slackHPs+" ps au lieu de +49067");
+    /* sur le même front (une donnée par cycle), la donnée arrivée 933 ps trop tôt viole */
+    SIM_BUS.protocole="custom"; simBusCalculer();
+    mosi=SIM_BUS.result.signals.find(x=>x.net==="MOSI");
     if(mosi.slackHPs!==-933||mosi.status!=="hold_violation")
-      throw new Error("MOSI (aller) reste en violation de maintien : "+mosi.slackHPs);
+      throw new Error("même front : violation de maintien attendue : "+mosi.slackHPs);
     /* le bouton propose ce qu'il FAUT (933 ps / 6,67 = 139,88 mm), pas le centrage */
     if(mosi.action.indexOf("+"+mosi.meanderNeededMm+" mm")<0||mosi.meanderNeededMm>200)
       throw new Error("le serpentin proposé doit être le nécessaire : "+mosi.action);
@@ -7782,6 +7790,114 @@ T("bus : marges setup/hold, aller et retour SPI (calcul commun aux deux écrans)
   if(r.slackSuPs!==12500||r.slackHPs!==500)throw new Error("retour : "+JSON.stringify(r));
   const h=simBusMarges(20000,500,100,2000,1000,1000,5000,10,false);
   if(h.status!=="hold_violation"||h.meanderNeededMm!==40||h.meanderOptMm<40)throw new Error("hold : "+JSON.stringify(h));
+});
+
+/* --------------------------------------------------------------------------
+   RÉFÉRENCES, T, COUTURE, TEMPS DE VOL, RÉVISION — les mêmes cas que l'éditeur
+   (editeur-pcb/test/essais-sim-coplanaire.js)
+   -------------------------------------------------------------------------- */
+/* noms neufs : le rôle d'une couche et la classe d'un net se mémorisent par nom */
+const E4C=[{nom:"Top",seq:1,ep:.035,type:"CONDUCTOR"},{nom:"D1",seq:2,ep:.21,type:"DIELECTRIC",dk:"4.3",df:"0.02"},
+  {nom:"Int1",seq:3,ep:.0175,type:"CONDUCTOR"},{nom:"D2",seq:4,ep:1.025,type:"DIELECTRIC",dk:"4.5",df:"0.01"},
+  {nom:"Int2",seq:5,ep:.0175,type:"PLANE"},{nom:"D3",seq:6,ep:.21,type:"DIELECTRIC",dk:"4.3",df:"0.02"},
+  {nom:"Bottom",seq:7,ep:.035,type:"CONDUCTOR"}];
+const carte4=o=>carte(Object.assign({empilage:E4C,couches:["Top","Int1","Int2","Bottom"]},o));
+const planC=(c,n,o)=>({c:c,n:n,g:[{o:o,t:[]}]});
+const rolesIpc=d=>d.stackup.layers.filter(c=>c.type==="copper").map(c=>c.role).join();
+
+T("JS-1 : visionneuse, un coulage n'est un plan que sous les tronçons où son cuivre est",()=>{
+  const doc=pl=>{carte4({nets:["N$1","GND","VCC"],plans:[planC(2,1,rect(1,1,59,39))].concat(pl)});
+                 return SIM_IPC.probleme(simSaisie()).doc;};
+  if(rolesIpc(doc([planC(1,2,rect(2,2,6,6))]))!=="signal,signal,plane,signal")
+    throw new Error("zone de 4 mm hors de la piste est un plan");
+  const d=doc([planC(1,2,rect(1,1,30,39))]), o=d.geometry.objects;
+  if(rolesIpc(d)!=="signal,plane,plane,signal")throw new Error("demi-coulage : "+rolesIpc(d));
+  if(o.length!==2||o[0].plans_absents||String(o[1].plans_absents)!=="Int1"||Math.abs(o[0].length-20)>0.26)
+    throw new Error("demi-coulage : "+JSON.stringify(o.map(x=>[x.length,x.plans_absents])));
+  if(rolesIpc(doc([planC(1,0,rect(1,1,59,39))]))!=="signal,signal,plane,signal")
+    throw new Error("le cuivre de la piste elle-même n'est pas une référence");
+});
+
+T("JS-6 : visionneuse, un moignon posé sur le corps d'une piste est une dérivation",()=>{
+  carte4({plans:[planC(2,1,rect(1,1,59,39))],
+          pistes:[{c:0,n:0,w:W,p:[X1,Y,X2,Y]},{c:0,n:0,w:W,p:[30,Y,30,Y+8]}]});
+  const l=V.parNet[0].pistes.map(p=>({piste:p,couche:0}));
+  if(simLotsDePistes(l).length!==1)throw new Error("un seul lot attendu");
+  const g=simSegments(l,V.parNet[0]);
+  if(g.chaine.arrets.length!==1||g.chaine.arrets[0].branches!==3)throw new Error("dérivation non vue : "+JSON.stringify(g.chaine));
+  if(g.envoi.length!==3||Math.abs(g.envoi.reduce((a,x)=>a+x.length,0)-48)>1e-3)
+    throw new Error("trois tronçons, 48 mm : "+g.envoi.map(x=>x.length));
+});
+
+T("JS-9 : la piste d'un autre net se chaîne sur ses propres vias",()=>{
+  /* les bouts s'arrêtent à 0,3 mm du centre du via : sans lui, rien ne se rejoint */
+  carte4({plans:[planC(2,1,rect(1,1,59,39))],
+          pistes:[{c:0,n:0,w:W,p:[X1,5,X2,5]},{c:0,n:2,w:W,p:[X1,Y,29.7,Y]},{c:3,n:2,w:W,p:[30.3,Y,X2,Y]}],
+          percages:[{x:30,y:Y,d:0.3,n:2,p:"VIA"}]});
+  V.net=0;                                   // la portée affichée est l'autre net
+  const l=V.parNet[2].pistes.map(p=>({piste:p,couche:p.c}));
+  const g=simSegments(l,V.parNet[2]);
+  if(g.chaine.orphelines||g.vias.length!==1)
+    throw new Error("orphelines "+g.chaine.orphelines+", vias "+g.vias.length);
+});
+
+T("JS-7 : la couture part avec la sélection et avec ses voisines",()=>{
+  carte4({plans:[planC(2,1,rect(1,1,59,39)),{c:0,n:1,g:[{o:rect(1,1,59,39),t:[rect(5,19.5,55,21.1)]}]}],
+          pistes:[{c:0,n:0,w:W,p:[X1,Y,X2,Y]},{c:0,n:2,w:W,p:[X1,Y+0.6,X2,Y+0.6]}],
+          percages:[{x:20,y:19,d:.3,n:1,p:"VIA"},{x:40,y:19,d:.3,n:1,p:"VIA"}]});
+  const g=simSegments(), o=g.envoi[0];
+  /* à droite : 10 mm au bord, 20 mm entre les deux vias ; à gauche : aucun, soit 40 mm */
+  if(o.couture_right!==20||o.couture_left!==40)throw new Error("sélection : "+o.couture_left+" / "+o.couture_right);
+  const v=simVoisinageIpc(g.envoi,g.objets).find(x=>x.net==="N$2");
+  if(!v||v.couture_left!==40)throw new Error("voisine : "+JSON.stringify(v));
+});
+
+T("JS-10 : visionneuse, εr et tan δ de la cavité lus entre ses deux plans",()=>{
+  carte4({nets:["N$1","GND","VCC"],plans:[planC(1,1,rect(1,1,59,39)),planC(2,2,rect(1,1,59,39))]});
+  const f=simCaviteIpc({x:30,y:Y},0,3);
+  if(f.er_plans!==4.5||f.tan_plans!==0.01)throw new Error("εr "+f.er_plans+", tan δ "+f.tan_plans);
+});
+
+T("JS-11 : le temps de vol d'un net compte ses vias",()=>{
+  const c=(p,t)=>{carte4({plans:[planC(2,1,rect(1,1,59,39))],pistes:[{c:0,n:0,w:W,p:p}],percages:t});
+                  return SIM_IPC.busNetFlight("N$1").tflight;};
+  const nu=c([X1,Y,X2,Y],[]), via=c([X1,Y,X2,Y],[{x:X1,y:Y,d:.3,n:0,p:"VIA"}]);
+  /* 1,55 mm percés, εr moyen (0,42 × 4,3 + 1,025 × 4,5) / 1,445 */
+  const att=1.55*Math.sqrt((0.42*4.3+1.025*4.5)/1.445)/0.299792458;
+  if(Math.abs(via-nu-att)>0.11)throw new Error("via : +"+(via-nu).toFixed(2)+" ps, "+att.toFixed(2)+" attendus");
+});
+
+T("JS-2 : la révision change avec l'empilage, et revient avec lui",()=>{
+  carte4({});
+  const a=SIM_IPC.revision(), g=LT.gap[0].t;
+  if(SIM_IPC.revision()!==a)throw new Error("la révision bouge toute seule");
+  LT.gap[0].t=0.5; if(SIM_IPC.revision()===a)throw new Error("épaisseur changée, même révision");
+  LT.gap[0].t=g; if(SIM_IPC.revision()!==a)throw new Error("même empilage, autre révision");
+  carte4({}); if(SIM_IPC.revision()===a)throw new Error("autre carte, même révision");
+});
+
+T("JS-3 : une fenêtre par protocole, et un centrage qui reste posable",()=>{
+  /* SPI 50 MHz, pistes égales : 10 − 7 − 3 = 0 ns de setup ; 10 + 1,5 − 1,5 = 10 ns de hold */
+  const s=simBusMarges(20000,300,300,3000,1500,1500,7000,6,false,"front");
+  if(s.slackSuPs!==0||s.slackHPs!==10000)throw new Error("SPI : "+JSON.stringify(s));
+  /* MISO : l'aller de l'horloge et le retour de la donnée se retranchent du setup */
+  const m=simBusMarges(20000,300,300,3000,1500,1500,7000,6,true,"front");
+  if(m.slackSuPs!==-600||m.status!=="setup_violation")throw new Error("MISO : "+JSON.stringify(m));
+  /* RGMII, donnée retardée de 3,9 ns : 4 − 3,9 − 0,5 − 1 = −1,4 ns, pas +2,6 */
+  const r=simBusMarges(8000,300,4200,1000,800,-500,500,6,false,"ddr");
+  if(r.slackSuPs!==-1400||r.slackHPs!==2600||r.status!=="setup_violation")throw new Error("RGMII : "+JSON.stringify(r));
+  /* une donnée par cycle à 1 MHz : centrer demanderait des dizaines de mètres */
+  if(simBusMarges(1e6,300,300,3000,1500,1500,7000,6,false).meanderOptMm!==0)throw new Error("centrage déraisonnable proposé");
+  if(!(simBusMarges(20000,300,300,8000,1500,1500,11500,6,false).meanderOptMm>0))throw new Error("un petit centrage doit rester");
+});
+
+T("AC-8 : entrées d'ampli op et STEP/STEN ne partent pas en paires",()=>{
+  carte({nets:["JS_P","GND","JS_N","AOP_P","AOP_N","CANH","CANL"]});
+  V.modele.natures_nets={classes:{JS_P:"Rapide",JS_N:"Rapide",AOP_P:"Analogique",AOP_N:"Analogique",CANH:"Lent",CANL:"Lent"},
+                         paires:[["JS_P","JS_N"],["AOP_P","AOP_N"],["CANH","CANL"]]};
+  for(const n of V.parNet)mdlPoserNature(n);
+  const p=SIM_IPC.carteEntiere().doc.paires.map(x=>x.join("/")).join(" ");
+  if(p!=="JS_P/JS_N")throw new Error("paires envoyées : "+p);
 });
 
 T("bus : vide et rien de sélectionné, il reste vide", function(){

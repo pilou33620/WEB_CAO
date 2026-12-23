@@ -1547,7 +1547,8 @@ function busSkewAnalyze(netNames, clkNetName, opts){
     const psmm=sInfo.psmm||6.7;
     const isReturn=!!opts.spi&&SIM_BUS_RETOUR.test(netName);
     const {slackSuPs,slackHPs,status,meanderNeededMm,meanderOptMm}=
-      simBusMarges(TcycPs,clkInfo.tflight,sInfo.tflight,tsuPs,thPs,tcoMinPs,tcoMaxPs,psmm,isReturn);
+      simBusMarges(TcycPs,clkInfo.tflight,sInfo.tflight,tsuPs,thPs,tcoMinPs,tcoMaxPs,psmm,isReturn,
+                   opts.spi?"front":opts.ddr?"ddr":"");
     if(slackHPs<worstHoldSlack) worstHoldSlack=slackHPs;
     if(slackSuPs<worstSetupSlack) worstSetupSlack=slackSuPs;
     if(status!=="ok") allPass=false;
