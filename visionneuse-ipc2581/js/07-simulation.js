@@ -6479,40 +6479,19 @@ function simAppliquerPrereglagesClassesNets(){
     }
 
     SIM_PDN.rail = bestRail.nom;
+    // Une autre carte : la tension se relit, même si le rail porte le même nom.
+    SIM_PDN.railVdd = null;
+    simPDNActualiserComposants(true);
+    // La tension classée par l'utilisateur ou le fichier passe devant celle du nom.
     const tension = (bestRail.tensionNominale != null)
       ? bestRail.tensionNominale
       : ((typeof mdlDetecterTensionNet === "function") ? mdlDetecterTensionNet(bestRail.nom) : null);
     if(tension != null && tension > 0){
       SIM_PDN.vdd = tension;
+      SIM_PDN.vddNote = "";
+      simPDNSynchroDeltaI();
+      simPDNEcrireChamps();
     }
-
-    const vdd = Math.max(0.1, parseFloat(SIM_PDN.vdd) || 3.3);
-    const ripple = Math.max(0.1, parseFloat(SIM_PDN.ripplePct) || 5.0);
-    const deltaI = Math.max(0.01, parseFloat(SIM_PDN.deltaIA) || 1.0);
-    SIM_PDN.zTarget = (vdd * (ripple / 100)) / deltaI;
-
-    // Découvrir et charger automatiquement les condensateurs de découplage
-    if(typeof SIM_IPC !== "undefined" && typeof SIM_IPC.pdnCondensateurs === "function"){
-      const caps = SIM_IPC.pdnCondensateurs(SIM_PDN.rail);
-      if(caps && caps.length){
-        SIM_PDN.condensateurs = caps;
-      }
-    }
-
-    // Configurer la cavité de plan d'alimentation : celle du rail, s'il en a une.
-    if(typeof SIM_IPC !== "undefined" && typeof SIM_IPC.pdnCavitePlans === "function"){
-      simPDNAppliquerCavite(SIM_IPC.pdnCavitePlans(SIM_PDN.rail));
-    }
-    // Le point observé : le composant que le rail alimente, le coin à défaut.
-    if(typeof SIM_IPC !== "undefined" && typeof SIM_IPC.pdnPointObserve === "function"){
-      const po = SIM_IPC.pdnPointObserve(SIM_PDN.rail);
-      SIM_PDN.portXmm = po ? po.xCarte : SIM_PDN.caviteX0Carte;
-      SIM_PDN.portYmm = po ? po.yCarte : SIM_PDN.caviteY0Carte;
-      SIM_PDN.portRef = po ? (po.ref || "") : "";
-    }
-    // L'assistant ΔI repart de la charge détectée (la visionneuse n'a pas de fiche de courant).
-    if(typeof simPDNPreparerEvenements === "function")
-      simPDNPreparerEvenements((SIM_IPC.pdnInfosCharge && SIM_IPC.pdnInfosCharge(SIM_PDN.rail)) || {ref: SIM_PDN.portRef});
   }
 
   // 4. Rafraîchir les panneaux de simulation si actifs

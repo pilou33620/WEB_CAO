@@ -1768,8 +1768,10 @@ T("Simulation PI : la cavite s'ajoute en SERIE sur l'impedance du plan (pic moda
   SIM_PDN.planEpaisseurUm = 100.0;
   SIM_PDN.planEr = 4.3;
   SIM_PDN.planTanD = 0.02;
+  SIM_PDN.planSurfaceCm2 = null;   // plan plein : toute la boite a x b
   SIM_PDN.fMin = 1e4;
   SIM_PDN.fMax = 1e9;
+  SIM_PDN.fJugeMax = 1e9;          // le verdict verifie ici porte sur toute la bande tracee
   SIM_PDN.nbPoints = 200;
 
   const capsRef = [{ id: 1, ref: "C1", val: "100nF", cap: 100e-9, esr: 0.0142,
@@ -1934,7 +1936,8 @@ T("Simulation PI : cavité multi-port, la position des condensateurs pèse sur Z
     SIM_PDN.planActif = true; SIM_PDN.caviteModesActif = true;
     SIM_PDN.planDimXmm = 100.0; SIM_PDN.planDimYmm = 80.0;
     SIM_PDN.planEpaisseurUm = 100.0; SIM_PDN.planEr = 4.3; SIM_PDN.planTanD = 0.02;
-    SIM_PDN.fMin = 1e4; SIM_PDN.fMax = 1e9; SIM_PDN.nbPoints = 200;
+    SIM_PDN.fMin = 1e4; SIM_PDN.fMax = 1e9; SIM_PDN.fJugeMax = 1e9; SIM_PDN.nbPoints = 200;
+    SIM_PDN.planSurfaceCm2 = null;
     SIM_PDN.portXmm = 0; SIM_PDN.portYmm = 0; SIM_PDN.portTailleMm = 1.5;
   };
   const condo = (id, x, y) => ({ id: id, ref: "C" + id, val: "100nF", cap: 100e-9, esr: 0.0142,
@@ -2015,6 +2018,7 @@ T("Simulation PI : la réduction du (1+n)-port concorde avec une inversion direc
   SIM_PDN.planDimXmm = aMm; SIM_PDN.planDimYmm = bMm; SIM_PDN.planEpaisseurUm = dUm;
   SIM_PDN.planEr = er; SIM_PDN.planTanD = tanD;
   SIM_PDN.fMin = 1e4; SIM_PDN.fMax = 1e9; SIM_PDN.nbPoints = 120;
+  SIM_PDN.planSurfaceCm2 = null;
   SIM_PDN.portXmm = 12; SIM_PDN.portYmm = 27; SIM_PDN.portTailleMm = wPort;
   SIM_PDN.condensateurs = JSON.parse(JSON.stringify(caps));
   simCalculerPDN();

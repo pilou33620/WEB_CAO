@@ -4904,7 +4904,7 @@ T("Cavité multi-port : depuis la visionneuse aussi, la position des condensateu
     SIM_PDN.planDimXmm = 100.0; SIM_PDN.planDimYmm = 80.0;
     SIM_PDN.planSurfaceCm2 = null;
     SIM_PDN.planEpaisseurUm = 100.0; SIM_PDN.planEr = 4.3; SIM_PDN.planTanD = 0.02;
-    SIM_PDN.fMin = 1e4; SIM_PDN.fMax = 1e9; SIM_PDN.nbPoints = 200;
+    SIM_PDN.fMin = 1e4; SIM_PDN.fMax = 1e9; SIM_PDN.fJugeMax = 1e9; SIM_PDN.nbPoints = 200;
     SIM_PDN.portXmm = 0; SIM_PDN.portYmm = 0; SIM_PDN.portTailleMm = 1.5;
   };
   const condo = function(x, y){

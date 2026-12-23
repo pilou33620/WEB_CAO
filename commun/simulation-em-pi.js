@@ -3464,8 +3464,18 @@ const SIM_PDN = {
   caviteTrouvee: null,
   fMin: 1e4,
   fMax: 1e9,
+  /* Haut de la bande jugée : au-delà, c'est la capacité de la puce et du
+     boîtier qui alimente la charge, la carte n'y peut plus rien. La courbe,
+     elle, reste tracée jusqu'à fMax. */
+  fJugeMax: 1e8,
   nbPoints: 200,
   condensateurs: [],
+  /* Le rail dont Vdd a été lu, et ce qu'il faut en dire quand son nom ne le donne pas. */
+  railVdd: null,
+  vddNote: "",
+  // L'instantané de la dernière détection, et la révision de la carte calculée.
+  detecte: null,
+  rev: undefined,
   result: null,
   erreur: null,
   occupe: false
@@ -3502,8 +3512,9 @@ function simValeurFarads(txt){
   const mult = {p:1e-12, n:1e-9, u:1e-6, "µ":1e-6, "μ":1e-6, m:1e-3};
   const colle = String(txt || "").trim().replace(/(\d)\s+(?=[pnuµμm]F(?![A-Za-z0-9]))/gi, "$1");
   for(const mot of colle.split(/[\s\/;_()±]+/)){
-    const m = mot.match(/^(\d+(?:[.,]\d+)?)(p|n|u|µ|μ|m)(\d*)F?(?![A-Za-z0-9])/i);
-    if(!m) continue;
+    const m = mot.match(/^(\d+(?:[.,]\d+)?)(p|n|u|µ|μ|m)(\d*)(F?)(?![A-Za-z0-9])/i);
+    // « 3M 100nF » : un m sans F est une marque ou un mégaohm, pas des millifarads.
+    if(!m || (/m/i.test(m[2]) && !m[4])) continue;
     const ent = m[1].replace(",", ".");
     const v = parseFloat(m[3] && ent.indexOf(".") < 0 ? ent + "." + m[3] : ent);
     if(isFinite(v) && v > 0) return v * mult[m[2].toLowerCase()];
@@ -3657,7 +3668,7 @@ function simPDNChoisirCavite(desc) {
     return { trouve: false, raison: "Aucun plan de masse d'au moins " + (SIM_PDN_AIRE_MIN_MM2 / 100) +
              " cm² sur la carte : le plan du rail n'a rien en regard, pas de cavité." };
   }
-  let meilleur = null;
+  let meilleur = null, paires = 0;
   for (const [rr, zr] of zRail) {
     for (const [rg, zg] of zGnd) {
       if (rr === rg) continue;
@@ -3666,6 +3677,7 @@ function simPDNChoisirCavite(desc) {
       if (!(x2 > x1 && y2 > y1)) continue;
       const surf = Math.min(zr.aireMm2, zg.aireMm2, (x2 - x1) * (y2 - y1));
       if (surf < SIM_PDN_AIRE_MIN_MM2) continue;
+      paires++;
       let t = 0, ser = 0, sdf = 0, suppose = false;
       for (let i = Math.min(rr, rg); i < Math.max(rr, rg); i++) {
         const g = gaps[i] || {};
@@ -3692,7 +3704,8 @@ function simPDNChoisirCavite(desc) {
     rangRail: meilleur.rr, rangGnd: meilleur.rg,
     raison: "Cavité " + nomCouche(meilleur.rr) + " (" + desc.rail + ") ↔ " + nomCouche(meilleur.rg) +
             " (masse), " + (meilleur.t * 1000).toFixed(0) + " µm" + (meilleur.suppose ? " (épaisseur supposée)" : "") +
-            ", " + (meilleur.surf / 100).toFixed(1) + " cm² en regard",
+            ", " + (meilleur.surf / 100).toFixed(1) + " cm² en regard" +
+            (paires > 1 ? ". Seule la plus rapprochée des " + paires + " paires de plans du rail est comptée" : ""),
     epaisseurUm: r3(meilleur.t * 1000),
     epaisseurSupposee: meilleur.suppose,
     er: Math.round(meilleur.er * 100) / 100,
@@ -3839,6 +3852,18 @@ function simPDNCheminsPiste(reseau, depart, cibles) {
         lien(a, m, 0, 0, 0);
       }
     }
+  }
+  /* Une pastille traversée par une piste : le segment est coupé à son pied, sinon
+     ses deux bouts tombent hors de la pastille et le chemin s'arrête là. */
+  for (const p of depart.concat(...(cibles || new Map()).values())) {
+    if (!p || !isFinite(p.x) || !isFinite(p.y)) continue;
+    segs.forEach((s, k) => {
+      const dx = s.x2 - s.x1, dy = s.y2 - s.y1, l2 = dx * dx + dy * dy;
+      const u = l2 > 0 ? ((p.x - s.x1) * dx + (p.y - s.y1) * dy) / l2 : 0;
+      if (u <= 1e-6 || u >= 1 - 1e-6) return;
+      const px = s.x1 + u * dx, py = s.y1 + u * dy;
+      if (Math.hypot(p.x - px, p.y - py) <= Math.max(0.05, p.r || 0.3)) coupures[k].push([u, noeud(px, py, s.w / 2)]);
+    });
   }
   // Les segments eux-mêmes, découpés à leurs jonctions.
   segs.forEach((s, k) => {
@@ -4018,10 +4043,11 @@ function simPDNCheminsPiste(reseau, depart, cibles) {
    trop sévère et muet. On décrit donc les appels comme des ÉVÉNEMENTS, chacun
    avec deux grandeurs qu'on sait trouver :
      - combien : un courant lu dans la datasheet, ou C·V/t pour des sorties ;
-     - à quelle vitesse : la durée de son front, qui dit où il tombe sur la
-       courbe — f ≈ 0,35 / t (la bande d'un front de durée t).
-   Chaque événement est vérifié à SA fréquence : ΔV = ΔI × Z(f), comparé à
-   la tolérance Vdd × ondulation.
+     - à quelle vitesse : la durée de son front, qui dit jusqu'où il monte sur
+       la courbe — f ≈ 0,35 / t (la bande d'un front de durée t).
+   Lire Z à cette seule fréquence ne suffit pas : le front réveille aussi les
+   anti-résonances situées dessous. Chaque front est donc vérifié par la
+   réponse temporelle du réseau, comparée à la tolérance Vdd × ondulation.
    ========================================================================== */
 const SIM_PDN_EV_TYPES = {
   reveil:  { nom: "Réveil (veille → actif)",
@@ -4126,11 +4152,13 @@ function simPDNEvaluerEvenement(ev, vdd) {
   if (ev.type === "gpio") {
     const n = Math.max(0, parseFloat(ev.n) || 0), c = Math.max(0, parseFloat(ev.cPf) || 0) * 1e-12;
     // Le courant d'un front, C·V/t, borné par ce que la broche sait débiter.
-    let parSortie = c * (parseFloat(vdd) || 3.3) / front;
+    const libre = c * (parseFloat(vdd) || 3.3) / front;
+    let parSortie = libre;
     if (ev.iMaxA > 0) parSortie = Math.min(parSortie, ev.iMaxA);
-    return { dI: n * parSortie, f: 0.35 / front };
+    // Une impulsion : la charge C·V à fournir est la même, bornée elle dure plus longtemps.
+    return { dI: n * parSortie, f: 0.35 / front, front: front, tenue: parSortie > 0 ? front * (libre / parSortie - 1) : 0 };
   }
-  return { dI: Math.max(0, parseFloat(ev.iA) || 0), f: 0.35 / front };
+  return { dI: Math.max(0, parseFloat(ev.iA) || 0), f: 0.35 / front, front: front, tenue: null };
 }
 
 /* |Z| lu sur la courbe calculée, interpolé en log-log ; borné à la bande. */
@@ -4145,8 +4173,19 @@ function simPDNZa(res, f) {
   return Math.exp(Math.log(Z[i - 1]) + t * (Math.log(Z[i]) - Math.log(Z[i - 1])));
 }
 
-/* Le bilan : pour chaque événement actif, ΔI, f, la cible qui lui revient, Z
-   de la carte à cette fréquence et la chute de tension. */
+/* L'impédance que voit un événement, en Ω : sa crête de tension rapportée à ΔI.
+   Un front : la réponse temporelle. Une horloge : le pire de ses harmoniques,
+   en 1/k comme ceux d'un créneau. Sans réponse temporelle (courbe seule), Z(f). */
+function simPDNZEvenement(res, e) {
+  if (!res || !res.freqs || !res.freqs.length) return null;
+  if (e.front && res.temporel) return simPDNCrete(res.temporel, e.front, e.tenue);
+  let z = simPDNZa(res, e.f);
+  if (!e.front) for (let k = 2; k <= 100 && k * e.f <= res.freqs[res.freqs.length - 1]; k++) z = Math.max(z, simPDNZa(res, k * e.f) / k);
+  return z;
+}
+
+/* Le bilan : pour chaque événement actif, ΔI, f, la cible qui lui revient,
+   l'impédance qu'il voit et la chute de tension. */
 function simPDNBilanEvenements(res) {
   const evs = SIM_PDN.evenements || [];
   const vdd = Math.max(0.1, parseFloat(SIM_PDN.vdd) || 3.3);
@@ -4156,11 +4195,11 @@ function simPDNBilanEvenements(res) {
   for (const ev of evs) {
     const e = simPDNEvaluerEvenement(ev, vdd);
     if (!e) continue;
-    const zCarte = simPDNZa(res, e.f);
+    const zCarte = simPDNZEvenement(res, e);
     const l = { ev: ev, dI: e.dI, f: e.f, zCible: e.dI > 0 ? tol / e.dI : Infinity,
                 zCarte: zCarte, dV: zCarte != null ? e.dI * zCarte : null };
     l.ok = l.dV != null ? l.dV <= tol : null;
-    l.horsBande = res && res.freqs && (e.f < res.freqs[0] || e.f > res.freqs[res.freqs.length - 1]);
+    l.horsBande = res && res.freqs && !(e.front && res.temporel) && (e.f < res.freqs[0] || e.f > res.freqs[res.freqs.length - 1]);
     lignes.push(l);
     if (ev.actif !== false && e.dI > dImax) dImax = e.dI;
   }
@@ -4420,42 +4459,53 @@ function simEstMonte(ref) {
   return !ref || !SIM_ED || typeof SIM_ED.estMonte !== "function" || SIM_ED.estMonte(ref) !== false;
 }
 
+/* Tout ce que la carte dit du rail : condensateurs, paire de plans, point
+   observé, appels de courant, et la tension quand le rail vient de changer. Un
+   rail sans condensateur passe par le même chemin : il gardait la cavité du
+   rail précédent. Les champs du panneau suivent, sinon « Calculer » relirait
+   ceux de l'ancien rail. */
 function simPDNActualiserComposants(force) {
-  if (SIM_ED && typeof SIM_ED.pdnCondensateurs === "function") {
+  if (typeof SIM_ED !== "undefined" && SIM_ED && typeof SIM_ED.pdnCondensateurs === "function") {
+    /* Aucun condensateur : une liste vide, pas le jeu de référence. Cinq condensateurs
+       fictifs donnaient un verdict chiffré sur un rail qui n'en porte aucun. */
     const caps = SIM_ED.pdnCondensateurs(SIM_PDN.rail);
-    if (Array.isArray(caps) && caps.length) {
-      SIM_PDN.condensateurs = caps;
-      /* Les parasites relevés dans une datasheet (par MPN, dans le profil)
-         reprennent le pas sur les valeurs typiques du boîtier. */
-      if (typeof simDsReappliquerCapas === "function") simDsReappliquerCapas(caps);
-      if (typeof SIM_ED.pdnCavitePlans === "function") {
-        simPDNAppliquerCavite(SIM_ED.pdnCavitePlans(SIM_PDN.rail));
-      }
-      /* Le point observé suit le rail : c'est le composant qu'il alimente. Sans
-         candidat, on garde le coin, le cas le plus défavorable. */
-      if (typeof SIM_ED.pdnPointObserve === "function") {
-        const po = SIM_ED.pdnPointObserve(SIM_PDN.rail);
-        if (po) {
-          SIM_PDN.portXmm = (po.xCarte != null) ? po.xCarte : po.x + SIM_PDN.caviteX0Carte;
-          SIM_PDN.portYmm = (po.yCarte != null) ? po.yCarte : po.y + SIM_PDN.caviteY0Carte;
-          SIM_PDN.portRef = po.ref || "";
-        } else {
-          // Le coin de la cavité, dit dans le repère de la carte.
-          SIM_PDN.portXmm = SIM_PDN.caviteX0Carte; SIM_PDN.portYmm = SIM_PDN.caviteY0Carte; SIM_PDN.portRef = "";
-        }
-      }
-      /* Ce que la fiche de la charge dit de son courant et de son horloge :
-         c'est le point de départ de l'assistant ΔI. */
-      const info = (typeof SIM_ED.pdnInfosCharge === "function")
-        ? (SIM_ED.pdnInfosCharge(SIM_PDN.rail) || {}) : {};
-      if (!info.ref) info.ref = SIM_PDN.portRef || "";
-      simPDNPreparerEvenements(info);
-      return;
+    SIM_PDN.condensateurs = Array.isArray(caps) ? caps : [];
+    /* Les parasites relevés dans une datasheet (par MPN, dans le profil)
+       reprennent le pas sur les valeurs typiques du boîtier. */
+    if (typeof simDsReappliquerCapas === "function") simDsReappliquerCapas(SIM_PDN.condensateurs);
+    if (typeof SIM_ED.pdnCavitePlans === "function") {
+      simPDNAppliquerCavite(SIM_ED.pdnCavitePlans(SIM_PDN.rail));
     }
+    /* Le point observé suit le rail : c'est le composant qu'il alimente. Sans
+       candidat, on garde le coin, le cas le plus défavorable. */
+    if (typeof SIM_ED.pdnPointObserve === "function") {
+      const po = SIM_ED.pdnPointObserve(SIM_PDN.rail);
+      if (po) {
+        SIM_PDN.portXmm = (po.xCarte != null) ? po.xCarte : po.x + SIM_PDN.caviteX0Carte;
+        SIM_PDN.portYmm = (po.yCarte != null) ? po.yCarte : po.y + SIM_PDN.caviteY0Carte;
+        SIM_PDN.portRef = po.ref || "";
+      } else {
+        // Le coin de la cavité, dit dans le repère de la carte.
+        SIM_PDN.portXmm = SIM_PDN.caviteX0Carte; SIM_PDN.portYmm = SIM_PDN.caviteY0Carte; SIM_PDN.portRef = "";
+      }
+    }
+    if (SIM_PDN.rail !== SIM_PDN.railVdd) {
+      const v = simDCTensionNet(SIM_PDN.rail);
+      SIM_PDN.vdd = v > 0 ? v : 3.3;
+      SIM_PDN.vddNote = v > 0 ? "" : "Aucune tension lisible dans le nom « " + SIM_PDN.rail + " » : 3,3 V supposés, à vérifier dans le champ Vdd.";
+      SIM_PDN.railVdd = SIM_PDN.rail;
+      if (simPDNAssistantActif()) SIM_PDN.deltaIManuel = false;
+    }
+    /* Ce que la fiche de la charge dit de son courant et de son horloge :
+       c'est le point de départ de l'assistant ΔI. */
+    const info = (typeof SIM_ED.pdnInfosCharge === "function")
+      ? (SIM_ED.pdnInfosCharge(SIM_PDN.rail) || {}) : {};
+    if (!info.ref) info.ref = SIM_PDN.portRef || "";
+    simPDNPreparerEvenements(info);
+    simPDNMemoriserDetection();
+    simPDNEcrireChamps();
+    return;
   }
-  /* Sur une vraie carte, pas de jeu de référence : cinq condensateurs fictifs donnaient un verdict
-     PDN chiffré sur un rail qui n'en porte aucun (ou gardaient ceux de la carte d'avant). */
-  if (typeof SIM_ED !== "undefined" && SIM_ED && typeof SIM_ED.pdnCondensateurs === "function") { SIM_PDN.condensateurs = []; return; }
   // Jeu de référence réaliste par défaut avec composants Murata et coordonnées spatiales
   // (C3-C5 : base Murata relue sur l'échelle complète -- ESL = somme des selfs ; f0 = 1/2π√((ESL+L_mount)·C))
   if (!SIM_PDN.condensateurs || !SIM_PDN.condensateurs.length || force) {
@@ -4469,8 +4519,172 @@ function simPDNActualiserComposants(force) {
   }
 }
 
+/* AFFINER CHAQUE MAXIMUM DE |Z|. Un pic à fort Q passe entre deux points de la
+   grille : le maximum lu dépendait alors de la grille, jusqu'à un facteur 4.
+   Près d'un pic |Y|² est une parabole en f, son sommet se trouve en quelques
+   pas ; un pas hors de l'encadrement est remplacé par une section dorée. Douze
+   évaluations au plus par pic, puis quelques points à ses flancs pour que
+   l'aire du pic (la réponse temporelle) soit juste elle aussi.
+   `pts` est complété et trié sur place ; rend les pics [{f, z}]. */
+function simPDNAffinerPics(pts, zA) {
+  // Im Z passe de + à − : un pic est caché là, même si aucun des deux points ne le montre.
+  const caches = [];
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i], b = pts[i + 1];
+    if (a.im > 0 && b.im < 0) caches.push(zA(a.f + (b.f - a.f) * a.b / (a.b - b.b)));
+  }
+  const trier = () => pts.sort((u, v) => u.f - v.f);
+  pts.push(...caches);
+  trier();
+  const pics = [], ajouts = [];
+  for (let i = 1; i + 1 < pts.length; i++) {
+    let a = pts[i - 1], m = pts[i], b = pts[i + 1];
+    if (!(m.y2 < a.y2 && m.y2 <= b.y2)) continue;
+    const f0 = a.f, f1 = b.f;
+    let voisin = a.y2 < b.y2 ? a : b;
+    for (let k = 0; k < 12; k++) {
+      const p = (m.f - a.f) * (m.y2 - b.y2), q = (m.f - b.f) * (m.y2 - a.y2);
+      let f = m.f - 0.5 * ((m.f - a.f) * p - (m.f - b.f) * q) / (p - q);
+      if (!(f > a.f && f < b.f)) f = (b.f - m.f > m.f - a.f) ? m.f + 0.382 * (b.f - m.f) : m.f - 0.382 * (m.f - a.f);
+      if (Math.abs(f - m.f) < 1e-7 * m.f) break;
+      const n = zA(f);
+      ajouts.push(n);
+      if (n.y2 < m.y2) { voisin = m; if (f > m.f) a = m; else b = m; m = n; }
+      else { voisin = n; if (f > m.f) b = n; else a = n; }
+    }
+    pics.push({ f: m.f, z: m.zMod });
+    // Demi-largeur du pic, d'après la courbure de |Y|² en son sommet.
+    const demi = Math.abs(voisin.f - m.f) * Math.sqrt(m.y2 / Math.max(1e-30, voisin.y2 - m.y2));
+    if (demi > 0) for (let d = 0.3 * demi; d < f1 - f0; d *= 1.8) {
+      if (m.f - d > f0) ajouts.push(zA(m.f - d));
+      if (m.f + d < f1) ajouts.push(zA(m.f + d));
+    }
+  }
+  pts.push(...ajouts);
+  trier();
+  return pics;
+}
+
+/* LA RÉPONSE TEMPORELLE DU RÉSEAU. Un front de courant n'est pas une sinusoïde
+   à 0,35/t : il réveille tout ce qui est en dessous, et le creux de tension
+   vient souvent de l'anti-résonance entre le régulateur et les condensateurs,
+   loin de cette fréquence. On passe donc de Z(ω) au temps : pour un réseau
+   passif, la partie réelle suffit. Une rampe de 1 A établie en t_r donne
+
+     v(t) = R₀·i(t) + (2/π·t_r)·∫ (Re Z − R₀)/ω² · [cos ω(t−t_r) − cos ωt] dω
+            + L∞/t_r pendant la rampe
+
+   (R₀ : résistance continue ; L∞ : inductance limite en haut de bande). */
+function simPDNPreparerTemporel(pts, pics, r0) {
+  const der = pts[pts.length - 1];
+  const w = [0], s = [];
+  const poser = (f, re) => { const om = 2 * Math.PI * f; w.push(om); s.push((re - r0) / (om * om)); };
+  pts.forEach((p, i) => {
+    /* Entre deux points éloignés, trois points intermédiaires sans calcul de réseau
+       de plus. Près d'un pic c'est 1/Z qui est une droite, près d'un creux c'est Z :
+       on prend celle des deux que le point précédent annonçait le mieux. */
+    const a = pts[i - 1], o = pts[i - 2];
+    if (o && Math.abs(p.re - a.re) > 0.01 * Math.max(p.re, a.re)) {
+      const t = (p.f - a.f) / (a.f - o.f), ecart = (x, y, z) => Math.abs(z - y - (y - x) * t);
+      const g = q => q.re * q.y2;
+      const eZ = Math.hypot(ecart(o.re, a.re, p.re), ecart(o.im, a.im, p.im)) / p.zMod;
+      const eY = Math.hypot(ecart(g(o), g(a), g(p)), ecart(o.b, a.b, p.b)) * p.zMod;
+      for (let k = 1; k < 4; k++) {
+        const l = (x, y) => x + (y - x) * k / 4, gk = l(g(a), g(p)), bk = l(a.b, p.b);
+        poser(l(a.f, p.f), eY < eZ ? gk / (gk * gk + bk * bk) : l(a.re, p.re));
+      }
+    }
+    poser(p.f, p.re);
+  });
+  s.unshift(s[0]);
+  return { r0: r0, lInf: Math.max(0, der.im / w[w.length - 1]), w: w, s: s, pics: pics, memo: {} };
+}
+
+/* ∫ s(ω)·cos ωτ dω, s linéaire par morceaux, chaque morceau intégré exactement. */
+function simPDNIntegraleCos(T, tau) {
+  let somme = 0;
+  for (let i = 0; i + 1 < T.w.length; i++) {
+    const h = (T.w[i + 1] - T.w[i]) / 2, x = h * tau, m = (T.w[i] + h) * tau;
+    const moy = (T.s[i] + T.s[i + 1]) / 2, dif = (T.s[i + 1] - T.s[i]) / 2;
+    const sx = Math.sin(x);
+    const sinc = x < 1e-4 ? 1 : sx / x;
+    const j1 = x < 1e-2 ? x / 3 : (sinc - Math.cos(x)) / x;
+    somme += 2 * h * (moy * Math.cos(m) * sinc - dif * Math.sin(m) * j1);
+  }
+  return somme;
+}
+
+/* La crête de tension par ampère (en Ω) d'un appel de courant : montée en
+   `front` s. `tenue` null : le courant reste établi (réveil, charge) ; sinon il
+   dure `tenue` s puis redescend en `front` s (sorties qui chargent leur piste). */
+function simPDNCrete(T, front, tenue) {
+  const cle = front + "/" + tenue;
+  if (T.memo[cle] != null) return T.memo[cle];
+  const c0 = simPDNIntegraleCos(T, 0), k = 2 / (Math.PI * front);
+  const rampe = t => t <= 0 ? 0 : T.r0 * Math.min(1, t / front) +
+    k * ((t > front ? simPDNIntegraleCos(T, t - front) : c0) - simPDNIntegraleCos(T, t)) +
+    (t <= front ? T.lInf / front : 0);
+  const fin = tenue == null ? null : front + tenue;
+  const v = t => Math.abs(fin == null ? rampe(t) : rampe(t) - rampe(t - fin));
+  /* Les instants : la rampe, puis chaque pic à 1/16 de période (les plus gros,
+     réduits de ce que le front leur laisse). Ensuite, on cale l'instant
+     retenu sur la crête de chaque pic, du plus lent au plus rapide.
+     shortcut: 8 pics suivis, à augmenter si un réseau en montre plus de comparables. */
+  const poids = p => p.z * Math.min(1, 1 / (Math.PI * p.f * front));
+  const pics = T.pics.slice().sort((a, b) => poids(b) - poids(a)).slice(0, 8).sort((a, b) => a.f - b.f);
+  const lent = pics.length ? 1 / pics[0].f : front;
+  const ts = [];
+  for (let i = 1; i <= 12; i++) ts.push(front * i / 12);
+  for (let t = front * 1.3; t < 3 * (front + lent); t *= 1.3) ts.push(t);
+  for (const p of pics) for (let i = 1; i <= 24; i++) {
+    ts.push(i / 16 / p.f);
+    if (front > 1 / p.f) ts.push(front + (i - 8) / 16 / p.f);
+  }
+  if (fin != null) for (const t of ts.slice()) ts.push(t + fin);
+  let tm = 0, vm = 0;
+  const essayer = t => { const u = t > 0 ? v(t) : 0; if (u > vm) { vm = u; tm = t; } };
+  ts.forEach(essayer);
+  for (const p of pics) { const t0 = tm; for (let i = -8; i <= 8; i++) essayer(t0 + i / 16 / p.f); }
+  return (T.memo[cle] = vm);
+}
+
+/* L'instantané de la dernière détection : ce qui en diffère a été saisi à la main. */
+const SIM_PDN_DETECTES = ["planActif", "planDimXmm", "planDimYmm", "planSurfaceCm2", "planEpaisseurUm",
+                          "planEr", "planTanD", "portXmm", "portYmm"];
+function simPDNMemoriserDetection() {
+  // La surface vide (toute la boîte) est écrite telle que le panneau la relira.
+  if (!(SIM_PDN.planSurfaceCm2 > 0)) SIM_PDN.planSurfaceCm2 = parseFloat((SIM_PDN.planDimXmm * SIM_PDN.planDimYmm / 100).toFixed(2));
+  const d = { rev: typeof simRevision === "function" ? simRevision() : undefined, rail: SIM_PDN.rail, capas: SIM_PDN.condensateurs };
+  for (const c of SIM_PDN_DETECTES) d[c] = SIM_PDN[c];
+  SIM_PDN.detecte = d;
+}
+
+/* La carte a changé depuis la détection (condensateur supprimé, plan
+   redessiné) : on la relit, en gardant ce que l'utilisateur a saisi, champ par
+   champ et condensateur par condensateur. */
+function simPDNRelireCarte() {
+  const d = SIM_PDN.detecte;
+  if (!d || d.capas !== SIM_PDN.condensateurs || d.rail !== SIM_PDN.rail || typeof simRevision !== "function" || d.rev === simRevision()) return;
+  const saisis = SIM_PDN_DETECTES.filter(c => SIM_PDN[c] !== d[c]).map(c => [c, SIM_PDN[c]]);
+  const avant = new Map(d.capas.map(c => [c.ref, c]));
+  simPDNActualiserComposants();
+  for (const [c, v] of saisis) SIM_PDN[c] = v;
+  if (saisis.some(([c]) => c === "portXmm" || c === "portYmm")) SIM_PDN.portRef = "";
+  for (const c of SIM_PDN.condensateurs) {
+    const a = avant.get(c.ref);
+    if (!a) continue;
+    c.actif = a.actif;
+    if (a.prov === "datasheet" && a.val === c.val && a.mpn === c.mpn) {
+      c.cap = a.cap; c.esr = a.esr; c.esl = a.esl; c.prov = a.prov; c.f0 = a.f0;
+    }
+  }
+  simPDNEcrireChamps();
+}
+
 function simCalculerPDN() {
   SIM_PDN.erreur = null;
+  simPDNRelireCarte();
+  SIM_PDN.rev = typeof simRevision === "function" ? simRevision() : undefined;
   const vdd = Math.max(0.1, parseFloat(SIM_PDN.vdd) || 3.3);
   const ripple = Math.max(0.1, parseFloat(SIM_PDN.ripplePct) || 5.0);
   const deltaI = Math.max(0.01, parseFloat(SIM_PDN.deltaIA) || 1.0);
@@ -4500,6 +4714,7 @@ function simCalculerPDN() {
 
   const fMin = SIM_PDN.fMin || 1e4;
   const fMax = SIM_PDN.fMax || 1e9;
+  const fJuge = Math.min(fMax, Math.max(fMin, parseFloat(SIM_PDN.fJugeMax) || 1e8));
 
   const caviteModes = (planActif && SIM_PDN.caviteModesActif)
     ? simPDNCalculerModesCavite(aMm, bMm, SIM_PDN.planEpaisseurUm, er, tanD, fMax)
@@ -4565,47 +4780,35 @@ function simCalculerPDN() {
   const logMin = Math.log10(fMin);
   const logMax = Math.log10(fMax);
 
-  /* Grille logarithmique, plus un échantillon forcé sur chaque mode et sur ses
-     deux flancs à -3 dB. À Q ≈ 30 un pic modal est plus étroit que le pas de la
-     grille (40 points par décade) : sans ces points, le maximum tombe entre deux
-     échantillons et zMax dépend de la grille au lieu de la physique. */
-  const grille = [];
+  /* Grille logarithmique, plus un échantillon forcé sur chaque mode, sur ses
+     deux flancs à -3 dB et sur la résonance série de chaque condensateur : à
+     Q ≈ 30 un pic modal est plus étroit que le pas de la grille (40 points par
+     décade). Les maxima sont ensuite affinés un par un.
+     La réponse temporelle (assistant ΔI) a besoin de la courbe entière : la
+     grille déborde de la bande, de 100 Hz à 1 THz, sans que ces points soient
+     tracés ni jugés. */
+  const F_BAS = 100, F_HAUT = 1e12;
+  const grille = [fJuge];
   for (let i = 0; i < N; i++) {
     grille.push(Math.pow(10, logMin + (i / (N - 1)) * (logMax - logMin)));
   }
-  for (let km = 0; km < caviteModes.length; km++) {
-    const cm = caviteModes[km];
-    if (cm.f > fMin && cm.f < fMax) {
-      grille.push(cm.f);
-      grille.push(cm.f * (1 - 0.5 / cm.q));
-      grille.push(cm.f * (1 + 0.5 / cm.q));
-    }
-  }
-  grille.sort((u, v) => u - v);
-  const echantillons = [];
-  for (let i = 0; i < grille.length; i++) {
-    if (grille[i] >= fMin && grille[i] <= fMax &&
-        (i === 0 || grille[i] > grille[i - 1] * (1 + 1e-9))) {
-      echantillons.push(grille[i]);
-    }
+  for (let f = F_BAS; f < fMin; f *= 1.2) grille.push(f);
+  for (let f = fMax * 1.25; f < F_HAUT; f *= 1.25) grille.push(f);
+  for (const cm of caviteModes) grille.push(cm.f, cm.f * (1 - 0.5 / cm.q), cm.f * (1 + 0.5 / cm.q));
+  for (const cp of capas) {
+    const lSerie = (cp.esl || 0.2e-9) + (cp.lMount || 0.8e-9) + (multiport ? 0 : (cp.lPiste || 0));
+    grille.push(1 / (2 * Math.PI * Math.sqrt(lSerie * cp.cap)));
   }
 
-  const freqs = [];
-  const zPdn = [];
-  const zVrmVals = [];
-  const zPlaneVals = [];
-  let zMax = 0;
-  let fZMax = fMin;
-
-  for (let i = 0; i < echantillons.length; i++) {
-    const f = echantillons[i];
+  /* L'impédance du réseau à la fréquence f. */
+  const zA = f => {
     const omega = 2 * Math.PI * f;
 
     // 1. Branche VRM : Y_vrm = 1 / (R_vrm + j*omega*L_vrm)
     const zVrmDenom = rVrm * rVrm + (omega * lVrm) * (omega * lVrm);
     let gTot = rVrm / zVrmDenom;
     let bTot = -(omega * lVrm) / zVrmDenom;
-    zVrmVals.push(Math.sqrt(zVrmDenom));
+    let zPlane = null;
 
     // 2. Impédance série propre de chaque condensateur
     const zCapRe = [];
@@ -4629,7 +4832,6 @@ function simCalculerPDN() {
         gTot += zCapRe[k] / zK2;
         bTot -= zCapIm[k] / zK2;
       }
-      zPlaneVals.push(null);
     } else {
       /* 3b. Cavité multi-port. Le développement modal d'Okoshi / Novak donne
          l'impédance entre deux ports comme une somme d'IMPÉDANCES :
@@ -4741,19 +4943,33 @@ function simCalculerPDN() {
         gTot += zInRe / zIn2;
         bTot += -zInIm / zIn2;
       }
-      zPlaneVals.push(Math.sqrt(z00Re * z00Re + z00Im * z00Im));
+      zPlane = Math.sqrt(z00Re * z00Re + z00Im * z00Im);
     }
 
     // 4. Impédance globale résultante : |Z| = 1 / sqrt(G_tot^2 + B_tot^2)
     const yMod2 = gTot * gTot + bTot * bTot;
-    const zMod = 1 / Math.sqrt(yMod2);
-    freqs.push(f);
-    zPdn.push(zMod);
+    return { f: f, y2: yMod2, b: bTot, re: gTot / yMod2, im: -bTot / yMod2,
+             zMod: 1 / Math.sqrt(yMod2), zVrm: Math.sqrt(zVrmDenom), zPlane: zPlane };
+  };
 
-    if (zMod > zMax) {
-      zMax = zMod;
-      fZMax = f;
-    }
+  const pts = grille.sort((u, v) => u - v)
+    .filter((f, i) => f >= F_BAS && (i === 0 || f > grille[i - 1] * (1 + 1e-9))).map(zA);
+  const pics = simPDNAffinerPics(pts, zA);
+  const freqs = [];
+  const zPdn = [];
+  const zVrmVals = [];
+  const zPlaneVals = [];
+  let zMax = 0;
+  let fZMax = fMin;
+  let zMaxCourbe = 0;
+  for (const p of pts) {
+    if (p.f < fMin || p.f > fMax) continue;
+    freqs.push(p.f);
+    zPdn.push(p.zMod);
+    zVrmVals.push(p.zVrm);
+    zPlaneVals.push(p.zPlane);
+    if (p.zMod > zMaxCourbe) zMaxCourbe = p.zMod;
+    if (p.f <= fJuge && p.zMod > zMax) { zMax = p.zMod; fZMax = p.f; }
   }
 
   // Détection des anti-résonances (maxima locaux)
@@ -4769,6 +4985,9 @@ function simCalculerPDN() {
   }
 
   const conforme = zMax <= SIM_PDN.zTarget;
+  /* Un maximum au bord de la bande jugée n'est pas une anti-résonance : la
+     courbe y monte encore, c'est l'inductance jusqu'aux condensateurs. */
+  const auBord = !antiresonances.some(a => a.f === fZMax);
 
   SIM_PDN.result = {
     freqs: freqs,
@@ -4778,8 +4997,12 @@ function simCalculerPDN() {
     zTarget: SIM_PDN.zTarget,
     zMax: zMax,
     fZMax: fZMax,
+    zMaxCourbe: zMaxCourbe,
+    fJuge: fJuge,
+    auBord: auBord,
     conforme: conforme,
     antiresonances: antiresonances,
+    temporel: simPDNPreparerTemporel(pts, pics, rVrm),
     capasCount: capas.length,
     cPlaneTotalPf: cPlane * 1e12,
     surfaceCm2: planActif ? areaM2 * 1e4 : null,
@@ -4817,7 +5040,8 @@ function simCourbePDN(res, W, H) {
 
   let logZMin = -3; // 1 mΩ
   let logZMax = 2;  // 100 Ω
-  if (res.zMax > 100) logZMax = Math.ceil(Math.log10(res.zMax));
+  const zHaut = res.zMaxCourbe || res.zMax;
+  if (zHaut > 100) logZMax = Math.ceil(Math.log10(zHaut));
   if (res.zTarget > 100) logZMax = Math.max(logZMax, Math.ceil(Math.log10(res.zTarget)));
   const minZObs = Math.min(...res.zPdn);
   if (minZObs < 1e-3) logZMin = Math.floor(Math.log10(minZObs));
@@ -4868,9 +5092,16 @@ function simCourbePDN(res, W, H) {
            '<text x="' + (W - mg.d - 4) + '" y="' + (yTarget - 4).toFixed(1) + '" text-anchor="end" fill="#ef4444" font-family="var(--mono)" font-size="9.5px" font-weight="600">Z_target = ' + simPDNFormatZ(res.zTarget) + '</text>';
   }
 
+  // Le haut de la bande jugée : à droite de ce trait, la courbe n'est qu'informative.
+  if (res.fJuge && res.fJuge < res.freqs[res.freqs.length - 1]) {
+    const xJ = X(res.fJuge);
+    svg += '<line id="simPDNLimiteJugee" x1="' + xJ.toFixed(1) + '" y1="' + mg.h + '" x2="' + xJ.toFixed(1) + '" y2="' + (H - mg.b) + '" stroke="#ef4444" stroke-width="1.2" stroke-dasharray="2 4" opacity="0.7"/>' +
+           '<text x="' + (xJ + 4).toFixed(1) + '" y="' + (H - mg.b - 5) + '" fill="var(--txt-dim)" font-family="var(--mono)" font-size="8.5px">non jugé</text>';
+  }
+
   /* Les appels de courant de l'assistant : un repère par événement actif, à
-     sa fréquence et à la hauteur de SA cible (marge / ΔI). La courbe doit
-     passer sous chaque repère. */
+     la fréquence de son front et à la hauteur de SA cible (marge / ΔI). Vert ou
+     orange : le verdict vient de la réponse temporelle, pas de la courbe lue là. */
   if (simPDNAssistantActif() && SIM_PDN.evenements && SIM_PDN.evenements.length) {
     const bil = simPDNBilanEvenements(res);
     bil.lignes.forEach((l, k) => {
@@ -5218,9 +5449,12 @@ function simCorpsPDN() {
       simChamp("simPDNDeltaI", "Saut de courant transitoire maximal, en ampères. Repris automatiquement du plus gros appel de courant de l'assistant ΔI ; le taper ici le fixe à la main.") +
       '<span class="simU">A</span>' +
       '<label style="font-size:10px;color:var(--txt-dim);margin-left:6px;cursor:pointer;display:inline-flex;align-items:center;gap:3px" ' +
-        'title="Calculer ΔI à partir de la fiche de la charge (valeurs de datasheet) et vérifier chaque appel de courant à sa fréquence. Décoché : ΔI se saisit à la main, une seule cible.">' +
+        'title="Calculer ΔI à partir de la fiche de la charge (valeurs de datasheet) et vérifier chaque appel de courant par la réponse temporelle du réseau. Décoché : ΔI se saisit à la main, une seule cible.">' +
         '<input type="checkbox" id="simPDNAssistantActif"' + (simPDNAssistantActif() ? ' checked' : '') + '/> Calculer ΔI (assistant)</label>' +
       '<span id="simPDNDeltaIMode" style="font-size:9.5px;margin-left:4px"></span>' +
+      '<span style="font-size:10px;color:var(--txt-dim);margin-left:6px">Jugé jusqu\'à</span>' +
+      simChamp("simPDNFJuge", "Haut de la bande où |Z| est comparé à la cible, en MHz (100 par défaut). Au-delà, c'est la capacité de la puce et de son boîtier qui fournit le courant : aucun condensateur de la carte n'y descend, et presque toute carte y dépasserait la cible. La courbe reste tracée jusqu'à 1 GHz.") +
+      '<span class="simU">MHz</span>' +
       '<span class="push" id="simPDNZTargetBadge" style="font-family:var(--mono);font-size:10.5px;color:#38bdf8;font-weight:600">' + zTBadge + '</span>' +
     '</div>' +
     '<div class="pnl-bar">' +
@@ -5294,6 +5528,8 @@ function simPDNLireChamps() {
     if (el && document.activeElement !== el) el.value = simNbLibre(def);
     return def;
   };
+  const fJ = getPos("simPDNFJuge", (SIM_PDN.fJugeMax || 1e8) / 1e6);
+  SIM_PDN.fJugeMax = Math.min(1e9, Math.max(1e4, fJ * 1e6));
   SIM_PDN.vdd = getPos("simPDNVdd", SIM_PDN.vdd > 0 ? SIM_PDN.vdd : 3.3);
   SIM_PDN.ripplePct = getPos("simPDNRipple", SIM_PDN.ripplePct > 0 ? SIM_PDN.ripplePct : 5.0);
   SIM_PDN.deltaIA = getPos("simPDNDeltaI", SIM_PDN.deltaIA > 0 ? SIM_PDN.deltaIA : 1.0);
@@ -5355,18 +5591,15 @@ function simPDNActualiserBadgeTarget() {
   }
 }
 
-function simBrancherPDN() {
-  const pose = (id, event, fn) => {
-    const el = simEl(id);
-    if (el) el[event] = fn;
-  };
-
-  // Initialiser les valeurs dans les champs
+// L'état écrit dans les champs du panneau (à l'ouverture, et après chaque détection).
+function simPDNEcrireChamps() {
+  if (typeof document === "undefined") return;
   const setVal = (id, val) => {
     const el = simEl(id);
     if (el) el.value = val;
   };
   setVal("simPDNVdd", SIM_PDN.vdd);
+  setVal("simPDNFJuge", (SIM_PDN.fJugeMax || 1e8) / 1e6);
   setVal("simPDNRipple", SIM_PDN.ripplePct);
   setVal("simPDNDeltaI", SIM_PDN.deltaIA);
   setVal("simPDNRvrm", SIM_PDN.rVrmMOhm);
@@ -5382,6 +5615,20 @@ function simBrancherPDN() {
   setVal("simPDNPortX", SIM_PDN.portXmm);
   setVal("simPDNPortY", SIM_PDN.portYmm);
   setVal("simPDNPortTaille", SIM_PDN.portTailleMm);
+  for (const [id, v] of [["simPDNPlaneActif", SIM_PDN.planActif], ["simPDNCaviteModesActif", SIM_PDN.caviteModesActif]]) {
+    const el = simEl(id);
+    if (el) el.checked = !!v;
+  }
+  simPDNActualiserBadgeTarget();
+}
+
+function simBrancherPDN() {
+  const pose = (id, event, fn) => {
+    const el = simEl(id);
+    if (el) el[event] = fn;
+  };
+
+  simPDNEcrireChamps();
 
   // Sélecteur de rail
   const selRail = simEl("simPDNRail");
@@ -5427,6 +5674,7 @@ function simBrancherPDN() {
     pose(id, "oninput", function() {
       // Taper ΔI le fixe à la main : il ne suit plus l'assistant.
       if (id === "simPDNDeltaI") { SIM_PDN.deltaIManuel = true; simPDNModeDeltaI(); }
+      if (id === "simPDNVdd") SIM_PDN.vddNote = "";
       simPDNLireChamps();
       simPDNActualiserBadgeTarget();
     });
@@ -5435,7 +5683,7 @@ function simBrancherPDN() {
   const cbAssist = simEl("simPDNAssistantActif");
   if (cbAssist) cbAssist.onchange = function() { simPDNBasculerAssistant(this.checked); simCalculerPDN(); };
 
-  for (const id of ["simPDNRvrm", "simPDNFvrm", "simPDNPlaneArea", "simPDNPlaneD", "simPDNPlaneDimX", "simPDNPlaneDimY", "simPDNPlaneEr", "simPDNPlaneTanD", "simPDNPortX", "simPDNPortY", "simPDNPortTaille"]) {
+  for (const id of ["simPDNFJuge", "simPDNRvrm", "simPDNFvrm", "simPDNPlaneArea", "simPDNPlaneD", "simPDNPlaneDimX", "simPDNPlaneDimY", "simPDNPlaneEr", "simPDNPlaneTanD", "simPDNPortX", "simPDNPortY", "simPDNPortTaille"]) {
     pose(id, "oninput", function() {
       simPDNLireChamps();
     });
@@ -5470,7 +5718,7 @@ function simRendrePDN() {
   let html = '';
 
   /* LE VERDICT PRINCIPAL : L'ONDULATION ESTIMÉE. Chaque appel de courant donne
-     ΔV = ΔI × Z(f) ; le plus gros, c'est ce que la tension fera, à comparer à
+     sa crête de tension ; la plus grosse, c'est ce que la tension fera, à comparer à
      ce qu'elle a le droit de faire. La cible unique (ΔI max partout) vient
      ensuite, comme la vérification la plus sévère. */
   const assistant = simPDNAssistantActif();
@@ -5487,24 +5735,24 @@ function simRendrePDN() {
     const mV = v => (v * 1e3).toFixed(v < 0.01 ? 1 : 0) + " mV";
     const pct = v => (v / vddE * 100).toFixed(v / vddE < 0.01 ? 2 : 1) + " %";
     const ok = bil.nbOk === bil.nbActifs;
-    const fautifs = actives.filter(l => !l.ok).map(l => "« " + l.ev.nom + " » (" + simPDNFormatFreq(l.f) + ")");
+    const fautifs = actives.filter(l => !l.ok).map(l => "« " + l.ev.nom + " »");
     html += '<div style="background:' + (ok ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)') + ';border:1px solid ' + (ok ? 'rgba(34,197,94,0.3)' : 'rgba(239,68,68,0.3)') + ';border-radius:5px;padding:8px 12px;margin-bottom:6px;display:flex;align-items:center;gap:8px" id="simPDNVerdictOndulation">' +
       '<span style="font-size:15px;color:' + (ok ? '#22c55e' : '#ef4444') + '">' + (ok ? '✓' : '⚠') + '</span>' +
       '<div style="font-size:11px;color:var(--txt)">' +
         '<b style="color:' + (ok ? '#22c55e' : '#ef4444') + '">ONDULATION ESTIMÉE : ' + mV(pire.dV) + ' (' + pct(pire.dV) + ')</b> pour ' +
         mV(bil.tolV) + ' admis (' + SIM_PDN.ripplePct + ' %). ' +
-        (ok ? 'Les ' + bil.nbActifs + ' appels de courant de l\'assistant tiennent ; le plus exigeant est « ' + esc(pire.ev.nom) + ' » à ' + simPDNFormatFreq(pire.f) + '.'
-            : 'Dépassement par ' + esc(fautifs.join(", ")) + ' : c\'est à cette fréquence qu\'il faut renforcer le découplage.') +
+        (ok ? 'Les ' + bil.nbActifs + ' appels de courant de l\'assistant tiennent ; le plus exigeant est « ' + esc(pire.ev.nom) + ' ».'
+            : 'Dépassement par ' + esc(fautifs.join(", ")) + ' : renforcer le découplage là où la courbe culmine sous la fréquence de cet appel.') +
       '</div>' +
     '</div>';
-    html += '<p class="simNote" style="margin:0 0 8px">· Vérification la plus sévère (ΔI max ' + (SIM_PDN.deltaIA * 1e3).toPrecision(3) +
-      ' mA à toutes les fréquences, Z_target = ' + simPDNFormatZ(r.zTarget) + ') : ' +
+    html += '<p class="simNote" style="margin:0 0 8px">· Vérification la plus sévère (ΔI max ' + +(SIM_PDN.deltaIA * 1e3).toPrecision(3) +
+      ' mA jusqu\'à ' + simPDNFormatFreq(r.fJuge || 1e9) + ', Z_target = ' + simPDNFormatZ(r.zTarget) + ') : ' +
       (r.conforme ? 'tenue' : 'Z culmine à ' + simPDNFormatZ(r.zMax) + ' à ' + simPDNFormatFreq(r.fZMax)) + '.</p>';
   } else if (r.conforme) {
     html += '<div style="background:rgba(34,197,94,0.12);border:1px solid rgba(34,197,94,0.3);border-radius:5px;padding:8px 12px;margin-bottom:10px;display:flex;align-items:center;gap:8px">' +
       '<span style="font-size:15px;color:#22c55e">✓</span>' +
       '<div style="font-size:11px;color:var(--txt)">' +
-        '<b style="color:#22c55e">PDN CONFORME</b> : Impédance max <b>' + simPDNFormatZ(r.zMax) + '</b> ≤ Cible <b>' + simPDNFormatZ(r.zTarget) + '</b> de 10 kHz à 1 GHz. ' +
+        '<b style="color:#22c55e">PDN CONFORME</b> : Impédance max <b>' + simPDNFormatZ(r.zMax) + '</b> ≤ Cible <b>' + simPDNFormatZ(r.zTarget) + '</b> de 10 kHz à ' + simPDNFormatFreq(r.fJuge || 1e9) + '. ' +
         'Le réseau de découplage maintient la tension dans le gabarit d\'ondulation de ' + SIM_PDN.ripplePct + '%.' +
       '</div>' +
     '</div>';
@@ -5514,8 +5762,12 @@ function simRendrePDN() {
       '<span style="font-size:15px;color:#ef4444">⚠</span>' +
       '<div style="font-size:11px;color:var(--txt)">' +
         '<b style="color:#ef4444">DÉPASSEMENT DE L\'IMPÉDANCE CIBLE (+' + depassementPct + '%)</b> : ' +
-        'Pic d\'anti-résonance culminant à <b>' + simPDNFormatZ(r.zMax) + '</b> (cible ' + simPDNFormatZ(r.zTarget) + ') à <b>' + simPDNFormatFreq(r.fZMax) + '</b>. ' +
-        'Risque d\'ondulation excessive lors des transitoires de courant rapides.' +
+        (r.auBord
+          ? '<b>' + simPDNFormatZ(r.zMax) + '</b> (cible ' + simPDNFormatZ(r.zTarget) + ') au bord de la bande jugée, à <b>' + simPDNFormatFreq(r.fZMax) + '</b>. ' +
+            (r.fZMax < 1e5 ? 'C\'est le régulateur qui domine : sa résistance R_vrm dépasse la cible.'
+                           : 'Ce n\'est pas une anti-résonance : la courbe monte encore, par l\'inductance jusqu\'aux condensateurs (ESL, vias, pistes).')
+          : 'Pic d\'anti-résonance culminant à <b>' + simPDNFormatZ(r.zMax) + '</b> (cible ' + simPDNFormatZ(r.zTarget) + ') à <b>' + simPDNFormatFreq(r.fZMax) + '</b>. ' +
+            'Risque d\'ondulation excessive lors des transitoires de courant rapides.') +
       '</div>' +
     '</div>';
   }
@@ -5531,12 +5783,20 @@ function simRendrePDN() {
       '</p>';
   }
 
+  if (SIM_PDN.vddNote) html += '<p class="simNote simAlerte" id="simPDNVddNote">· ' + esc(SIM_PDN.vddNote) + '</p>';
+  /* La capacité nominale n'est pas celle qui travaille : dite, jamais corrigée d'office. */
+  const nominales = (SIM_PDN.condensateurs || []).filter(c => c.actif !== false && c.prov !== "datasheet" && simEstMonte(c.ref) &&
+    !/C0G|NP0|\bG[A-Z]{2}\d{3}5C/i.test([c.mpn, c.val, c.pkg].join(" ")));
+  if (nominales.length) html += '<p class="simNote" id="simPDNDcBias">· <b>Capacité sous tension</b> : ' + nominales.length +
+    ' condensateur(s) comptés à leur valeur nominale. Un X5R ou un X7R en perd une part sous la tension du rail, parfois plus de la moitié : ' +
+    'saisissez la capacité effective de la datasheet dans la colonne C.</p>';
+
   // Summary row
   html += '<div style="font-size:10.5px;color:var(--txt-dim);display:flex;gap:14px;flex-wrap:wrap;margin-bottom:6px">' +
     '<span>Rail : <b>' + esc(SIM_PDN.rail || "VCC") + '</b></span>' +
     '<span>Impédance cible : <b style="color:#38bdf8">' + simPDNFormatZ(r.zTarget) + '</b></span>' +
     '<span>Impédance max : <b style="color:' + (r.conforme ? '#22c55e' : '#ef4444') + '">' + simPDNFormatZ(r.zMax) + '</b></span>' +
-    '<span>Fréquence pic : <b>' + simPDNFormatFreq(r.fZMax) + '</b></span>' +
+    '<span>' + (r.auBord ? 'Au bord de bande' : 'Fréquence pic') + ' : <b>' + simPDNFormatFreq(r.fZMax) + '</b></span>' +
     '<span>Condensateurs actifs : <b>' + r.capasCount + '</b></span>' +
     (r.cPlaneTotalPf ? '<span>Capacité plan : <b>' + r.cPlaneTotalPf.toFixed(0) + ' pF</b></span>' : '') +
     (r.multiport ? '<span>Point observé : <b>' + (r.portRef ? esc(r.portRef) + ' ' : '') + '(' + r.portXCarte.toFixed(1) + ', ' + r.portYCarte.toFixed(1) + ') mm</b></span>' : '') +
@@ -5549,11 +5809,11 @@ function simRendrePDN() {
   // SVG Chart
   html += simCourbePDN(r);
 
-  // L'assistant ΔI : les appels de courant, chacun vérifié à sa fréquence
+  // L'assistant ΔI : les appels de courant, chacun vérifié
   html += assistant ? simPDNRendreEvenements(r)
     : '<div id="simPDNEvBloc" style="margin-top:10px;opacity:0.55;border:1px dashed var(--border2);border-radius:4px;padding:6px 10px;font-size:10.5px;color:var(--txt-dim)">' +
         '<b>Assistant ΔI</b> (désactivé) — ΔI est la valeur saisie en haut. Coche <b>« Calculer ΔI (assistant) »</b> pour le ' +
-        'déduire de la datasheet de la charge (horloge, consommation, sorties) et vérifier chaque appel de courant à sa fréquence.' +
+        'déduire de la datasheet de la charge (horloge, consommation, sorties) et vérifier chaque appel de courant.' +
       '</div>';
 
   // Capacitors Table
@@ -5704,7 +5964,7 @@ function simRendrePDN() {
 
 /* L'ASSISTANT ΔI, rendu. En haut, la FICHE DE LA CHARGE : des valeurs de
    datasheet, chacune avec l'endroit où la trouver. En dessous, les appels de
-   courant que l'outil en déduit, chacun vérifié à sa fréquence ; seules les
+   courant que l'outil en déduit, chacun vérifié ; seules les
    charges ajoutées à la main (LED, relais…) se renseignent ligne par ligne.
    Les champs portent `data-cle` (fiche) ou `data-id` / `data-champ`
    (charges) ; simPDNApres les branche. */
@@ -5779,9 +6039,9 @@ function simPDNRendreEvenements(r) {
       '<th style="width:22px"></th><th style="text-align:left">#</th><th style="text-align:left">Événement</th>' +
       '<th style="text-align:left">Comment il est calculé</th>' +
       '<th style="text-align:right" title="Combien de courant d\'un coup">ΔI</th>' +
-      '<th style="text-align:right" title="Où l\'événement tombe sur la courbe : f ≈ 0,35 / durée du front, ou la fréquence d\'horloge">Fréquence</th>' +
-      '<th style="text-align:right" title="Z(f) de la carte à cette fréquence">Z carte</th>' +
-      '<th style="text-align:right" title="Chute de tension : ΔI × Z(f)">ΔV = ΔI × Z</th>' +
+      '<th style="text-align:right" title="Jusqu\'où l\'événement monte sur la courbe : f ≈ 0,35 / durée du front, ou la fréquence d\'horloge">Fréquence</th>' +
+      '<th style="text-align:right" title="Crête de tension rapportée à ΔI. Un front : réponse temporelle de tout le réseau, anti-résonances comprises. Une horloge : |Z| à sa fréquence, ou à l\'harmonique k divisé par k s\'il est pire.">Z vue</th>' +
+      '<th style="text-align:right" title="Crête de la variation de tension : ΔI × Z vue">ΔV crête</th>' +
       '<th style="text-align:center">Verdict</th>' +
     '</tr></thead><tbody>';
 
@@ -5819,9 +6079,9 @@ function simPDNRendreEvenements(r) {
     '</tr>';
   });
   h += '</tbody></table></div>' +
-    '<p class="simNote" style="margin-top:6px">· <b>Comment lire</b> : chaque appel de courant tombe à une fréquence ' +
-    '(≈ 0,35 / durée de son front). On lit Z de la carte à cette fréquence et ΔV = ΔI × Z doit rester sous la marge ' +
-    '(Vdd × ondulation = ' + fmtV(b.tolV) + '). Les numéros sont reportés sur la courbe. Un appel lent (réveil) se joue ' +
+    '<p class="simNote" style="margin-top:6px">· <b>Comment lire</b> : chaque front de courant est appliqué au réseau et sa ' +
+    'réponse calculée dans le temps ; la crête ΔV doit rester sous la marge (Vdd × ondulation = ' + fmtV(b.tolV) + '). Un seul ' +
+    'appel à la fois : une répétition calée sur une anti-résonance peut faire plus. Les numéros sont reportés sur la courbe. Un appel lent (réveil) se joue ' +
     'sur le régulateur et les gros condensateurs ; un appel rapide (sorties) sur les petits condensateurs au pied du composant.</p>' +
     '</div>';
   return h;
@@ -6003,7 +6263,8 @@ function simPDNApres() {
     const logF0 = 4, logF1 = 9;
 
     let logZMin = -3, logZMax = 2;
-    if (SIM_PDN.result.zMax > 100) logZMax = Math.ceil(Math.log10(SIM_PDN.result.zMax));
+    const zHaut = SIM_PDN.result.zMaxCourbe || SIM_PDN.result.zMax;
+    if (zHaut > 100) logZMax = Math.ceil(Math.log10(zHaut));
     if (SIM_PDN.result.zTarget > 100) logZMax = Math.max(logZMax, Math.ceil(Math.log10(SIM_PDN.result.zTarget)));
     const minZObs = Math.min(...zVals);
     if (minZObs < 1e-3) logZMin = Math.floor(Math.log10(minZObs));
@@ -6143,7 +6404,7 @@ function simPDNCsvTexte() {
   const r = SIM_PDN.result;
   const n = v => (v != null ? String(v).replace(".", ",") : "");
   const lines = [
-    "pdn_rail;" + simCsvCell(SIM_PDN.rail || "VCC") + ";vdd_V;" + n(SIM_PDN.vdd) + ";ripple_pct;" + n(SIM_PDN.ripplePct) + ";delta_i_A;" + n(SIM_PDN.deltaIA) + ";z_target_ohm;" + n(r.zTarget) + ";conforme;" + (r.conforme ? "OUI" : "NON"),
+    "pdn_rail;" + simCsvCell(SIM_PDN.rail || "VCC") + ";vdd_V;" + n(SIM_PDN.vdd) + ";ripple_pct;" + n(SIM_PDN.ripplePct) + ";delta_i_A;" + n(SIM_PDN.deltaIA) + ";z_target_ohm;" + n(r.zTarget) + ";conforme;" + (r.conforme ? "OUI" : "NON") + ";juge_jusqu_a_Hz;" + n(r.fJuge),
     "frequence_Hz;z_pdn_ohm;z_target_ohm;z_vrm_ohm;z_plane_ohm"
   ];
   for (let i = 0; i < r.freqs.length; i++) {
@@ -6223,6 +6484,7 @@ function simPDNJsonTexte() {
       conforme: SIM_PDN.result.conforme,
       zTarget: SIM_PDN.result.zTarget,
       zMax: SIM_PDN.result.zMax,
+      fJuge: SIM_PDN.result.fJuge,
       fZMax: SIM_PDN.result.fZMax,
       antiresonances: SIM_PDN.result.antiresonances,
       freqs: SIM_PDN.result.freqs,
