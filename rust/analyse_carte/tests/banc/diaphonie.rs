@@ -300,10 +300,46 @@ fn diaphonie_fente() {
     assert!(txt(&psup["fente"]["detail"][0], "modele") == "B", "{:?}", psup["fente"]);
 }
 
+/// XT-1, XT-2 : une horloge large contre une donnée fine, en triplaque. Milieu homogène, donc
+/// FEXT nul ; Kb = ½ Lm/L de l'AGRESSEUR, contre une méthode des moments indépendante (rubans
+/// minces entre deux plans). La carte ne garde que le sens le plus fort : large vers fine.
+fn diaphonie_largeurs_inegales() {
+    let st = j(r#"{"layers": [{"type": "copper", "name": "L1", "role": "plane", "net": "GND", "thickness": 0.035},
+                              {"type": "dielectric", "name": "d1", "thickness": 0.25, "epsilon_r": 4.3},
+                              {"type": "copper", "name": "S", "role": "signal", "thickness": 0.001},
+                              {"type": "dielectric", "name": "d2", "thickness": 0.25, "epsilon_r": 4.3},
+                              {"type": "copper", "name": "L3", "role": "plane", "net": "GND", "thickness": 0.035}]}"#);
+    let res = analyser(obj! {"regles" => vec!["diaphonie"], "stackup" => &st, "natures" => j(r#"{"CLK": "Horloge", "DATA": "Lent"}"#),
+                             "pistes" => vec![droite_("CLK", 0.0, 0.0, 100.0, "S", 0.5), droite_("DATA", 0.525, 0.0, 100.0, "S", 0.15)]});
+    let p = &paires(&res)[0];
+    assert!(txt(p, "victime") == "DATA" && txt(p, "agresseur") == "CLK", "{p:?}");
+    assert!((n(&p["next"]) / 0.060596 - 1.0).abs() < 0.015 && n(&p["fext"]) < 1e-4, "{p:?}");
+}
+
+/// AC-7 : le travail est borné, les couples serrés d'abord, et ce qui manque est annoncé.
+fn diaphonie_budget() {
+    // trois couples loin les uns des autres, à 0,2, 0,3 et 0,4 mm d'écart : trois sections
+    let pistes = || [(0.0, 0.4, "A"), (20.0, 0.6, "B"), (40.0, 0.5, "C")].iter()
+        .flat_map(|(y, d, nom)| [droite(&format!("{nom}1"), *y), droite(&format!("{nom}2"), y + d)]).collect::<Vec<_>>();
+    let carte = || analyser(obj! {"regles" => vec!["diaphonie"], "pistes" => pistes()});
+    let nets = |res: &Json| paires(res).iter().map(|p| txt(p, "victime")[..1].to_string()).collect::<Vec<_>>();
+    analyse_carte::diaphonie::regler_budget_sections(2);
+    let court = carte();
+    analyse_carte::diaphonie::regler_budget_sections(analyse_carte::diaphonie::BUDGET_SECTIONS);
+    let tout = carte();
+    assert!(nets(&court) == ["A", "C"], "{:?}", nets(&court));
+    let d = &court["bilan"]["diaphonie"]["partiel"];
+    assert!(n(&d["longements"]) == 2.0 && (n(&d["ecart_min"]) - 0.4).abs() < 1e-9, "{d:?}");
+    assert!(els(&court["notes"]).iter().any(|x| x.as_str().is_some_and(|x| x.contains("PARTIELLE") && x.contains("2 longement(s)"))), "{:?}", court["notes"]);
+    assert!(nets(&tout) == ["A", "C", "B"] && !contient(&tout["bilan"]["diaphonie"], "partiel"), "{:?}", nets(&tout));
+}
+
 pub fn banc() {
     println!("\nLa diaphonie");
     T("test_diaphonie", diaphonie);
     T("test_diaphonie_fext_plafonne", diaphonie_fext_plafonne);
     T("test_diaphonie_garde_seuil_front_rf", diaphonie_garde_seuil_front_rf);
     T("test_diaphonie_fente", diaphonie_fente);
+    T("largeurs inégales : le sens et le niveau justes, FEXT nul en triplaque", diaphonie_largeurs_inegales);
+    T("travail borné : les couples serrés d'abord, le reste annoncé", diaphonie_budget);
 }
