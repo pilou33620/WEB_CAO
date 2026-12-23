@@ -604,9 +604,10 @@ pub fn proposer_egaliseur(ami_tx: Option<&Ami>, ami_rx: Option<&Ami>, debit: f64
         prop.notes.push(format!("RJ {} ps rms : Tx_Rj et Rx_Rj en quadrature.", pct_g(v * 1e12, 3)));
     }
     if dj.iter().any(Option::is_some) {
-        let v = ipc2581::py::sum(dj.iter().flatten().map(|x| x.abs()));
+        // La norme donne ces quatre-la en DEMI-crete a crete (+- la valeur) ; `dj` est crete a crete.
+        let v = 2.0 * ipc2581::py::sum(dj.iter().flatten().map(|x| x.abs()));
         prop.dj = Some(v);
-        prop.notes.push(format!("DJ {} ps c-c : somme de Tx_Dj, Tx_DCD, Rx_Dj et Rx_DCD présents.", pct_g(v * 1e12, 3)));
+        prop.notes.push(format!("DJ {} ps c-c : deux fois la somme de Tx_Dj, Tx_DCD, Rx_Dj et Rx_DCD présents (donnés en demi-crête à crête).", pct_g(v * 1e12, 3)));
     }
     prop.bruit_v = res_(ami_rx, "Rx_Noise").map(f64::abs);
     prop.sensibilite = res_(ami_rx, "Rx_Receiver_Sensitivity").map(f64::abs);

@@ -71,6 +71,52 @@ pub enum Canal<'a> {
     H(&'a [Complex64]),
 }
 
+/// (min, max) de la forme d'onde PRBS AU PAS DU FRONT, et non a celui de l'oeil.
+///
+/// A bas debit une UI / 64 enjambe toute la surtension. La reponse a un bit se relit donc a M
+/// phases par UI, prises du DFE comprises. A chaque phase, v_c +- amp . sum |p| borne la forme
+/// d'onde : les phases s'essaient de la plus haute borne a la plus basse, et l'on s'arrete des
+/// qu'aucune ne peut plus depasser ce qui est deja vu.
+#[allow(clippy::too_many_arguments)]
+fn _extremes_fins(m: &Candidat, p: &Params, t_h: f64, i_s: usize, amp: f64, v_c: f64, bits: &[i32], vus: (f64, f64)) -> (f64, f64) {
+    let ui = p.ui;
+    let n_ph = (ui / m.dt).ceil() as usize;
+    let n_bits = (t_h / ui).ceil() as usize + 1 + p.ffe.len();
+    let pas = ui / n_ph as f64;
+    let xp: Vec<f64> = (0..m.n_h).map(|i| i as f64 * m.dt).collect();
+    let t: Vec<f64> = (0..n_bits * n_ph).map(|i| i as f64 * pas).collect();
+    let s = interp(&t, &xp, &m.s[..m.n_h], 0.0, m.s[m.n_h - 1]);
+    let mut q = vec![0.0; t.len()];
+    for (j, cj) in p.ffe.iter().enumerate() {
+        for i in j * n_ph..t.len() {
+            let k = i - j * n_ph;
+            q[i] += cj * (s[k] - if k >= n_ph { s[k - n_ph] } else { 0.0 });
+        }
+    }
+    let t_s = i_s as f64 * ui / ECHANTILLONS_UI as f64;
+    for (j, dj) in m.prises.iter().enumerate() {
+        let debut = t_s + (j as f64 + 0.5) * ui;
+        for (x, _) in q.iter_mut().zip(&t).filter(|(_, t)| **t >= debut && **t < debut + ui) {
+            *x -= dj / amp;
+        }
+    }
+    let borne = |ph: usize| amp * q[ph..].iter().step_by(n_ph).map(|x| x.abs()).sum::<f64>();
+    let mut phases: Vec<(f64, usize)> = (0..n_ph).map(|ph| (borne(ph), ph)).collect();
+    phases.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let (mut bas, mut haut) = vus;
+    let per = bits.len() as i64;
+    for (b, ph) in phases {
+        if v_c + b <= haut + 1e-6 * amp && v_c - b >= bas - 1e-6 * amp {
+            break;
+        }
+        for n in 0..per {
+            let somme: f64 = (0..n_bits).map(|j| q[ph + j * n_ph] * (2 * bits[modulo(n - j as i64, per)] - 1) as f64).sum();
+            (bas, haut) = (bas.min(v_c + amp * somme), haut.max(v_c + amp * somme));
+        }
+    }
+    (bas, haut)
+}
+
 struct Candidat {
     spec: Option<Json>,
     x0: f64,
@@ -176,7 +222,8 @@ pub fn oeil(
         }
         let s_h = &s[..n_h];
         // Le pas de l'oeil : interpolation lineaire de la reponse fine.
-        let n_p = ((t_h + ui) / dt_e).ceil() as usize + 1;
+        // (a tres bas debit la fenetre, plafonnee, tient dans un bit : la reponse a un bit en dure deux)
+        let n_p = ((maxf(&[t_h, 2.0 * ui]) + ui) / dt_e).ceil() as usize + 1;
         let t_fin = s_h[n_h - 1];
         let xp: Vec<f64> = (0..n_h).map(|i| i as f64 * dt).collect();
         let t_e: Vec<f64> = (0..n_p).map(|i| i as f64 * dt_e).collect();
@@ -481,6 +528,17 @@ pub fn oeil(
     let niveau_0 = moyenne(&v0);
     drop((v1, v0));
 
+    // LES EXTREMES, A LA RESOLUTION DU FRONT : le pas de l'oeil les manque a bas debit. Derriere un
+    // egaliseur ou un modele AMI, la forme d'onde simulee n'existe qu'au pas de l'oeil.
+    let vus = (mini(y.iter().copied()), maxi(y.iter().copied()));
+    let (v_min_vu, v_max_vu) = match nl.as_ref() {
+        Some(nl) if nl.ami.is_none() && m.spec.is_none() && prises.is_empty() && !p.a_une_ffe() => {
+            [*nl.extremes.borrow(), nl.extremes_fronts].into_iter().flatten().fold(vus, |v, e| (v.0.min(e.0), v.1.max(e.1)))
+        }
+        None if dt_e > tr / 8.0 => _extremes_fins(&m, p, t_h, i_s, amp, v_c, &bits, vus),
+        _ => vus,
+    };
+
     // -- le gabarit ------------------------------------------------------
     let mut g_out = Json::Nul;
     let mut mes_g = Objet::new();
@@ -514,11 +572,11 @@ pub fn oeil(
         let mut hors = 0;
         if !nul(&gab["v_max"]) {
             let v = nb(&gab["v_max"]);
-            hors += y.iter().filter(|x| **x > v).count();
+            hors += y.iter().filter(|x| **x > v).count().max((v_max_vu > v) as usize);
         }
         if !nul(&gab["v_min"]) {
             let v = nb(&gab["v_min"]);
-            hors += y.iter().filter(|x| **x < v).count();
+            hors += y.iter().filter(|x| **x < v).count().max((v_min_vu < v) as usize);
         }
         mes_g.insert("hors_limites".into(), hors.j());
     }
@@ -583,8 +641,7 @@ pub fn oeil(
     }
 
     // -- la densite ------------------------------------------------------
-    let (y_min, y_max) = (mini(y.iter().copied()), maxi(y.iter().copied()));
-    let mut bornes = vec![y_min, y_max];
+    let mut bornes = vec![vus.0, vus.1];
     for q in &poly {
         bornes.push(q[1]);
     }
@@ -639,7 +696,7 @@ pub fn oeil(
         "isi_pire" => m.isi,
         "principal" => amp * p_eq[i_s],
         "niveau_1" => niveau_1, "niveau_0" => niveau_0,
-        "v_max_vu" => y_max, "v_min_vu" => y_min,
+        "v_max_vu" => v_max_vu, "v_min_vu" => v_min_vu,
         "retard" => retard,
     };
     maj(&mut mesures, Json::Objet(mes_g));

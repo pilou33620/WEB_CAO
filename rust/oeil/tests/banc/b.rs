@@ -306,7 +306,9 @@ fn le_tdelay_de_diff_pin_decale_les_brins() {
                   "ibis_emetteur" => obj! {"texte" => &txt_, "broche" => "A1"},
                   "ibis_recepteur" => obj! {"texte" => &txt_, "broche" => "A1", "modele" => "LIN"}};
     let (nl, ctx, _) = _paire_ideale(&o);
-    proche(ctx.decalage, 40e-12, 1e-12, "tdelay lu");
+    // la norme : tdelay > 0, la broche NON INVERSE part apres l'inverse
+    proche(n(&ctx.infos["emetteur"]["tdelay"]), 40e-12, 1e-12, "tdelay lu");
+    proche(ctx.decalage, -40e-12, 1e-12, "decalage du brin inverse");
     assert!(ctx.vdiff == Some(0.1), "{:?}", ctx.vdiff);
     assert!(txt(&ctx.infos["emetteur"], "inverse") == "A2");
     let pas = nl.pas_bit;
@@ -317,16 +319,97 @@ fn le_tdelay_de_diff_pin_decale_les_brins() {
     let (hn, bn) = (v[3][0], fin(&v[3]));
     let tp = _croisement(&v[2], dt, 0.5 * (hp + bp), true, 2 * pas);
     let tn = _croisement(&v[3], dt, 0.5 * (hn + bn), false, 2 * pas);
-    proche(tn - tp, 40e-12, 0.02, "decalage mesure");
+    proche(tp - tn, 40e-12, 0.02, "decalage mesure");
     // coin max : le tdelay max
     let o2 = avec(&o, obj! {"ibis_emetteur" => obj! {"texte" => &txt_, "broche" => "A1", "coin" => "max"}});
     let mut p2 = ok(_params(&o2, None));
-    proche(ok(preparer_ibis(&o2, &mut p2)).unwrap().decalage, 50e-12, 1e-12, "tdelay max");
+    proche(ok(preparer_ibis(&o2, &mut p2)).unwrap().decalage, -50e-12, 1e-12, "tdelay max");
     // le seuil du recepteur, contre l'oeil
     let mut r = j(r#"{"mode": "diff", "mesures": {"hauteur_prbs": 0.3, "hauteur_pire": 0.15}, "avertissements": []}"#);
     _seuil_vdiff(&mut r, Some(&ctx));
     proche(mes(&r, "marge_vdiff_pire"), -0.025, 1e-9, "marge vdiff");
     assert!(!avertis(&r).is_empty());
+}
+
+/// Des tables V(t) qui commencent par 1,8 ns de palier -- le retard interne du tampon -- a
+/// 480 Mb/s (2,08 ns par bit) : l'oeil d'une ligne adaptee reste la moitie de Vcc.
+fn un_palier_commun_des_tables_ne_ferme_pas_l_oeil() {
+    let lin = Lin { r: 50.0, sigma: 100e-12, ..Lin::default() };
+    let txt_ = _ibis_lineaire(&lin);
+    let mut table = false;
+    let tardif: Vec<String> = txt_
+        .lines()
+        .map(|l| {
+            table = l.starts_with("[Rising") || l.starts_with("[Falling") || table && !l.starts_with('[');
+            match l.split_once("p ") {
+                Some((t, reste)) if table => {
+                    let t: f64 = t.parse().unwrap();
+                    let recule = format!("{}p {reste}", t + 1800.0);
+                    if t == 0.0 { format!("{l}\n{recule}") } else { recule }
+                }
+                _ => l.to_string(),
+            }
+        })
+        .collect();
+    let o = obj! {"debit" => 480e6, "r_charge" => 50.0, "c_charge" => 0.0,
+                  "ibis_emetteur" => obj! {"texte" => tardif.join("\n")}};
+    let (r, _) = _oeil_ibis(&o, 1e-9, 0.0, 50.0, None);
+    proche(mes(&r, "hauteur_prbs"), 0.5 * lin.vcc, 0.01, "oeil, palier de 1,8 ns");
+    proche(mes(&r, "largeur_prbs_ui"), 1.0, 0.05, "largeur");
+}
+
+/// Une ligne ouverte attaquee par Rs < Z0 (treillis de Bewley) monte a V 2 Z0 / (Z0 + Rs) a la
+/// premiere arrivee, quel que soit le debit : a 1 Mb/s le pas de l'oeil vaut 16 ns, et tout le
+/// phenomene en dure 4.
+fn la_surtension_ne_depend_pas_du_debit() {
+    let lin = Lin { r: 10.0, sigma: 150e-12, clamps: false, ..Lin::default() };
+    let attendu = 2.0 * 50.0 / (50.0 + 10.0);
+    let txt_ = _ibis_lineaire(&lin);
+    for debit in [1e5, 1e6, 5e6, 50e6] {
+        let g = j(r#"{"id": "x", "v_max": 1.2, "v_min": -0.2, "masque": []}"#);
+        let r = _canal(10.0, 0.0, C { debit, tr: 0.3e-9, ..C::default() }, obj! {}, Some(&g));
+        proche(mes(&r, "v_max_vu"), attendu, 0.01, &format!("lineaire, {debit:e} b/s"));
+        proche(mes(&r, "v_min_vu"), 1.0 - attendu, 0.01, &format!("lineaire, creux, {debit:e} b/s"));
+        assert!(mes(&r, "hors_limites") > 0.0, "{debit:e} b/s : {}", dumps(&r["mesures"]));
+        let o = obj! {"debit" => debit, "r_charge" => 0.0, "c_charge" => 0.0, "ibis_emetteur" => obj! {"texte" => &txt_}};
+        let (r, _) = _oeil_ibis(&o, 1e-9, 0.0, 50.0, None);
+        proche(mes(&r, "v_max_vu"), attendu * lin.vcc, 0.02, &format!("IBIS, {debit:e} b/s"));
+    }
+}
+
+/// Une mise en route plus longue que ce qui se simule (64 periodes du motif) est dite.
+fn ignore_bits_plafonne_est_dit() {
+    let vu = |bits: &str| {
+        let txt_ = FAUX_AMI.replace("(Value 4)", &format!("(Value {bits})"));
+        let rx = obj! {"ami" => avec(&_faux(obj! {})["ami"], obj! {"texte" => txt_})};
+        let o = avec(&j(r#"{"debit": 2e9, "tr": 50e-12, "r_source": 100.0, "r_charge": 100.0, "c_charge": 0.0, "mode": "diff"}"#),
+                     obj! {"ibis_recepteur" => rx});
+        let d = _doc(vec![brin(0.0, 60.0, 0.0, "P")], o, vec![brin(0.0, 60.0, 0.35, "N")], &[("P", "N")]);
+        dit(&avertis(&an_faux(&d)), "Ignore_Bits demande")
+    };
+    assert!(!vu("4"));
+    assert!(vu("50000"));
+}
+
+/// Deux pistes de largeurs inegales dans un milieu homogene (C = mu eps / L, inverse de la matrice
+/// L) : aucune diaphonie lointaine, et au bout proche Kb = Lm / (2 L_agresseur). La moyenne des
+/// deux pistes, que portent les modes pair et impair, ne le dit pas.
+fn la_diaphonie_entre_pistes_inegales() {
+    let (l_large, l_fine, lm) = (250e-9, 450e-9, 60e-9);
+    let p = ok(_params(&obj! {"debit" => 1e9, "tr" => 100e-12}, None));
+    for (lv, la) in [(l_fine, l_large), (l_large, l_fine), (l_fine, l_fine)] {
+        let k = 4.0 / (C_0 * C_0) / (lv * la - lm * lm);
+        let (cv, ca, cm) = (la * k, lv * k, lm * k);
+        let (l, c) = (0.5 * (lv + la), 0.5 * (cv + ca));
+        let mode = |l: f64, c: f64| ((l / c).sqrt(), l * c * C_0 * C_0);
+        let ((zo, eo), (ze, ee)) = (mode(l - lm, c + cm), mode(l + lm, c - cm));
+        let couplage = obj! {"paires" => vec![obj! {
+            "net_voisin" => "V", "longueur" => 300.0, "z_impair" => zo, "z_pair" => ze, "eps_eff_impair" => eo, "eps_eff_pair" => ee,
+            "z0" => (lv / cv).sqrt(), "z0_voisine" => (la / ca).sqrt()}]};
+        let (x, _) = agresseurs_du_couplage(&couplage, &p, &obj! {}, None, None);
+        proche(n(&x[0]["next"]), lm / (2.0 * la), 1e-4, &format!("NEXT, L victime {lv:e}, agresseur {la:e}"));
+        assert!(n(&x[0]["fext"]) < 1e-9, "{}", dumps(&x[0]));
+    }
 }
 
 /// Deux tampons lineaires opposes, sans decalage : le mode commun ne
@@ -439,7 +522,8 @@ fn un_fichier_ami_se_lit_et_propose_l_egaliseur() {
     let ami = ok(preparer_ami(&o, &mut p, ctx.as_mut())).unwrap();
     assert!(Some(&p.ffe) == prop.ffe.as_ref() && p.dfe_prises == 5);
     assert!(txt(p.ctle.as_ref().unwrap(), "forme") == "pcie3" && p.rj_ui == 1e-12 * 10e9);
-    proche(p.dj_ui, 5e-12 * 10e9, 1e-9, "DJ appliquee");
+    // Tx_Dj 5 ps est une demi-crete a crete
+    proche(p.dj_ui, 10e-12 * 10e9, 1e-9, "DJ appliquee");
     assert!(ctx.unwrap().vdiff == Some(0.02));
     assert!(txt(&ami.json["renvois"][0], "bibliotheque") == "tx.so");
     assert!(txt(&ami.json, "note").contains("pas exécuté") || txt(&ami.json, "note").contains("PAS exécuté"));
@@ -457,6 +541,10 @@ pub fn banc() {
     T("l inductance du boitier ralentit le front", l_inductance_du_boitier_ralentit_le_front);
     T("la capacite du boitier renvoie une reflexion", la_capacite_du_boitier_renvoie_une_reflexion);
     T("la broche prime sur le boitier", la_broche_prime_sur_le_boitier);
+    T("un palier commun des tables ne ferme pas l oeil", un_palier_commun_des_tables_ne_ferme_pas_l_oeil);
+    T("la surtension ne depend pas du debit", la_surtension_ne_depend_pas_du_debit);
+    T("ignore bits plafonne est dit", ignore_bits_plafonne_est_dit);
+    T("la diaphonie entre pistes inegales", la_diaphonie_entre_pistes_inegales);
     T("le tdelay de diff pin decale les brins", le_tdelay_de_diff_pin_decale_les_brins);
     T("une paire symetrique n a pas de mode commun", une_paire_symetrique_n_a_pas_de_mode_commun);
     T("la paire dessinee rend son mode commun", la_paire_dessinee_rend_son_mode_commun);

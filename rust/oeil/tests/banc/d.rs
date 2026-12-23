@@ -339,7 +339,11 @@ fn l_ami_lit_la_forme_d_onde_des_tampons_ibis() {
     assert!(r["ami"]["execution"]["recepteur"]["getwave"].vrai());
     assert!(dit(&avertis(&r), "tampons IBIS simulés"));
     proche(mes(&r, "hauteur_prbs"), mes(&r0, "hauteur_prbs"), 1e-6, "identite sur la forme d'onde des tampons");
-    proche(mes(&r, "v_max_vu"), mes(&r0, "v_max_vu"), 1e-6, "depassement des tampons");
+    // le haut de la figure vient de l'excursion au pas de l'oeil, le meme des deux cotes ; sans AMI,
+    // v_max_vu se lit au pas de la simulation, donc un peu plus haut
+    proche(n(&r["densite"]["v_haut"]), n(&r0["densite"]["v_haut"]), 1e-6, "depassement des tampons");
+    let (avec_ami, sans) = (mes(&r, "v_max_vu"), mes(&r0, "v_max_vu"));
+    assert!(sans >= avec_ami - 1e-9 && sans < 1.02 * avec_ami, "{sans} et {avec_ami}");
 }
 
 /// La bibliotheque AMI d'essai (rust/ibis/essais/ami_ffe.c), compilee

@@ -93,7 +93,7 @@ pub use tampon::*;
 
 pub use ipc2581::py::{dumps, Json, Objet};
 
-pub const VERSION: &str = "1.5.0";
+pub const VERSION: &str = "1.6.0";
 
 /// COINS = {"typ": 0, "min": 1, "max": 2} ; None pour un coin inconnu.
 pub fn coin(nom: &str) -> Option<usize> {

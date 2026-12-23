@@ -49,7 +49,7 @@ use crate::{ErreurOeil, Params, Res, ECHANTILLONS_UI, M2, M4, TR_SUR_SIGMA};
 // de la paire, remise par brin a partir de ses deux modes -- la cascade du
 // mode impair (`abcd_dd`) et celle du mode commun, reconstruite des S_cc
 // que `simulation_em` rend (voir `abcd_depuis_s`). Le brin inverse recoit
-// la sequence inverse, retardee de tdelay ([Diff Pin]) ; chaque brin a son
+// la sequence inverse, avancee de tdelay ([Diff Pin]) ; chaque brin a son
 // modele, son coin, son boitier, sa capacite d'entree. Ce qui n'est pas
 // oppose part en mode commun, et se rend : `mode_commun` du resultat.
 // Sans la cascade du mode commun, on retombe sur le demi-circuit du mode
@@ -106,6 +106,12 @@ pub struct NonLineaire {
     pub dernier: Rc<RefCell<Option<Dernier>>>,
     pub pas_bit: usize,
     pub ami: Option<AmiNl>,
+    /// (min, max) de la derniere forme d'onde, AU PAS DE LA SIMULATION et non a celui de l'oeil
+    pub extremes: Rc<RefCell<Option<(f64, f64)>>>,
+    /// (min, max) de deux fronts isoles, au pas fin que la suite de bits ne tient pas (debit bas)
+    pub extremes_fronts: Option<(f64, f64)>,
+    /// le pas est trop grand pour le front du tampon
+    pub pas_grossier: bool,
 }
 
 /// Le contexte des tampons IBIS de la requete (`preparer_ibis`).
@@ -253,6 +259,11 @@ fn _charger_ibis(d: &Json, role: &str, diff: bool, boitier: bool, voisins: bool,
         nom_n = ibis::modele_broche(&lu, &inverse, &voulu).map_err(erreur)?.0;
     }
     let (m, t) = _tampon(&lu, &nom, &coin, role)?;
+    if m.c_comp.is_none() {
+        notes.push(format!(
+            "{role} : le [Model] {} n'a pas de C_comp global (les C_comp par rail ne sont pas lus) : capacité du die comptée nulle, l'œil est optimiste.",
+            m.nom));
+    }
     let (mut m_n, mut t_n) = (None, None);
     if diff {
         let (a, b) = _tampon(&lu, if nom_n.is_empty() { &m.nom } else { &nom_n }, &coin_n, role)?;
@@ -374,7 +385,7 @@ pub fn preparer_ibis(o: &Json, p: &mut Params) -> Res<Option<Ctx>> {
         r_mc: maxf(&[0.0, _nombre(&o["r_charge_mc"], 0.0)]),
         temporel: false, paire: false, tr_e: 0.0, tr_lissage: 0.0,
     };
-    let dt0 = p.ui / ECHANTILLONS_UI as f64 / 8.0;
+    let mut dt0 = p.ui / ECHANTILLONS_UI as f64 / 8.0;
     if let Some(em_d) = em_d {
         let b = _charger_ibis(em_d, "émetteur", diff, avec_bt, avec_v, r_voisin)?;
         let (m, t) = (&b.m, &b.t);
@@ -386,13 +397,24 @@ pub fn preparer_ibis(o: &Json, p: &mut Params) -> Res<Option<Ctx>> {
                 ));
             }
         }
-        let cmd = ibis::commandes(m, t, dt0).map_err(de_ibis)?;
+        let mut cmd = ibis::commandes(m, t, dt0).map_err(de_ibis)?;
+        // a bas debit ce pas est plus long que le front, dont la duree fixe pourtant la grille
+        while ibis::duree_front(&cmd.montant, dt0) < 16.0 * dt0 && dt0 > 1e-12 {
+            dt0 /= 4.0;
+            cmd = ibis::commandes(m, t, dt0).map_err(de_ibis)?;
+        }
         if let (true, Some(m_n), Some(t_n)) = (diff, &b.m_n, &b.t_n) {
             ibis::commandes(m_n, t_n, dt0).map_err(de_ibis)?;
         }
         ctx.notes.extend(b.notes.iter().cloned());
+        if cmd.fronts_coupes(dt0, p.ui) {
+            ctx.notes.push(
+                "Un front de l'émetteur IBIS dure plus d'un bit : le suivant le coupe avant la fin, et reprend au même Ku. L'œil est \
+                 approché à ce débit.".into());
+        }
         if let Some(pr) = &b.paire {
-            ctx.decalage = pr.tdelay[ibis::coin(&t.coin).unwrap_or(0)];
+            // tdelay est le retard de la broche NON INVERSE sur l'inverse ; le decalage, celui de l'inverse
+            ctx.decalage = -pr.tdelay[ibis::coin(&t.coin).unwrap_or(0)];
         }
         let tr_e = ibis::duree_front(&cmd.montant, dt0);
         let lu = &b.lu;
@@ -410,7 +432,7 @@ pub fn preparer_ibis(o: &Json, p: &mut Params) -> Res<Option<Ctx>> {
                 "inverse" => &b.inverse, "modele_n" => &m_n.nom,
                 "coin_n" => &t_n.coin,
                 "boitier_n" => _infos_boitier(b.bt_n.as_ref()),
-                "tdelay" => b.paire.as_ref().map(|_| ctx.decalage)});
+                "tdelay" => b.paire.as_ref().map(|_| 0.0 - ctx.decalage)});
             if let Some(mu) = &b.mut_ {
                 poser(&mut infos, "mutuelle", _infos_mutuelle(mu));
             }
@@ -628,11 +650,38 @@ fn _mode_commun(em: &Tampon, r_demi: Option<f64>, v0: f64) -> f64 {
     vcm
 }
 
-/// (dt, k) : le pas de la simulation, un k-ieme du pas de l'oeil.
+/// (dt, k) : le pas de la simulation, un k-ieme du pas de l'oeil. Celui que le canal demande,
+/// jusqu'a K_MAX.
 fn _pas(freqs: &[f64], ui: f64) -> (f64, usize) {
     let dt_e = ui / ECHANTILLONS_UI as f64;
-    let k = (dt_e * 2.2 * freqs[freqs.len() - 1]).ceil().clamp(1.0, 16.0) as usize;
+    let k = (dt_e * 2.2 * freqs[freqs.len() - 1]).ceil().clamp(1.0, K_MAX) as usize;
     (dt_e / k as f64, k)
+}
+
+const K_MAX: f64 = 16.0;
+
+/// `simuler(ui)`, et les extremes que le pas manque. A BAS DEBIT K_MAX borne le pas au-dessus de ce
+/// que le front demande, et la surtension tombe entre deux points : deux fronts isoles suffisent a
+/// la rendre, et leur « bit » n'a pas a durer celui de la liaison.
+fn _avec_extremes(freqs: &[f64], ui: f64, simuler: impl Fn(f64) -> Res<NonLineaire>) -> Res<NonLineaire> {
+    let mut n = simuler(ui)?;
+    n.extremes_fronts = None;
+    let ui_fin = K_MAX * ECHANTILLONS_UI as f64 / (2.2 * freqs[freqs.len() - 1]);
+    if ui > ui_fin {
+        match simuler(ui_fin) {
+            Ok(fin) => {
+                n.extremes_fronts = fin.extremes_fronts;
+                // tout est eteint avant le bit suivant : les fronts isoles disent tout, et mieux que
+                // la suite de bits, dont le pas trop long deforme les reflexions
+                let etabli = fin.s.iter().rposition(|x| (x - 1.0).abs() > 1e-3).map_or(0, |i| i + 1);
+                if (etabli as f64 * fin.dt) < ui {
+                    n.extremes = Rc::default();
+                }
+            }
+            Err(_) => n.pas_grossier = true,
+        }
+    }
+    Ok(n)
 }
 
 /// `courir(bits)` : la tension vue par le recepteur, au pas dt, et les quatre tensions des
@@ -647,6 +696,8 @@ struct Fronts {
     asym: f64,
     onde: Onde,
     dernier: Rc<RefCell<Option<Dernier>>>,
+    extremes: Rc<RefCell<Option<(f64, f64)>>>,
+    extremes_fronts: Option<(f64, f64)>,
 }
 
 /// Ce que les deux simulations rendent, quelle que soit la liaison :
@@ -663,7 +714,9 @@ fn _fronts_et_onde(courir: Courir, l: usize, dt: f64, k: usize, n_cmd: usize, ui
     n_long = n_long.max((n_cmd as f64 * dt / ui).ceil() as usize + 4);
     let dernier: Rc<RefCell<Option<Dernier>>> = Rc::new(RefCell::new(None));
 
-    let (courir_o, dernier_o) = (courir.clone(), dernier.clone());
+    let extremes: Rc<RefCell<Option<(f64, f64)>>> = Rc::default();
+    let etendue = |v: &[f64]| Some((mini(v.iter().copied()), maxi(v.iter().copied())));
+    let (courir_o, dernier_o, extremes_o) = (courir.clone(), dernier.clone(), extremes.clone());
     let onde: Onde = Box::new(move |bits: &[i32]| {
         let per = bits.len();
         if per == 0 {
@@ -679,6 +732,7 @@ fn _fronts_et_onde(courir: Courir, l: usize, dt: f64, k: usize, n_cmd: usize, ui
         let longs: Vec<i32> = (0..reps_ + 1).flat_map(|_| bits.iter().copied()).collect();
         let (vv, quatre) = courir_o(&longs);
         let debut = reps_ * per * pas_bit;
+        *extremes_o.borrow_mut() = etendue(&vv[debut.min(vv.len())..]);
         let coupe = |v: &[f64]| -> Vec<f64> { v[debut.min(v.len())..].iter().step_by(k).take(per * spu).copied().collect() };
         if let Some(q) = &quatre {
             *dernier_o.borrow_mut() = Some(Dernier { brins: [coupe(&q[0]), coupe(&q[1]), coupe(&q[2]), coupe(&q[3])], bits: bits.to_vec() });
@@ -687,7 +741,7 @@ fn _fronts_et_onde(courir: Courir, l: usize, dt: f64, k: usize, n_cmd: usize, ui
     });
 
     if seulement_onde {
-        return Ok(Fronts { s: Vec::new(), v_haut: 0.0, v_bas: 0.0, asym: 0.0, onde, dernier });
+        return Ok(Fronts { s: Vec::new(), v_haut: 0.0, v_bas: 0.0, asym: 0.0, onde, dernier, extremes, extremes_fronts: None });
     }
     if ((2 + 2 * n_long) * pas_bit) as f64 * facteur > MAX_PAS_NL {
         return Err(ErreurOeil::new(
@@ -712,7 +766,7 @@ fn _fronts_et_onde(courir: Courir, l: usize, dt: f64, k: usize, n_cmd: usize, ui
     let n = s_r.len().min(s_d.len());
     let s: Vec<f64> = (0..n).map(|i| 0.5 * (s_r[i] + s_d[i])).collect();
     let asym = maxi((0..n).map(|i| (s_r[i] - s_d[i]).abs()));
-    Ok(Fronts { s, v_haut, v_bas, asym, onde, dernier })
+    Ok(Fronts { s, v_haut, v_bas, asym, onde, dernier, extremes, extremes_fronts: etendue(&v) })
 }
 
 fn rep_imp(freqs: &[f64], s_f: &[Complex64], s_dc: f64, dt: f64, tr_lissage: f64) -> Res<Vec<f64>> {
@@ -730,7 +784,10 @@ fn rep_imp(freqs: &[f64], s_f: &[Complex64], s_dc: f64, dt: f64, tr_lissage: f64
 /// exactement opposes, mode commun fixe) : `simuler_paire` fait mieux des
 /// que la cascade du mode commun est connue.
 pub fn simuler_non_lineaire(ctx: &Ctx, freqs: &[f64], abcds: &[M2], p: &Params, r0: f64) -> Res<NonLineaire> {
-    let ui = p.ui;
+    _avec_extremes(freqs, p.ui, |ui| _simuler_non_lineaire(ctx, freqs, abcds, p, r0, ui))
+}
+
+fn _simuler_non_lineaire(ctx: &Ctx, freqs: &[f64], abcds: &[M2], p: &Params, r0: f64, ui: f64) -> Res<NonLineaire> {
     let (dt, k) = _pas(freqs, ui);
     let diff = p.mode == "diff";
     let mut abcd = abcds.to_vec();
@@ -825,6 +882,7 @@ pub fn simuler_non_lineaire(ctx: &Ctx, freqs: &[f64], abcds: &[M2], p: &Params, 
     Ok(NonLineaire {
         s: fo.s, dt, onde: fo.onde, t50, v_haut: fo.v_haut, v_bas: fo.v_bas, infos, x0: None,
         liaison: Some(lia), liaison_paire: None, dernier: fo.dernier, pas_bit, ami: None,
+        extremes: fo.extremes, extremes_fronts: fo.extremes_fronts, pas_grossier: false,
     })
 }
 
@@ -1109,7 +1167,16 @@ pub fn simuler_paire(
     ctx: &Ctx, freqs: &[f64], abcd_dd: &[M2], abcd_cc: &[M2], p: &Params, r0_diff: f64, surlongueur: Option<Surlongueur>,
     symetrique: bool, seulement_onde: bool, m_brins: Option<&[M4]>,
 ) -> Res<NonLineaire> {
-    let ui = p.ui;
+    let simuler = |ui| _simuler_paire(ctx, freqs, abcd_dd, abcd_cc, p, r0_diff, surlongueur, symetrique, seulement_onde, m_brins, ui);
+    // la reference symetrique ne sert qu'a sa forme d'onde
+    if seulement_onde { simuler(p.ui) } else { _avec_extremes(freqs, p.ui, simuler) }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn _simuler_paire(
+    ctx: &Ctx, freqs: &[f64], abcd_dd: &[M2], abcd_cc: &[M2], p: &Params, r0_diff: f64, surlongueur: Option<Surlongueur>,
+    symetrique: bool, seulement_onde: bool, m_brins: Option<&[M4]>, ui: f64,
+) -> Res<NonLineaire> {
     let (dt, k) = _pas(freqs, ui);
     let r0 = r0_diff / 2.0;
     let (reps, l) = _canal_paire(ctx, freqs, abcd_dd, abcd_cc, p, r0, dt, symetrique, surlongueur, m_brins)?;
@@ -1162,6 +1229,7 @@ pub fn simuler_paire(
     Ok(NonLineaire {
         s: fo.s, dt, onde: fo.onde, t50, v_haut: fo.v_haut, v_bas: fo.v_bas, infos, x0: None,
         liaison: None, liaison_paire: Some(lia), dernier: fo.dernier, pas_bit, ami: None,
+        extremes: fo.extremes, extremes_fronts: fo.extremes_fronts, pas_grossier: false,
     })
 }
 

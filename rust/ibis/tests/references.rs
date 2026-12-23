@@ -2,6 +2,7 @@
 //! lignes que le jumeau Python (sur l'ancien python/ibis.py, retire depuis) a ecrites dans
 //! essais/ibis_json.txt -- lectures simple et complete, boitiers, paires, voisins, tampons,
 //! .ami, propositions d'egaliseur, chaines de parametres, refus et plantages compris.
+//! Depuis la 1.6.0 : C_comp des coins min et max echanges, DJ doublee (demi-crete a crete).
 
 #[test]
 fn ibis_json_rend_les_octets_du_python() {

@@ -135,8 +135,9 @@ pub fn preparer_ami(o: &Json, p: &mut Params, ctx: Option<&mut Ctx>) -> Res<Opti
             p.rj_ui = rj / p.ui;
             applique.push("RJ");
         }
-        if let Some(dj) = prop.dj.filter(|x| *x != 0.0 && p.dj_ui == 0.0 && *x < p.ui) {
-            p.dj_ui = dj / p.ui;
+        if let Some(dj) = prop.dj.filter(|x| *x != 0.0 && p.dj_ui == 0.0) {
+            // a une UI l'oeil est deja ferme : la borne de la saisie
+            p.dj_ui = (dj / p.ui).min(0.999);
             applique.push("DJ");
         }
         if let Some(b) = prop.bruit_v.filter(|x| *x != 0.0 && p.bruit_v == 0.0) {
@@ -516,6 +517,16 @@ pub fn executer_ami(
     };
     let ignore = ignore_de(1, rx.is_some());
     let ignore_tx = ignore_de(0, tx.is_some());
+    let periode = match p.motif.as_str() {
+        "prbs9" => 511,
+        "prbs15" => 32767,
+        _ => 127,
+    };
+    if ignore.max(ignore_tx) > (MAX_PERIODES_AMI - 2) * periode {
+        notes.push(format!(
+            "Ignore_Bits demande {} bits de mise en route : elle est plafonnée à {}, le modèle AMI n'a peut-être pas fini de s'adapter.",
+            ignore.max(ignore_tx), (MAX_PERIODES_AMI - 1) * periode));
+    }
     let p_brut = _un_bit(&s_brut, spu);
     // LE RECEPTEUR SANS GETWAVE, DERRIERE UN EMETTEUR A GETWAVE : son
     // egaliseur seul, sur le canal BRUT -- une seconde instance, initialisee
@@ -677,6 +688,7 @@ pub fn executer_ami(
         None => NonLineaire {
             s: s_stat, dt: dt_e, x0: Some(x0_ami), onde, t50, v_haut: p.v_haut, v_bas: p.v_bas, infos, ami: Some(ami_nl),
             liaison: None, liaison_paire: None, dernier: Rc::new(RefCell::new(None)), pas_bit: 0,
+            extremes: Rc::default(), extremes_fronts: None, pas_grossier: false,
         },
     };
     // L'egaliseur de reference s'efface devant le modele qui s'execute.

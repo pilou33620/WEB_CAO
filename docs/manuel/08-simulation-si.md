@@ -414,8 +414,8 @@ Question posée : que voit le récepteur quand les bits se superposent ? La liai
 | **côté émetteur** / **côté récepteur** | Où le condensateur est posé. | Sans terminaison : pont diviseur avec CL, pas de décharge. |
 | **IBIS** : **fichier .ibs…** (émetteur, récepteur) | Charge un fichier IBIS. | Voir « Modèles IBIS ». |
 | **boîtier**, **voisines** | Compte le boîtier IBIS de chaque bout ; compte aussi les mutuelles vers les broches voisines. | Cochés d'office quand un fichier est chargé. |
-| **Décalage N** (ps), **Z_MC** (Ω) | Mode différentiel : retard du brin inverse (vide : tdelay de [Diff Pin]) ; impédance de mode commun de la terminaison du récepteur (vide : flottante). | Le mode commun qui en sort est rendu. |
-| **régler l'égaliseur d'après l'AMI** | Applique à l'égaliseur de référence ce que les paramètres lisibles du .ami proposent. | N'exécute pas le modèle AMI. |
+| **Décalage N** (ps), **Z_MC** (Ω) | Mode différentiel : retard du brin inverse sur le brin direct (vide : l'opposé du tdelay de [Diff Pin], qui retarde le brin direct) ; impédance de mode commun de la terminaison du récepteur (vide : flottante). | Le mode commun qui en sort est rendu. |
+| **régler l'égaliseur d'après l'AMI** | Applique à l'égaliseur de référence ce que les paramètres lisibles du .ami proposent. | N'exécute pas le modèle AMI : il faut pour cela désigner sa bibliothèque. Tx_Dj, Tx_DCD, Rx_Dj et Rx_DCD comptent double dans DJ (la norme les donne en demi-crête à crête). |
 | **▶ Calculer** | Calcule l'œil. | |
 | **.csv** | Mesures, œil pire cas, réponse à un bit, contours et baignoire si présents, mode commun. | |
 
@@ -442,7 +442,7 @@ Famille, nom (tel qu'affiché) et fiabilité, d'après `rust/oeil`.
 | Stockage et réseau | SATA Gen 1 (1,5 Gb/s), Gen 2 (3 Gb/s), Gen 3 (6 Gb/s) — récepteur ; SGMII / 1000BASE-X (1,25 Gb/s) — récepteur | recoupé |
 | Bus lents (CMOS) | SPI — LVCMOS 3,3 V ; SPI — LVCMOS 1,8 V ; QSPI (mémoire flash) — 3,3 V ; Carte SD High Speed (50 MHz) — 3,3 V ; eMMC High Speed (52 MHz) — 3,3 V | dérivé |
 
-Sens des badges : **lu dans la norme** (valeurs relues dans le texte de la norme), **recoupé** (recoupées avec une source publique, la norme n'ayant pas été consultée), **à vérifier** (valeurs non recoupées), **dérivé** (gabarit non officiel, construit sur les seuils du récepteur et sa fenêtre setup/hold). Un gabarit au connecteur (USB 2.0 Template 1) se juge à la broche du connecteur ; les autres à l'entrée du récepteur. Les bus lents n'ont pas de masque officiel : le décalage entre donnée et horloge reste l'affaire de l'onglet Bus synchrone.
+Sens des badges : **lu dans la norme** (valeurs relues dans le texte de la norme), **recoupé** (recoupées avec une source publique, la norme n'ayant pas été consultée), **à vérifier** (valeurs non recoupées), **dérivé** (gabarit non officiel, construit sur les seuils du récepteur et sa fenêtre setup/hold). Un gabarit au connecteur (USB 2.0 Template 1) se juge à la broche du connecteur ; les autres à l'entrée du récepteur. L'émetteur est pris à sa valeur nominale : un gabarit respecté ne couvre pas le pire émetteur que la norme admet. Les bus lents n'ont pas de masque officiel : le décalage entre donnée et horloge reste l'affaire de l'onglet Bus synchrone.
 
 #### Modèles IBIS
 
@@ -452,14 +452,14 @@ Un fichier `.ibs` (ANSI/EIA-656) remplace le générateur de Thévenin de l'éme
 |---|---|---|
 | **fichier .ibs…** | Charge un fichier `.ibs`, `.ibis` ou `.txt`. | Le serveur refuse avec la ligne fautive ce qu'il ne comprend pas. Plafond du texte : 12 Mio d'après `rust/ibis`. |
 | Liste du **[Model]** | Choix du modèle (type affiché entre parenthèses). | |
-| Liste du coin | **typ**, **min** (faible, lent), **max** (fort, rapide). | |
+| Liste du coin | **typ**, **min** (faible, lent), **max** (fort, rapide). | Le C_comp du coin lent est le plus grand des deux écrits. |
 | **N : = P** / **N : modèle** ; **coin N** | Modèle et coin du brin inverse. | En différentiel : un brin rapide contre un brin lent fait du mode commun. |
-| **broche…** / **paire…** (boîtier moyen) | Prend le modèle et le boîtier R/L/C d'une broche ([Pin]) ou d'une paire de [Diff Pin] (brin inverse retardé de tdelay). | Sans choix : [Package] du composant, « boîtier moyen ». |
+| **broche…** / **paire…** (boîtier moyen) | Prend le modèle et le boîtier R/L/C d'une broche ([Pin]) ou d'une paire de [Diff Pin] (brin direct retardé de tdelay sur le brin inverse). | Sans choix : [Package] du composant, « boîtier moyen ». |
 | **✕** | Retire le modèle. | |
 | **fichier .ami…** | Apparaît quand le modèle déclare un [Algorithmic Model] : charge le `.ami` pour lire les paramètres (FFE, DFE, CTLE, gigue). | |
-| **bibliothèque .so/.dll (chemin dans la LIB)**, **paramètres : nom=valeur …** | Désigne la bibliothèque du fabricant à exécuter, et surcharge ses paramètres. | Exécution seulement pour un fichier désigné sous la LIB ou un projet du serveur, jamais depuis le navigateur ni une URL ; tout échec devient un avertissement et un repli sur l'égaliseur de référence. |
+| **bibliothèque .so/.dll (chemin dans la LIB)**, **paramètres : nom=valeur …** | Désigne la bibliothèque du fabricant à exécuter, et surcharge ses paramètres. | Exécution seulement pour un fichier désigné sous la LIB ou un projet du serveur, jamais depuis le navigateur ni une URL ; tout échec devient un avertissement et un repli sur l'égaliseur de référence. **La bibliothèque tourne dans un processus à part, mais avec les droits du serveur (fichiers, réseau) : n'en désigner que de source sûre.** |
 
-Lu de chaque [Model] : `Model_type`, `C_comp`, `Vinl`/`Vinh`, les courbes V-I ([Pullup], [Pulldown], [GND Clamp], [POWER Clamp]), [Ramp], [Rising/Falling Waveform], [Rgnd]/[Rpower]. Le boîtier et les broches ([Package], [Pin], [Diff Pin], [Model Selector], [Package Model]) sont lus aussi. Ce qui est ignoré (sous-modèles, [Model Spec]) est dit dans le résultat. La simulation pas à pas ne se fait qu'en PRBS7 ou PRBS9 : avec PRBS15 et une liaison simulée dans le temps (émetteur IBIS, récepteur IBIS à diodes ou [Rgnd]/[Rpower], ou paire avec décalage N ; un récepteur IBIS sans diode reste linéaire), le serveur refuse le calcul (« PRBS15 et modèle IBIS : 32 767 bits à simuler pas à pas, c'est trop long ») et le message s'affiche à la place de l'œil ; le pire cas et l'œil statistique couvrent déjà les longues suites.
+Lu de chaque [Model] : `Model_type`, `C_comp`, `Vinl`/`Vinh`, les courbes V-I ([Pullup], [Pulldown], [GND Clamp], [POWER Clamp]), [Ramp], [Rising/Falling Waveform], [Rgnd]/[Rpower]. Le boîtier et les broches ([Package], [Pin], [Diff Pin], [Model Selector], [Package Model]) sont lus aussi. Ce qui est ignoré (sous-modèles, [Model Spec]) est dit dans le résultat. Ne sont pas lus : les C_comp par rail (sans C_comp global, la capacité du die est nulle et le résultat le dit), [C Comp Corner], `Polarity` et la charge d'essai (`Vmeas`, `Cref`, `Rref`, `Vref`). La simulation pas à pas ne se fait qu'en PRBS7 ou PRBS9 : avec PRBS15 et une liaison simulée dans le temps (émetteur IBIS, récepteur IBIS à diodes ou [Rgnd]/[Rpower], ou paire avec décalage N ; un récepteur IBIS sans diode reste linéaire), le serveur refuse le calcul (« PRBS15 et modèle IBIS : 32 767 bits à simuler pas à pas, c'est trop long ») et le message s'affiche à la place de l'œil ; le pire cas et l'œil statistique couvrent déjà les longues suites.
 
 ### Le rapport
 
