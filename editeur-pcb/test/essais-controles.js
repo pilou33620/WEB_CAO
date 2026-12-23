@@ -916,10 +916,10 @@ T("fabrication : pochoir et masque réduits à rien, formule « -… », profil 
 
 /* ---------- boucles de courant (59-boucles.js) ---------- */
 T("boucles : le moteur JS tient le chiffre de rust/rf_reseau/src/boucles.rs",()=>{
-  /* LA PISTE DE RÉFÉRENCE, la même que `boucles::essais` : 3,3667 nH des deux côtés. */
+  /* LA PISTE DE RÉFÉRENCE, la même que `boucles::essais` : 3,4661 nH des deux côtés. */
   const piste=[{a:[0,0,0],b:[0,0,0.2],rayon:0.15},{a:[0,0,0.2],b:[10,0,0.2],largeur:0.3},{a:[10,0,0.2],b:[10,0,0],rayon:0.15}];
   const L=bclLBoucle(piste,true).L*1e9;
-  if(Math.abs(L-3.3667)>0.005)throw new Error("piste de référence : "+L+" nH au lieu de 3,3667");
+  if(Math.abs(L-3.4661)>0.005)throw new Error("piste de référence : "+L+" nH au lieu de 3,4661");
   /* le carré de 10 mm en fil de 0,1 mm : (2μ0a/π)(ln(a/r) − 0,774) */
   const c=[[0,0,0],[10,0,0],[10,10,0],[0,10,0]];
   const carre=c.map((p,i)=>({a:p,b:c[(i+1)%4],rayon:0.1}));
@@ -928,6 +928,60 @@ T("boucles : le moteur JS tient le chiffre de rust/rf_reseau/src/boucles.rs",()=
   /* le plan rapproché fait baisser L : 0,1 mm contre 0,4 mm */
   const haut=z=>[{a:[0,0,0],b:[0,0,z],rayon:0.15},{a:[0,0,z],b:[10,0,z],largeur:0.3},{a:[10,0,z],b:[10,0,0],rayon:0.15}];
   if(!(bclLBoucle(haut(0.1),true).L<bclLBoucle(haut(0.4),true).L))throw new Error("plan plus proche, L plus grande");
+});
+T("boucles : une piste large tient Hammerstad-Jensen, un aller-retour de biais tient Neumann posé à plat",()=>{
+  /* L' = Z0/c du microruban dans l'air, cuivre de 35 µm compris ; deux longueurs, dont la différence ôte les vias */
+  const hj=(w,h)=>{
+    const t=0.035/h, coth=1/Math.tanh(Math.sqrt(6.517*w/h)), u=w/h+t/Math.PI*Math.log(1+4*Math.E/(t*coth*coth));
+    const f=6+(2*Math.PI-6)*Math.exp(-Math.pow(30.666/u,0.7528));
+    return 0.2*Math.log(f/u+Math.sqrt(1+4/(u*u)));   // nH/mm
+  };
+  for(const h of [0.1,0.2,0.5,1.5])for(const u of [0.5,1,3,5,10,30]){
+    const w=u*h, D=20*Math.max(w,5*h);
+    const L=d=>bclLBoucle([{a:[0,0,0],b:[0,0,h],rayon:0.15},{a:[0,0,h],b:[d,0,h],largeur:w},{a:[d,0,h],b:[d,0,0],rayon:0.15}],true).L*1e9;
+    const lp=(L(2*D)-L(D))/D, e=lp/hj(w,h)-1;
+    if(!(e>-0.01&&e<0.08))throw new Error("h "+h+" w "+w+" : "+lp+" nH/mm au lieu de "+hj(w,h));
+  }
+  /* aller de 20 mm, retour à 0,45 mm incliné de 0,3° : la mutuelle est la boucle fermée moins ses parties */
+  const D=20, aller={a:[0,0,0.2],b:[D,0,0.2],rayon:0.02}, retour={a:[D,0.5,0.2],b:[0,0.4,0.2],rayon:0.02};
+  const M=(bclLBoucle([aller,retour],false).L-bclLBoucle([aller],false).L-bclLBoucle([retour],false).L)/2;
+  const n=2000; let s=0;
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+    const x=(i+0.5)/n*D, y=D-(j+0.5)/n*D;
+    s+=1/Math.hypot(x-y,0.4+0.1*y/D);
+  }
+  const dense=-1e-10*D*D*s/(n*n);
+  if(Math.abs(M/dense-1)>0.005)throw new Error("aller-retour de biais : "+M*1e9+" nH au lieu de "+dense*1e9);
+});
+T("boucles : la largeur du chemin, un net en T, une autre piste sélectionnée",()=>{
+  const {u,c}=carteCapa();
+  const pu=padsWorld(u).find(q=>q.net==="VCC"), pc=padsWorld(c).find(q=>q.net==="VCC");
+  const piste=(net,w,x1,y1,x2,y2)=>S.tracks.push({id:S.nextId++,l:0,net,w,x1,y1,x2,y2});
+  /* une piste fine du même net, ailleurs et posée la première : elle ne donne pas sa largeur à la boucle */
+  const chemin=()=>{piste("VCC",2,pu.x,pu.y,pc.x,pu.y);piste("VCC",0.3,pc.x,pu.y,pc.x,pc.y);};
+  chemin();touch();
+  const seul=bclDecouplages()[0];
+  S.tracks=[];piste("VCC",0.1,2,35,8,35);chemin();touch();
+  const avec=bclDecouplages()[0];
+  if(seul.aller!=="routé"||Math.abs(avec.Lgeo/seul.Lgeo-1)>1e-9)throw new Error("largeur prise ailleurs : "+avec.Lgeo+" "+seul.Lgeo);
+  const larg=seul.morceaux.map(m=>m.largeur);
+  if(!larg.includes(2)||!larg.includes(0.3))throw new Error("largeurs des tronçons : "+larg);
+  const o=[SIM.ouvert,SIM.analyse];
+  try{
+    S.zones=[{id:S.nextId++,l:1,net:"GND",pts:[{x:0,y:0},{x:60,y:0},{x:60,y:40},{x:0,y:40}]}];
+    /* un tronc de 10 mm, deux branches de 10 et 6 mm : L est celle du tronc et de la plus longue */
+    S.tracks=[];piste("SIG",0.2,5,30,15,30);piste("SIG",0.2,15,30,15,20);piste("SIG",0.2,15,30,15,36);touch();
+    const L=ids=>{S.sel.tracks.clear();for(const t of ids)S.sel.tracks.add(S.tracks[t]);const p=bclPistes()[0];return [p.L,p.branches,p.troncons.length];};
+    SIM.ouvert=true;SIM.analyse="retour";
+    const te=L([0,1,2]), droit=L([0,1]);
+    if(te[2]!==3||!te[1]||droit[1]||Math.abs(te[0]/droit[0]-1)>1e-9)throw new Error("net en T : "+te+" contre "+droit);
+    /* même nombre de pistes sélectionnées, une autre piste : le calcul se refait */
+    BCL.pistes=true;S.sel.tracks.clear();S.sel.tracks.add(S.tracks[0]);
+    const a=bclCalcul().pistes[0].len;
+    S.sel.tracks.clear();S.sel.tracks.add(S.tracks[2]);
+    const b=bclCalcul().pistes[0].len;
+    if(Math.abs(a-10)>1e-9||Math.abs(b-6)>1e-9)throw new Error("résultat de la piste d'avant : "+a+" puis "+b);
+  }finally{SIM.ouvert=o[0];SIM.analyse=o[1];S.sel.tracks.clear();S.zones=[];S.tracks=[];touch();}
 });
 T("boucles : la capa de découplage trouve son CI, et s'éloigner coûte de l'inductance",()=>{
   const {u,c}=carteCapa();
