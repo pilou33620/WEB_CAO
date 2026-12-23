@@ -83,6 +83,16 @@ T("impédance : Z₀ moyen, et rouge dès qu'une section sort",function(){
   egal(SIM_RAP_KPI.impedance(res)[0].rang,"ok","rang dans la tolérance");
 });
 
+T("crosstalk : une voisine non calculée n'est jamais « Conforme »",function(){
+  const r={principal:"CLK", t_r:1e-9, longueur:40, couples:[
+    {victime:"V", confirmee:false, non_calcule:true, next:0, fext:0}]};
+  let k=SIM_RAP_KPI.crosstalk(r)[0];
+  egal(k.val,"NON CALCULÉ","statut"); egal(k.rang,"warn","rang");
+  r.couples[0].non_calcule=false;
+  k=SIM_RAP_KPI.crosstalk(r)[0];
+  egal(k.val,"aucune victime","statut"); egal(k.rang,"ok","rang");
+});
+
 T("la piste se regroupe par net et par couche, couches nommées par l'empilage",function(){
   const p=simRapPiste({carte:"essai", net:"CLK",
     stackup:{layers:[{type:"copper",name:"Top",thickness:0.035},

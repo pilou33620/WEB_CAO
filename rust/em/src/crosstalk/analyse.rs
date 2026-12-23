@@ -1187,6 +1187,11 @@ pub fn _lire_couples(base: &mut Json, infos: &Infos, retenus: &[Json], couches: 
                 format!("NEXT et FEXT sous le seuil de confirmation de {:.1} dB.",
                         _nb(&reglages["seuil_db"], -40.0)) }};
         maj(&mut couple, n2.clone());
+        if etat.non_calcule {
+            for k in ["statut_next", "statut_fext", "statut"] {
+                poser(&mut couple, k, "non_calcule");
+            }
+        }
         poser(&mut couple, "pertes", pertes);
         // la courbe et les gestes parlent du seul couple avec le principal : la somme ne les confirme pas
         let confirmee_seule = couple["confirmee"].clone();
@@ -1241,7 +1246,8 @@ pub fn _lire_couples(base: &mut Json, infos: &Infos, retenus: &[Json], couches: 
     let confirmees: Vec<&Json> = couples.iter().filter(|c| c["confirmee"].vrai()).collect();
     poser(base, "couples", couples.clone());
     poser(base, "victimes", confirmees.iter().map(|c| c["victime"].clone()).collect::<Vec<Json>>());
-    poser(base, "statut", pire_statut(&confirmees.iter().map(|c| txt(c, "statut")).collect::<Vec<_>>()));
+    poser(base, "statut", pire_statut(&couples.iter().filter(|c| c["confirmee"].vrai() || c["non_calcule"].vrai())
+        .map(|c| txt(c, "statut")).collect::<Vec<_>>()));
     poser(base, "axes", obj! {
         "next" => obj! {"lignes" => lignes.len(), "raison" => ""},
         "fext" => obj! {"lignes" => 0i64,

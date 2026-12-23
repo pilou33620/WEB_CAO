@@ -192,6 +192,7 @@ Le serveur résout la section droite de chaque tronçon (méthode des moments 2D
 | **Tolérance** (%) | Pourcentage de la cible. Défaut : 10 ; l'écart absolu s'affiche à droite (« ± x Ω »). | Plancher de 0,1 Ω sur la tolérance absolue. |
 | **Fréquence** + unité | f₀ : fréquence à laquelle Z₀ est donné et la carte peinte. Défaut : 1 GHz. | Saisir f₀ sous le début de la bande ou au-dessus de la fin adapte aussitôt la bande dans le panneau (début = 10 % de f₀, fin = 1,5 × f₀). Une bande réglée ensuite à la main qui laisse f₀ dehors est étendue par le serveur, et un avertissement le dit avant le calcul. Changer f₀ efface le résultat. |
 | **Réf.** (Ω) | Impédance de référence des ports pour les paramètres S. Défaut : 50. | S₁₁ n'a de sens que contre cette référence ; la fiche la rappelle. |
+| **Port 2** (Ω) | Impédance du port d'arrivée quand elle diffère de celle du départ. Vide : la même. | S₁₁ et S₂₁ affichés suivent les deux valeurs ; le .s2p reste sur la **Réf.** aux deux ports, et son en-tête le dit. |
 | **Bande S** début → fin + unités | Bornes de la bande des paramètres S. Défaut : 100 MHz → 5 GHz. | |
 | **Points** | Nombre de points de la courbe. Défaut : 21. | Plafond du serveur : 401. |
 | Barre d'avertissement | Signale f₀ hors bande et un temps de montée supérieur à une demi-période du signal (si tr est saisi). | Le champ tr n'est pas sous Impédance : il se saisit sous Current Return Path (ou vient d'une datasheet) et sert aussi ici. |
@@ -284,10 +285,10 @@ Statut DRC, par métrique, puis le pire des deux pour la paire : **vert** sous l
 
 | Élément de la fiche | Lecture | Limites |
 |---|---|---|
-| En-tête | « NIVEAU 2 — STATUT VERT/ORANGE/ROUGE », ou « RIEN N'A ÉTÉ CALCULÉ », ou « AUCUNE VICTIME CONFIRMÉE ». « sous réserve » s'ajoute quand la fiche a des réserves graves. | Une présélection vide ne dit rien du couplage de la piste. |
+| En-tête | « NIVEAU 2 — STATUT VERT/ORANGE/ROUGE », « STATUT NON CALCULÉ » quand rien n'est orange ni rouge mais qu'une voisine n'a pas pu être chiffrée, ou « RIEN N'A ÉTÉ CALCULÉ », ou « AUCUNE VICTIME CONFIRMÉE ». « sous réserve » s'ajoute quand la fiche a des réserves graves. | Une présélection vide ne dit rien du couplage de la piste. |
 | Ligne de méthode | Agresseur, tr et sa source, seuils, pertes ou non, mode de somme. | |
 | Victime la plus bruitée | NEXT et FEXT en % et dB avec leur pastille, k_total, NEXT saturé ou non. | |
-| « N voisine(s) NON CALCULÉE(S) » | Aucune section droite n'a pu être résolue (plan de référence absent) : leur niveau nul n'est pas un couplage nul. | Le statut ne les couvre pas. |
+| « N voisine(s) NON CALCULÉE(S) » | Aucune section droite n'a pu être résolue (plan de référence absent) : leur niveau nul n'est pas un couplage nul. | Elles ne sont jamais vertes ; un orange ou un rouge mesuré ailleurs garde la priorité. |
 | **À faire** | Gestes numérotés (quoi, cible, où), avec « pourquoi ces gestes-là ». | |
 | **N réserve(s)** | Réserves graves, avec « pourquoi, et quoi en faire ». | |
 | Tableau « Étape 0b — niveau 2, paire par paire » | Colonnes **#**, **victime**, **k_total**, **NEXT**, **NEXT dB**, **FEXT**, **FEXT dB**, **Σ agresseurs**, **statut**, **T_d**, **NEXT saturé**, **où**, **longement**, **écart**, **couche**. Étiquettes : « superposée X mm », « fente +x % », « sous le seuil », « ← net » quand la victime n'est atteinte que par un autre agresseur de la sélection. | Une ligne « sous le seuil » est au tableau mais ni peinte ni comptée. |
@@ -532,7 +533,7 @@ La table est écrite deux fois, en JSON dans `commun/classes-interface.js` et en
 - **Ports idéaux.** S₁₁ est celui du cuivre nu, nécessairement meilleur qu'une mesure au VNA.
 - **Sélection ramifiée.** La mise en cascade suppose une chaîne : sur un net qui se ramifie, y compris par une piste posée au milieu d'une autre, les impédances par tronçon restent justes, mais paramètres S, retard total et pertes totales n'ont plus de sens ; la fiche le signale.
 - **Tronçon sans impédance calculable** (largeur nulle, aucun plan en regard) : les paramètres S ne sont pas donnés, la raison s'affiche à la place.
-- **Retard et pertes de la liaison** : ceux des pistes, sans les vias ; les paramètres S, eux, les comptent.
+- **Pertes de la liaison** : celles des pistes, sans les vias ; les paramètres S, eux, les comptent. Le retard compte les vias et les coudes (la part se lit au survol).
 - **Couplage chiffré entre pistes parallèles de la même couche** ; les pistes superposées sont cherchées et signalées, le résultat devient un plancher ; les pistes qui se croisent ne sont ni cherchées ni chiffrées.
 - **Vernis supposé.** Sans masque déclaré dans l'empilage, une piste extérieure est calculée vernie (25 µm, εr 3,8). Nue, elle donnerait un peu plus de FEXT et un peu moins de NEXT ; la fiche Crosstalk le dit.
 - **Un chiffre de crosstalk est un minorant** du bruit total de la victime : chaque ligne est ce qu'elle prend à cet agresseur. Une voisine « non calculée » n'est pas une voisine sans couplage.

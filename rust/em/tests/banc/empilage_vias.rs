@@ -659,6 +659,46 @@ fn la_discontinuite_se_pose_entre_les_deux_troncons() {
             "le resultat rendu colle a l'ordre FAUX");
 }
 
+/// EM-10 : UN PORT 2 A 75 OHMS SUR UNE LIGNE PLUS COURTE QUE L'ONDE REND LA REFLEXION DE LA CHARGE,
+/// (75 - 50) / (75 + 50) = 0,2, et l'energie se conserve. Le .s2p, lui, reste sur 50 ohms.
+fn le_port_2_a_son_impedance() {
+    let doc = |z2: f64| avec(&_doc_via_c(vec![_piste(0.0, 0.0, 1.0, 0.0, 0)], &_QUATRE_GND(), 1e7), &[
+        ("ports", j(&format!(r#"[{{"id": 1, "impedance": 50}}, {{"id": 2, "impedance": {z2}}}]"#))),
+        ("analyse", j(r#"{"f_debut": 1e6, "f_fin": 1e8, "points": 3, "f_centre": 1e7}"#))]);
+    let (r, r50) = (sim(&doc(75.0)), sim(&doc(50.0)));
+    let g = s11(&r, 0);
+    assert!((g - 0.2).norm() < 2e-3, "{g}");
+    let s21 = Complex64::new(n(&r["s"][0][2][0]), n(&r["s"][0][2][1]));
+    assert!((g.norm_sqr() + s21.norm_sqr() - 1.0).abs() < 2e-3, "{g} {s21}");
+    assert!(n(&r["impedance_port2"]) == 75.0 && n(&r50["impedance_port2"]) == 50.0);
+    let donnees = |r: &Json| t(&r["touchstone"]).lines().filter(|l| !l.starts_with('!')).collect::<Vec<_>>().join("\n");
+    assert!(donnees(&r) == donnees(&r50), "le .s2p suit le port 2 sans que son en-tete puisse le dire");
+    assert!(avertis(&r).iter().any(|a| a.contains("port 2 à 75 Ω")) && !avertis(&r50).iter().any(|a| a.contains("port 2 à")));
+}
+
+/// EM-10 : LE RETARD DE LA LIAISON EST CELUI DE SA COURBE. Ports a l'impedance de la ligne, la
+/// phase de S21 en bas de bande divisee par omega : vias et coudes compris.
+fn le_retard_compte_les_vias_et_les_coudes() {
+    let doc = |z: f64| {
+        let mut d = _doc_retour(&_QUATRE_GND(), &[_retour_via(15.6, 0.0)], 15.0, 0.8);
+        let mut o = els(&d["geometry"]["objects"]).to_vec();
+        o.push(_piste(30.0, 0.0, 30.0, 15.0, 6));
+        poser(dans(&mut d, "geometry"), "objects", o);
+        poser(&mut d, "ports", vec![obj! {"id" => 1i64, "impedance" => z}, obj! {"id" => 2i64, "impedance" => z}]);
+        poser(&mut d, "analyse", j(r#"{"f_debut": 1e8, "f_fin": 2e8, "points": 2, "f_centre": 2e8}"#));
+        sim(&d)
+    };
+    let r = doc(n(&doc(50.0)["ligne"]["z0_moyen"]));
+    let d = &r["discontinuites"];
+    assert!(els(&d["transitions"]).len() == 1 && !els(&d["coudes"]).is_empty(), "{}", dumps(d));
+    let k = els(&r["freqs"]).len() - 1;
+    let phase = n(&r["s"][k][2][1]).atan2(n(&r["s"][k][2][0]));
+    let mesure = -phase / (2.0 * PI * n(&r["freqs"][k]));
+    let (total, ajout) = (n(&r["ligne"]["retard"]), n(&r["ligne"]["retard_discontinuites"]));
+    assert!(ajout > 5e-12, "vias et coudes : {ajout}");
+    assert!((total - mesure).abs() < 0.15 * ajout, "retard {total}, dont {ajout}, courbe {mesure}");
+}
+
 pub fn banc() {
     titre("Ce que la physique impose");
     T("un troncon trace a l'envers n'est pas un demi-tour", un_troncon_trace_a_l_envers_n_est_pas_un_demi_tour);
@@ -683,4 +723,6 @@ pub fn banc() {
     T("l'antipad et les pastilles entrent dans la capacité", l_antipad_et_les_pastilles_entrent_dans_la_capacite);
     T("la fiche et la courbe portent le même via", la_fiche_et_la_courbe_portent_le_meme_via);
     T("la discontinuité se pose entre les deux tronçons", la_discontinuite_se_pose_entre_les_deux_troncons);
+    T("le port 2 a son impédance", le_port_2_a_son_impedance);
+    T("le retard compte les vias et les coudes", le_retard_compte_les_vias_et_les_coudes);
 }

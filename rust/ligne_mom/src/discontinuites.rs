@@ -824,16 +824,22 @@ pub fn abcd_line(z_c: Complex64, gamma: Complex64, longueur: f64) -> Abcd {
 
 /// ABCD -> matrice S 2 ports, sur l'impédance de référence.
 pub fn cascade_to_s(abcd: &Abcd, z_ref: f64) -> Abcd {
+    cascade_to_s_ports(abcd, z_ref, z_ref)
+}
+
+/// La meme, une impedance reelle par port (ondes de puissance) : S11 est la reflexion vue du
+/// port 1 quand le port 2 est ferme sur `z2`.
+pub fn cascade_to_s_ports(abcd: &Abcd, z1: f64, z2: f64) -> Abcd {
     let (a, b) = (abcd[0][0], abcd[0][1]);
     let (cc, d) = (abcd[1][0], abcd[1][1]);
-    let z = z_ref;
-    let den = a * z + b + cc * z * z + d * z;
+    let den = a * z2 + b + cc * z1 * z2 + d * z1;
     if den.norm() < 1e-300 {
         return [[c(0.0); 2]; 2];
     }
-    let s11 = (a * z + b - cc * z * z - d * z) / den;
-    let s12 = 2.0 * (a * d - b * cc) * z / den;
-    let s21 = 2.0 * z / den;
-    let s22 = (-a * z + b - cc * z * z + d * z) / den;
+    let racine = (z1 * z2).sqrt();
+    let s11 = (a * z2 + b - cc * z1 * z2 - d * z1) / den;
+    let s12 = 2.0 * (a * d - b * cc) * racine / den;
+    let s21 = 2.0 * racine / den;
+    let s22 = (-a * z2 + b - cc * z1 * z2 + d * z1) / den;
     [[s11, s12], [s21, s22]]
 }

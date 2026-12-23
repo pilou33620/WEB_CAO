@@ -843,7 +843,7 @@ function simVoisins(){
    coordonnées seules. */
 function simPorts(res){
   const objs=(SIM.doc&&SIM.doc.geometry&&SIM.doc.geometry.objects)||[];
-  const zr=res.impedance_reference||SIM.saisie.z0;
+  const zr=res.impedance_reference||SIM.saisie.z0, z2=res.impedance_port2||zr;
   const ou=function(p,obj){
     if(!(p&&p.length>=2))return "";
     const xy=" ("+simNb(p[0],2)+" ; "+simNb(p[1],2)+")";
@@ -861,7 +861,8 @@ function simPorts(res){
      lit S₁₁ comme s'il comprenait la pastille. */
   return '<p class="simNote">· Ports déduits, non placés : <b>1</b> au départ '+
     "du premier tronçon"+esc(a)+", <b>2</b> à l'arrivée du dernier"+
-    esc(b)+", tous deux sur "+simNb(zr,0)+" Ω. Le modèle est une chaîne : "+
+    esc(b)+(z2!==zr?", le premier sur "+simNb(zr,0)+" Ω, le second sur "+simNb(z2,0)
+      :", tous deux sur "+simNb(zr,0))+" Ω. Le modèle est une chaîne : "+
     "elle a exactement deux bouts, il n'y a donc rien à placer. Ils sont "+
     "idéaux — le port est posé là, mais ni la pastille, ni le via, ni le "+
     "connecteur, ni la longueur d'accès n'entrent dans le modèle : S₁₁ est la "+
@@ -3161,7 +3162,7 @@ function simDocDiff(piste1, piste2, opts){
       stackup:P.stackup([...g1.envoi,...g2.envoi]),
       geometry:{objects:g1.envoi},
       vias:g1.vias||((g1.chaine||{}).vias)||[],
-      ports:[{id:1, impedance:opts.z0||50}, {id:2, impedance:opts.z0||50}],
+      ports:[{id:1, impedance:opts.z0||50}, {id:2, impedance:opts.z02||opts.z0||50}],
       voisinage:voisinage,
       paires:[[nom1, nom2]],
       partenaire_entiere:true,   // les deux pistes sont désignées : leur différence de longueur compte

@@ -66,7 +66,7 @@ const SIM_RAP_ETAT={
    warn, crit, accent, ou rien. Il ne recalcule rien : il relit ce que la
    fiche a déjà chiffré, par les mêmes fonctions qu'elle.
    ============================================================================= */
-const SIM_RAP_XT_RANG={vert:"ok", orange:"warn", rouge:"crit"};
+const SIM_RAP_XT_RANG={vert:"ok", non_calcule:"warn", orange:"warn", rouge:"crit"};
 function simRapRangBudget(v,budget){
   return v>budget?"crit":(v>0.8*budget?"warn":"ok");
 }
@@ -109,14 +109,14 @@ const SIM_RAP_KPI={
   },
   crosstalk(r){
     const couples=r.couples||[], conf=couples.filter(c=>c.confirmee);
-    const st=simXtPireStatut(conf.map(c=>simXtStatuts(c).paire));
+    const st=simXtStatutTout(r), dit=conf.length||st!=="vert";
     const pire=couples.filter(c=>!c.non_calcule).slice()
       .sort((a,b)=>Math.max(b.next,b.fext)-Math.max(a.next,a.fext))[0];
     const k=[
-      {lbl:"Statut niveau 2", val:conf.length?st.toUpperCase():"aucune victime",
+      {lbl:"Statut niveau 2", val:dit?simXtStatutNom(st).toUpperCase():"aucune victime",
        detail:conf.length+" victime(s) confirmée(s)"+
          ((r.graves||[]).length?" · "+r.graves.length+" réserve(s)":""),
-       rang:conf.length?SIM_RAP_XT_RANG[st]:"ok"},
+       rang:dit?SIM_RAP_XT_RANG[st]:"ok"},
       {lbl:"Agresseur", val:r.principal||"—", rang:"accent",
        detail:"t_r "+simDureeXt(r.t_r)+" · "+simNb(r.longueur,2)+" mm"}
     ];

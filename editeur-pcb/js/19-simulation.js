@@ -2641,7 +2641,7 @@ function simDocPcb(liste,opts){
       /* LES VIAS DE LA SÉLECTION, SANS ORDRE — voir `simViasPcb`. Leur
          chemin de retour ne dépend pas du parcours. */
       vias:g.vias||[],
-      ports:[{id:1,impedance:opts.z0},{id:2,impedance:opts.z0}],
+      ports:[{id:1,impedance:opts.z0},{id:2,impedance:opts.z02||opts.z0}],
       /* LE CUIVRE QUI LONGE, et les paires déclarées : voir « LE VOISINAGE ».
          Ils ne changent RIEN au calcul d'impédance — le serveur les lit à
          part — mais sans eux il n'y a pas de Z différentielle. */

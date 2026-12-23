@@ -73,7 +73,7 @@ use std::f64::consts::PI;
 
 pub const FORMAT: &str = "cao-sim-em-3";
 pub const FORMAT_RESULTAT: &str = "cao-sim-em-resultat-5";
-pub const VERSION: &str = "5.9.0";
+pub const VERSION: &str = "5.10.0";
 
 /// {"simulation_em": VERSION, "ligne_mom": sa version}
 pub fn version_moteurs() -> Json {
@@ -534,14 +534,18 @@ pub fn simuler(doc: &mut Json, mut journal: Option<&mut dyn FnMut(&str)>, garder
 
     if !transitions.is_empty() {
         avertissements.push(
-            "Le retard et les pertes affichés pour la liaison sont ceux des pistes, sans les vias ; les paramètres\
-             \x20S, eux, comptent les vias.".to_string());
+            "Les pertes affichées pour la liaison sont celles des pistes, sans les vias ; les paramètres S, eux,\
+             \x20comptent les vias.".to_string());
     }
-    let z_port2 = _nombre(&doc["ports"][1]["impedance"], 0.0);
-    if z_port2 != 0.0 && z_port2 != z_ref {
+    let mut z_port2 = _nombre(&doc["ports"][1]["impedance"], z_ref);
+    if z_port2 == 0.0 {
+        z_port2 = z_ref;
+    }
+    if z_port2 != z_ref {
         avertissements.push(format!(
-            "Port 2 à {} Ω : les paramètres S sont donnés sur {} Ω aux deux ports, l'impédance du port 1.",
-            fmt_g(z_port2, 4), fmt_g(z_ref, 4)));
+            "Port 1 à {} Ω, port 2 à {} Ω : la courbe S est normalisée sur ces deux valeurs. Le fichier .s2p, lui,\
+             \x20est sur {0} Ω aux deux ports, la seule forme que tous les outils lisent.",
+            fmt_g(z_ref, 4), fmt_g(z_port2, 4)));
     }
 
     let f_fin = numd(&analyse, "f_fin", 0.0);
@@ -603,7 +607,32 @@ pub fn simuler(doc: &mut Json, mut journal: Option<&mut dyn FnMut(&str)>, garder
             }
         }
     }
+    // CE QUE LES VIAS ET LES COUDES AJOUTENT AU RETARD : la phase de S21 de chaque element seul, sur
+    // l'impedance du troncon qu'il precede, tres au-dessous de toute resonance -- (L/Z0 + C Z0) / 2.
+    // Sans la traversee entre plans : elle deforme le front, ce n'est pas un temps de vol.
+    if cascadable {
+        let f_b = 1e7;
+        let attente = |m: tl::Abcd, z: f64| -tl::cascade_to_s(&m, z)[1][0].arg() / (2.0 * PI * f_b);
+        let zero = Complex64::new(0.0, 0.0);
+        let mut ajout = 0.0;
+        for (i, seg) in segments.iter().enumerate().filter(|(_, s)| num(s, "z0") > 0.0) {
+            let z = num(seg, "z0");
+            if let Some(coude) = coudes_par_troncon.get(&i) {
+                ajout += attente(tl::abcd_coude(num(seg, "largeur") * 1e-3, maxf(&[numd(seg, "h", 0.0), 1e-9]) * 1e-3,
+                                                numd(seg, "er", 4.3), f_b, num(coude, "angle_deg")), z);
+            }
+            if let Some(mv) = modeles_via.get(&i) {
+                ajout += attente(_abcd_via(mv, f_b, zero, mv.modele.unwrap_or("pi"), None, None), z);
+            }
+        }
+        let pistes = num(&ligne, "retard");
+        poser(&mut ligne, "retard_discontinuites", ajout);
+        poser(&mut ligne, "retard", pistes + ajout);
+    }
+
     let mut matrices: Vec<tl::Abcd> = Vec::new();
+    // sur les impedances des ports ; `matrices` reste sur celle du port 1, pour le .s2p
+    let mut s_ports: Vec<tl::Abcd> = Vec::new();
     let mut abcds: Vec<tl::Abcd> = Vec::new();
     // PAS DE CASCADE SUR CE QUI N'EST PAS UNE CHAINE. `freqs` reste rendu :
     // l'axe de l'analyse est ce qui a ete demande, il ne depend pas de la
@@ -694,6 +723,7 @@ pub fn simuler(doc: &mut Json, mut journal: Option<&mut dyn FnMut(&str)>, garder
         }
 
         matrices.push(tl::cascade_to_s(&abcd, z_ref));
+        s_ports.push(tl::cascade_to_s_ports(&abcd, z_ref, z_port2));
         abcds.push(abcd);
     }
 
@@ -723,6 +753,9 @@ pub fn simuler(doc: &mut Json, mut journal: Option<&mut dyn FnMut(&str)>, garder
         format!("Masse de reference : {}", if refs.is_empty() { "non declaree".to_string() } else { refs.join(", ") }),
         format!("Z0 moyen : {:.2} ohm a {:.4} GHz", num(&ligne, "z0_moyen"), fc / 1e9),
     ];
+    if z_port2 != z_ref {
+        entete.push(format!("Port 2 a {} ohm dans l'outil ; ce fichier est sur {} ohm aux deux ports", fmt_g(z_port2, 4), fmt_g(z_ref, 4)));
+    }
     // LES OPTIONS QUI CHANGENT LE CHIFFRE partent avec le fichier, et
     // seulement quand elles sont prises : un .s2p par defaut reste le meme.
     if opts.causal {
@@ -797,6 +830,7 @@ pub fn simuler(doc: &mut Json, mut journal: Option<&mut dyn FnMut(&str)>, garder
         "temps_montee" => t_r,
         "temps_montee_source" => source_tr,
         "impedance_reference" => z_ref,
+        "impedance_port2" => z_port2,
         "segments" => segments.clone(),
         "ligne" => ligne,
         "discontinuites" => obj! {
@@ -809,7 +843,7 @@ pub fn simuler(doc: &mut Json, mut journal: Option<&mut dyn FnMut(&str)>, garder
             "vias_hors_chaine" => vias_seuls,
         },
         "freqs" => freqs.clone(),
-        "s" => plat(&matrices),
+        "s" => plat(&s_ports),
         "ports" => 2i64,
         // LE .s2p SUIT LA CASCADE, et disparait avec elle. Un Touchstone
         // d'une ligne d'en-tete sans donnee serait un fichier valide et vide,

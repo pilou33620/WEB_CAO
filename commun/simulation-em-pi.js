@@ -3243,7 +3243,7 @@ const SIM={
      mégahertz alors que le champ attendait des gigahertz donnait une bande
      ramenée de force, des pertes fausses d'un facteur trois, et rien à
      l'écran pour le voir avant le calcul. */
-  saisie:{f1:1e8, f2:5e9, points:21, fc:1e9, z0:50, cible:50, tolPct:10, maille25d:null,
+  saisie:{f1:1e8, f2:5e9, points:21, fc:1e9, z0:50, z02:0 /* port 2 ; 0 : comme le port 1 */, cible:50, tolPct:10, maille25d:null,
           /* LE COUPLAGE A SES PROPRES REGLAGES, et aucun ne change le calcul
              de la ligne seule. `cibleDiff`/`tolDiffPct` colorent le verdict de
              Z differentielle -- 100 ohms est la cible de l'USB et de

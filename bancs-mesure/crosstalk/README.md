@@ -67,7 +67,7 @@ Plus deux lignes d'étalonnage, de même largeur et avec les mêmes embases :
 
 ### Prévisions de WEB_CAO
 
-`cargo run -p outils --bin banc-crosstalk-mesure` (`crosstalk` 4.7.0 ; rampe linéaire de durée t_r, sans pertes ; NEXT / FEXT en % de l'agresseur) :
+`cargo run -p outils --bin banc-crosstalk-mesure` (`crosstalk` 4.8.0 ; rampe linéaire de durée t_r, sans pertes ; NEXT / FEXT en % de l'agresseur) :
 
 | Cas | t_r 0,5 ns | 1 ns | 2,5 ns | 5 ns | 10 ns |
 |---|---|---|---|---|---|

@@ -4030,7 +4030,7 @@ function simDocIpc(liste,netIdx,opts,seul){
          chemin de retour ne dépend pas du parcours, et c'est ce qui le rend
          calculable sur un net qui se ramifie. */
       vias:g.vias||[],
-      ports:[{id:1,impedance:opts.z0},{id:2,impedance:opts.z0}],
+      ports:[{id:1,impedance:opts.z0},{id:2,impedance:opts.z02||opts.z0}],
       /* LE CUIVRE QUI LONGE — voir « LE VOISINAGE ». Il ne change RIEN au
          calcul d'impédance ; sans lui il n'y a pas de Z différentielle, parce
          que l'autre moitié d'une paire n'est pas toujours sélectionnée. */

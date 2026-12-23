@@ -153,7 +153,7 @@ pub use ligne_mom as tl;
 
 pub const FORMAT: &str = "cao-crosstalk-1";
 pub const FORMAT_RESULTAT: &str = "cao-crosstalk-resultat-1";
-pub const VERSION: &str = "4.7.0";
+pub const VERSION: &str = "4.8.0";
 
 /// `VERSION_MOTEURS` : {"crosstalk", "simulation_em", "ligne_mom"}
 pub fn version_moteurs() -> Json {

@@ -415,6 +415,10 @@ function simCorpsImpedance(){
     '<span class="pnl-lbl">Réf.</span>'+
     simChamp("simZ0","Impédance de référence des ports, pour les paramètres S")+
     '<span class="simU">Ω</span>'+
+    '<span class="pnl-lbl">Port 2</span>'+
+    simChamp("simZ02","Impédance du port 2 (l'arrivée), si elle diffère de "+
+                      "celle du port 1. Vide : la même.")+
+    '<span class="simU">Ω</span>'+
   '</div>'+
   '<div class="pnl-bar simBarF">'+
     '<span class="pnl-lbl">Bande S</span>'+
@@ -470,6 +474,7 @@ function simSaisieEcrire(){
   pose("simF2",simNbLibre(s.f2/kb2));
   pose("simFc",simNbLibre(s.fc/k));
   pose("simN",s.points); pose("simZ0",s.z0);
+  pose("simZ02",s.z02>0?simNbLibre(s.z02):"");
   pose("simZCible",String(s.cible).replace(".",","));
   pose("simZTol",String(s.tolPct).replace(".",","));
   pose("simZDiffCible",String(s.cibleDiff).replace(".",","));
@@ -518,6 +523,8 @@ function simSaisie(){
   s.fc=lu("simFc",s.fc/k,1/k)*k;
   s.points=Math.round(lu("simN",s.points,1));
   s.z0=lu("simZ0",s.z0,1);
+  const z2=simEl("simZ02");
+  s.z02=z2&&!String(z2.value).trim()?0:lu("simZ02",s.z02,1);   // vidé : comme le port 1
   s.cible=lu("simZCible",s.cible,0.1);
   s.tolPct=lu("simZTol",s.tolPct,0);
   s.cibleDiff=lu("simZDiffCible",s.cibleDiff,0.1);
@@ -1322,7 +1329,8 @@ function simExportCsv(){
            "frequence_hz;"+n(lot.res.f_centre)+";z0_moyen_ohm;"+n(L.z0_moyen)+
            ";longueur_mm;"+n(L.longueur)+";pertes_db;"+n(L.pertes_db)+
            ";impedance_reference_ohm;"+
-           n(lot.res.impedance_reference||SIM.saisie.z0));
+           n(lot.res.impedance_reference||SIM.saisie.z0)+
+           ";impedance_port2_ohm;"+n(lot.res.impedance_port2||lot.res.impedance_reference||SIM.saisie.z0));
     l.push((multi?"lot;"+lot.rang+";":"")+"portee;"+(lot.portee||""));
     /* SOUS QUELLE HYPOTHÈSE. Le calcul coplanaire dépend entièrement de ce qui a
        été tenu pour de la masse : deux jeux de nets donnent deux impédances sur
@@ -1442,7 +1450,7 @@ function simBrancherImpedance(){
     });
   /* La fréquence et la bande, elles, changent le calcul : le résultat affiché
      ne leur correspond plus, et le dire vaut mieux que de laisser croire. */
-  for(const id of ["simFc","simF1","simF2","simN","simZ0"])
+  for(const id of ["simFc","simF1","simF2","simN","simZ0","simZ02"])
     pose(id,"oninput",function(){
       simSaisie();
       if(id==="simFc")simAjusterBandePourFc();

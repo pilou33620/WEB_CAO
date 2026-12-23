@@ -148,7 +148,7 @@ const EXPOSE=["mdlBoitePlan","mdlPoserNature","mdlPlanContient","simDsChamp","si
   "simCorpsCrosstalk","simXtAvanceEcarts","simXtAvanceOuvert",
   "simXtAvanceBouton","SIM_XT_AVANCE_DEFAUTS","SIM_XT_AVANCE_NOMS",
   /* Les deux questions, et ce que la fiche de la première s'interdit. */
-  "simXtGeoOu","simXtResume","simXtCarte",
+  "simXtGeoOu","simXtResume","simXtStatuts","simXtCarte",
   "simXtTableauCouples",
   "simXtRapportTexte",
 
@@ -5442,6 +5442,13 @@ T("crosstalk : le niveau 2 n'écrit ni volts ni budget, et désigne une plage",(
       throw new Error("la fiche doit nommer la voisine non calculée");
     if(rap.indexOf("PRES : NON CALCULÉ")<0)
       throw new Error("le rapport doit nommer la voisine non calculée");
+    /* ET ELLE N'EST PAS VERTE : ni seule, ni dans le statut d'ensemble — sans cacher l'orange. */
+    if(fiche.indexOf("STATUT ORANGE")<0)
+      throw new Error("la voisine non calculée cache le statut orange");
+    const seule=Object.assign({},R,{couples:R.couples.slice(-1)}), fs=simXtResume(seule);
+    if(simXtStatuts(seule.couples[0]).paire!=="non_calcule"||
+       fs.indexOf("STATUT NON CALCULÉ")<0||fs.indexOf("simXtN-vert")>=0)
+      throw new Error("une voisine non calculée se lit encore vert : "+fs);
     /* PLUS DE MODES : une seule analyse, géométrique, normalisée. */
     const corps=simCorpsCrosstalk();
     if(corps.indexOf("Analyse électrique")>=0||corps.indexOf("simXtModeSimple")>=0)

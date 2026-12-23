@@ -1612,14 +1612,16 @@ function simFiche(){
         reste affiché — il répond à « combien de cuivre » — mais barré, et
         avec la raison au survol. Le taire ferait croire à un calcul
         incomplet ; le laisser nu le ferait lire comme un retard de liaison. */
-     "<span"+(cumuls?"":' class="simDouteux" title="'+
+     "<span"+(cumuls?(L.retard_discontinuites>0?' title="'+esc("dont "+
+       simRetard(L.retard_discontinuites)+" de vias et de coudes")+'"':""):' class="simDouteux" title="'+
        esc("Somme sur toute la sélection : sur une liaison qui n'est pas "+
               "une chaîne, ce n'est le trajet d'aucun front.")+'"')+">"+
      simRetard(L.retard)+"</span>"+
      "<span"+(cumuls?"":' class="simDouteux" title="'+
        esc("Somme sur toute la sélection, et non le long d'un parcours.")+
        '"')+">"+simNb(L.pertes_db,2)+" dB</span>"+
-     "<span>réf. "+simNb(res.impedance_reference||SIM.saisie.z0,0)+" Ω</span>"+
+     "<span>réf. "+simNb(res.impedance_reference||SIM.saisie.z0,0)+
+       (res.impedance_port2&&res.impedance_port2!==res.impedance_reference?" / "+simNb(res.impedance_port2,0):"")+" Ω</span>"+
      "<span>"+simNb(res.duree,2)+" s</span></div>";
 
   h+=simZLegende();

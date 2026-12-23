@@ -378,7 +378,7 @@ longement : la section retombe sur la masse coplanaire seule, plus couplée.
 | FEXT | `FEXT = |Kf| · T_d / t_r`, avec `Kf = ½ (Lm/La − Cm/Cv)` |
 
 **Cv est la capacité totale de la VICTIME, La la self de l'AGRESSEUR** (depuis
-`crosstalk` 4.7.0) : le bruit naît de `Lm·dI_agresseur/dt` et de
+`crosstalk` 4.8.0) : le bruit naît de `Lm·dI_agresseur/dt` et de
 `Cm·dV_agresseur/dt` sur l'impédance de la victime. À largeurs égales les deux
 pistes ont les mêmes ; à largeurs inégales le couplage n'est pas symétrique :
 une piste large bruite une piste fine plus que l'inverse, dans le rapport de
@@ -572,7 +572,7 @@ victime.
 | `k_total` | sans unité (affiché en %) | couplage géométrique pur, au bloc le plus serré |
 | NEXT | % et dB | tension relative maximale renvoyée vers la source |
 | FEXT | % et dB | pic relatif reçu au récepteur distant |
-| statut DRC | vert / orange / rouge | vert < 3 %, orange de 3 à 7 %, rouge > 7 % — par métrique, et la paire prend le pire des deux |
+| statut DRC | vert / orange / rouge | vert < 3 %, orange de 3 à 7 %, rouge > 7 % — par métrique, et la paire prend le pire des deux ; « non calculé » (`non_calcule`) quand la section n'est pas résoluble, devant vert, derrière orange et rouge |
 
 Les deux seuils se règlent (rangée **Statut DRC**) et sont **les mêmes** que
 ceux de la vérification de carte : changer un seuil re-juge la fiche sans

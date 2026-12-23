@@ -481,6 +481,9 @@ fn le_mode_simple_ne_prend_pas_un_zero_non_calcule_pour_un_decouplage() {
     let nul = an(&tout)["couples"][0].clone();
     assert!(nul["non_calcule"] == true.j(), "{}", dumps(&nul));
     assert!(n(&nul["kb_max"]) == 0.0 && nul["confirmee"] == false.j(), "{}", dumps(&nul));
+    // ni vert pour le couple, ni vert pour l'ensemble
+    assert!(["statut", "statut_next", "statut_fext"].iter().all(|k| t(&nul[*k]) == "non_calcule"), "{}", dumps(&nul));
+    assert!(t(&an(&tout)["statut"]) == "non_calcule" && ct::pire_statut(&["non_calcule", "orange"]) == "orange");
     assert!(t(&nul["raison"]).contains("pas un couplage nul"), "{}", dumps(&nul));
 
     // ET UN DESSIN SAIN NE LEVE RIEN : une reserve qui s'affiche a chaque

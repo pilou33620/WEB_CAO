@@ -36,11 +36,12 @@ pub fn statut(valeur: f64, orange: f64, rouge: f64) -> &'static str {
     "vert"
 }
 
-/// `ORDRE_STATUT.get(s, 0)`
+/// Un couplage non calcule n'est pas vert : il passe devant, sans cacher un orange ni un rouge.
 pub fn ordre_statut(s: &str) -> i64 {
     match s {
-        "orange" => 1,
-        "rouge" => 2,
+        "non_calcule" => 1,
+        "orange" => 2,
+        "rouge" => 3,
         _ => 0,
     }
 }

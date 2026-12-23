@@ -1447,6 +1447,21 @@ T("relire rend les mêmes hertz, chaque champ dans son unité",()=>{
   },{fc:250e6, f1:100e6, f2:1000e6, unite:"GHz", uniteBande1:"MHz", uniteBande2:"GHz"});
 });
 
+T("le port 2 a son impédance ; vide, il suit le port 1",()=>{
+  const garde=SIM.saisie.z02;
+  try{
+    simCarteRamifiee();
+    SIM.saisie.z02=0; simSaisieEcrire();
+    if(simEl("simZ02").value!=="")throw new Error("champ non vide : "+simEl("simZ02").value);
+    simEl("simZ02").value="75";
+    let p=SIM_PCB.probleme(simSaisie()).doc.ports;
+    if(p[1].impedance!==75||p[0].impedance!==SIM.saisie.z0)throw new Error("ports "+JSON.stringify(p));
+    simEl("simZ02").value="";
+    p=SIM_PCB.probleme(simSaisie()).doc.ports;
+    if(p[1].impedance!==p[0].impedance)throw new Error("vidé, le port 2 garde "+p[1].impedance);
+  }finally{SIM.saisie.z02=garde; simSaisieEcrire();}
+});
+
 T("changer l'unité de la bande garde le nombre écrit, et pas f₀",()=>{
   simAvecSaisie(()=>{
     simSaisieEcrire();

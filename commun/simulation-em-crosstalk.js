@@ -154,7 +154,8 @@ function simXtStatut(v){
   const s=simXtSeuils();
   return v>s.rouge?"rouge":(v>=s.orange?"orange":"vert");
 }
-const SIM_XT_ORDRE_STATUT={vert:0, orange:1, rouge:2};
+/* « non calculé » passe devant vert : un zéro faute de calcul ne rassure pas. */
+const SIM_XT_ORDRE_STATUT={vert:0, non_calcule:1, orange:2, rouge:3};
 function simXtPireStatut(liste){
   let p="vert";
   for(const s of (liste||[]))
@@ -166,12 +167,19 @@ function simXtPireStatut(liste){
    et il compte dans le statut de la paire : aucun ne dépasse seul, ensemble
    ils franchissent. */
 function simXtStatuts(c){
-  const n=simXtStatut(+c.next||0), f=simXtStatut(+c.fext||0);
+  const n=c.non_calcule?"non_calcule":simXtStatut(+c.next||0),
+        f=c.non_calcule?"non_calcule":simXtStatut(+c.fext||0);
   const S=c.somme, s=S?simXtPireStatut([simXtStatut(+S.next||0),
                                        simXtStatut(+S.fext||0)]):null;
   return {next:n, fext:f, somme:s,
           paire:simXtPireStatut(s?[n,f,s]:[n,f])};
 }
+/* Le statut d'un résultat : ses victimes confirmées, et celles que le calcul n'a pas su chiffrer. */
+function simXtStatutTout(r){
+  return simXtPireStatut((r.couples||[]).filter(c=>c.confirmee||c.non_calcule)
+    .map(c=>simXtStatuts(c).paire));
+}
+function simXtStatutNom(s){return s==="non_calcule"?"non calculé":s;}
 /* Le nom de la somme, tel qu'on le lit. */
 function simXtSommeNom(mode){
   return mode==="rss"?"quadratique":"en phase";
@@ -224,7 +232,7 @@ function simXtDb(db){
 }
 function simXtPastille(s){
   return '<span class="simXtSt simXtSt-'+s+'">'+
-         ({vert:"vert",orange:"orange",rouge:"rouge"}[s]||s)+"</span>";
+         esc(simXtStatutNom(s))+"</span>";
 }
 
 /* LE FEXT PLAFONNÉ (`fext_sature`, crosstalk.FEXT_PLAFOND) : au-delà de 50 %
@@ -890,12 +898,12 @@ function simXtGeoOu(r,net){
 function simXtResume(r){
   const seuils=simXtSeuils();
   const conf=(r.couples||[]).filter(c=>c.confirmee);
-  const statut=simXtPireStatut(conf.map(c=>simXtStatuts(c).paire));
+  const statut=simXtStatutTout(r);
   const graves=r.graves||[];
   let h='<div class="simXtResume simXtN-'+statut+'">';
   h+='<div class="simXtVerdict">NIVEAU 2 — '+
      (r.preselection_vide?"RIEN N’A ÉTÉ CALCULÉ"
-       :conf.length?"STATUT "+statut.toUpperCase():"AUCUNE VICTIME CONFIRMÉE")+
+       :conf.length||statut!=="vert"?"STATUT "+simXtStatutNom(statut).toUpperCase():"AUCUNE VICTIME CONFIRMÉE")+
      (graves.length?' <span class="simXtSousRes">sous réserve</span>':"")+
      "</div>";
   h+='<p class="simXtMethode">Échelon unitaire de <b>'+
@@ -2158,9 +2166,9 @@ function simXtExportCsv(){
   for(const c of (r.couples||[])){
     const s=simXtStatuts(c);
     l.push([c.victime+simXtAutreAgresseur(r,c,String), n(100*(c.k_total||0)), n(100*(c.next||0)),
-            n(c.next_db), s.next, n(100*(c.fext||0)), n(c.fext_db), s.fext,
+            n(c.next_db), simXtStatutNom(s.next), n(100*(c.fext||0)), n(c.fext_db), simXtStatutNom(s.fext),
             c.somme?n(100*c.somme.next):"", c.somme?n(100*c.somme.fext):"",
-            s.somme||"", s.paire, n(c.td_ps||0), c.sature?"oui":"non", n(c.longement),
+            s.somme||"", simXtStatutNom(s.paire), n(c.td_ps||0), c.sature?"oui":"non", n(c.longement),
             n(c.distance), c.confirmee?"oui":"non",
             c.non_calcule?"oui":"non", c.fext_sature?"oui":"non"].join(";"));
   }
@@ -2242,7 +2250,7 @@ function simXtRapportTexte(r){
   const L=[], t=x=>L.push(x);
   const seuils=simXtSeuils();
   const conf=(r.couples||[]).filter(c=>c.confirmee);
-  const statut=simXtPireStatut(conf.map(c=>simXtStatuts(c).paire));
+  const statut=simXtStatutTout(r);
   t("CROSSTALK — NIVEAU 2 (scan normalisé)");
   t("Carte                : "+(r.carte||"—"));
   t("Agresseur analysé    : "+(r.principal||"—")+
@@ -2256,7 +2264,7 @@ function simXtRapportTexte(r){
   t("Seuils DRC           : vert < "+simNb(100*seuils.orange,1)+
     " % ≤ orange ≤ "+simNb(100*seuils.rouge,1)+" % < rouge");
   t("Calcul               : "+simXtCalculDit(r));
-  t("STATUT               : "+(conf.length?statut.toUpperCase()
+  t("STATUT               : "+(conf.length||statut!=="vert"?simXtStatutNom(statut).toUpperCase()
                                           :"aucune victime confirmée"));
   t("");
   t("PAIRE PAR PAIRE");

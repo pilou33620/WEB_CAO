@@ -751,6 +751,8 @@ input.simChamp.large{width:88px}
    ordinaire. */
 .simXtN-vert{border-left-color:var(--green,#4cc38a);background:#16211a}
 .simXtN-vert .simXtVerdict{color:var(--green,#4cc38a)}
+.simXtN-non_calcule{border-left-color:var(--violet,#b3a1ff);background:#1e1b2b}
+.simXtN-non_calcule .simXtVerdict{color:var(--violet,#b3a1ff)}
 .simXtN-orange{border-left-color:var(--yellow);background:#241f13}
 .simXtN-orange .simXtVerdict{color:var(--yellow)}
 .simXtN-rouge{border-left-color:var(--red);background:#241a1a}
@@ -761,6 +763,7 @@ input.simChamp.large{width:88px}
   text-transform:uppercase;letter-spacing:.04em;color:#111;
 }
 .simXtSt-vert{background:var(--green,#4cc38a)}
+.simXtSt-non_calcule{background:var(--violet,#b3a1ff)}
 .simXtSt-orange{background:var(--yellow,#e8b04a)}
 .simXtSt-rouge{background:var(--red,#e8443a);color:#fff}
 .simXtN2 td{white-space:nowrap}
