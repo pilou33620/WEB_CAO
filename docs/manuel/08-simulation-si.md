@@ -361,14 +361,22 @@ Résultats d'un bus à timing (SPI, QSPI, RGMII, SDRAM, Manuel). En-tête : « W
 
 ```
 Donnée allée (MOSI, ...) :
-  slack setup = (T_cyc + t_vol_horloge − t_vol_donnée) − (T_co max + t_su)
-  slack hold  = (t_vol_donnée − t_vol_horloge) + T_co min − t_h
+  slack setup = (T_fen + t_vol_horloge − t_vol_donnée) − (T_co max + t_su)
+  slack hold  = T_av + (t_vol_donnée − t_vol_horloge) + T_co min − t_h
 Donnée de retour SPI/QSPI (MISO, DIN, RX, SO, SOMI, détectée par le nom) :
-  slack setup = T_cyc − (t_vol_horloge + T_co max + t_vol_donnée) − t_su
-  slack hold  = (t_vol_donnée − t_vol_horloge) + T_co min − t_h
+  slack setup = T_fen − (t_vol_horloge + T_co max + t_vol_donnée) − t_su
+  slack hold  = T_av + (t_vol_horloge + t_vol_donnée) + T_co min − t_h
 ```
 
-Le bouton de la colonne **Action / Reco** : **Régler serpentin (+x mm)** (violation hold) ou **Centrer (+x mm)** arme l'outil serpentin dans l'éditeur PCB ; dans la visionneuse, qui ne modifie pas la carte, la colonne affiche un texte (« Serpentin requis », « Allonger »).
+La fenêtre dépend du protocole :
+
+| Protocole | T_fen | T_av | Pourquoi |
+|---|---|---|---|
+| SPI, QSPI | T_cyc / 2 | T_cyc / 2 | La donnée sort sur un front d'horloge et se capture sur le front opposé. Un contrôleur qui décale son échantillonnage se calcule en « Manuel ». |
+| RGMII | T_cyc / 2 | 0 | Double débit : un bit par demi-période. Pour un PHY à retard interne (RGMII-ID), ajouter ce retard à T_co min et T_co max. |
+| SDRAM / DDR, Manuel | T_cyc | 0 | Une donnée par cycle, même front. Une mémoire à double débit se juge en « Manuel », à deux fois sa fréquence d'horloge. |
+
+Le bouton de la colonne **Action / Reco** : **Régler serpentin (+x mm)** (violation hold) ou **Centrer (+x mm)** (égalise setup et hold ; proposé jusqu'à 50 mm de cuivre) arme l'outil serpentin dans l'éditeur PCB ; dans la visionneuse, qui ne modifie pas la carte, la colonne affiche un texte (« Serpentin requis », « Allonger »).
 
 I2C : le tableau donne **Longueur / Capacité C_bus / Temps montée t_r / Limite norme / Statut / Recommandation R_pu** ; t_r ≈ 0,8473 · R_pu · C_bus ; statuts « OK », « CAP EXCESSIVE », « MONTÉE LENTE ». UART : **Longueur / Temps de vol / Durée du bit / Ratio vol / bit / Statut** ; « EXCELLENT » sinon, « ATTENTION » au-delà de 5 % du temps bit. Ces tableaux commencent par les colonnes **Signal** et **Net**, et l'I2C se juge par mode : Standard (t_r max 1000 ns, C_bus max 400 pF), Fast (300 ns, 400 pF), Fast-mode Plus (120 ns, 550 pF), d'après le code ; C_bus vient de la carte, ou 0,08 pF/mm en repli. Que ces seuils soient ceux de la norme I2C n'a pas été relu dans la norme : À vérifier.
 
@@ -517,9 +525,9 @@ La table est écrite deux fois, en JSON dans `commun/classes-interface.js` et en
 
 - **Suite de sections uniformes.** Les coudes, vias et moignons sont cascadés en éléments localisés (tableau des discontinuités de la fiche) ; ne sont pas modélisés la cavité entre plans hors du chemin de retour chiffré, et le rayonnement (sauf celui de la boucle de retour d'un via, estimé à part comme un plancher).
 - **Quasi-statique.** La section est résolue en quasi-statique ; la dispersion est ajoutée par un modèle (Getsinger) et l'écart se creuse au-delà de quelques gigahertz sur stratifié courant.
-- **Plan de retour supposé continu** sous les pistes. Là où il est percé ou fendu, le courant fait un détour qu'Impédance ne chiffre pas ; Crosstalk l'estime à part quand la page envoie l'image des plans.
+- **Plan de retour supposé continu** sous les pistes quand la couche est déclarée plan. Une couche « signal » coulée, elle, ne sert de référence qu'aux tronçons sous lesquels son cuivre passe (les interruptions de moins de 2 mm sont ignorées). Là où un plan est percé ou fendu, le courant fait un détour qu'Impédance ne chiffre pas ; Crosstalk l'estime à part quand la page envoie l'image des plans.
 - **Ports idéaux.** S₁₁ est celui du cuivre nu, nécessairement meilleur qu'une mesure au VNA.
-- **Sélection ramifiée.** La mise en cascade suppose une chaîne : sur un net qui se ramifie, les impédances par tronçon restent justes, mais paramètres S, retard total et pertes totales n'ont plus de sens ; la fiche le signale.
+- **Sélection ramifiée.** La mise en cascade suppose une chaîne : sur un net qui se ramifie, y compris par une piste posée au milieu d'une autre, les impédances par tronçon restent justes, mais paramètres S, retard total et pertes totales n'ont plus de sens ; la fiche le signale.
 - **Couplage chiffré entre pistes parallèles de la même couche** ; les pistes superposées sont cherchées et signalées, le résultat devient un plancher ; les pistes qui se croisent ne sont ni cherchées ni chiffrées.
 - **Un chiffre de crosstalk est un minorant** du bruit total de la victime : chaque ligne est ce qu'elle prend à cet agresseur. Une voisine « non calculée » n'est pas une voisine sans couplage.
 - **Plan absent ou garde non cousue.** Une garde sans via ne blinde pas ; elle est posée flottante dans la coupe et la fiche le dit.
