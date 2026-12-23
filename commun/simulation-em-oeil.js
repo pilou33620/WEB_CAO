@@ -381,7 +381,7 @@ function simOeilCorpsIbis(){
        f.modeles.map(m=>'<option value="'+esc(m.nom)+'"'+(m.nom===f.modele?" selected":"")+">"+
          esc(m.nom)+(m.type?" ("+esc(m.type)+")":"")+"</option>").join("")+
        "</select>"+
-       '<select id="simOeilIbisCoin_'+cle+'" class="simUSel" title="Le coin du modèle : typ, min (faible, lent), max (fort, rapide)">'+
+       '<select id="simOeilIbisCoin_'+cle+'" class="simUSel" title="Le coin du modèle : typ, min (faible, lent), max (fort, rapide). Le C_comp du coin lent est le plus grand des deux écrits.">'+
        ["typ","min","max"].map(c=>'<option value="'+c+'"'+(c===f.coin?" selected":"")+">"+c+"</option>").join("")+
        "</select>";
     /* LE BRIN INVERSE (œil 2.2.0) : son modèle et son coin, quand ils ne
@@ -407,7 +407,7 @@ function simOeilCorpsIbis(){
                     simOeilBrochesSignal(f).map(b=>({v:b.nom, t:b.nom+" "+b.signal+" ("+b.modele+")"}));
     if(opts.length)
       h+='<select id="simOeilIbisBroche_'+cle+'" class="simUSel" title="'+
-         (diff?"La paire de [Diff Pin] : chaque brin prend le modèle et le boîtier de sa broche, le brin inverse est retardé de tdelay. « boîtier moyen » : les deux brins du modèle choisi, sans décalage.":
+         (diff?"La paire de [Diff Pin] : chaque brin prend le modèle et le boîtier de sa broche, le brin direct est retardé de tdelay sur le brin inverse (colonne du coin), comme le veut la norme IBIS. « boîtier moyen » : les deux brins du modèle choisi, sans décalage.":
                "La broche ([Pin]) : son modèle et son boîtier R/L/C_pin. « boîtier moyen » : le [Package] du composant.")+'">'+
          '<option value=""'+(choix?"":" selected")+">"+(diff?"paire…":"broche…")+" (boîtier moyen)</option>"+
          opts.map(o=>'<option value="'+esc(o.v)+'"'+(o.v===choix?" selected":"")+">"+esc(o.t)+"</option>").join("")+
@@ -419,7 +419,7 @@ function simOeilCorpsIbis(){
       const libs=(f.amiLibs||[]).map(x=>x.plateforme+" : "+x.bibliotheque).join(" ; ");
       h+='<span class="simU" title="Fichier .ami lu (paramètres)">AMI '+esc(f.ami.fichier)+"</span>"+
          '<button class="simBtnClear" id="simOeilAmiX_'+cle+'" title="Retirer le fichier .ami">✕</button>'+
-         '<input id="simOeilAmiLib_'+cle+'" type="text" spellcheck="false" class="simChamp simTxt" placeholder="bibliothèque .so/.dll (chemin dans la LIB)" value="'+esc(f.ami.bibliotheque||"")+'" title="Pour EXÉCUTER le modèle AMI : le chemin de sa bibliothèque (.so sous Linux, .dll sous Windows), relatif à la LIB ou à un dossier de projets du serveur. Vide : le modèle n\'est pas exécuté, l\'égaliseur de référence sert.'+(libs?" Le .ibs déclare : "+esc(libs):"")+'">'+
+         '<input id="simOeilAmiLib_'+cle+'" type="text" spellcheck="false" class="simChamp simTxt" placeholder="bibliothèque .so/.dll (chemin dans la LIB)" value="'+esc(f.ami.bibliotheque||"")+'" title="Pour EXÉCUTER le modèle AMI : le chemin de sa bibliothèque (.so sous Linux, .dll sous Windows), relatif à la LIB ou à un dossier de projets du serveur. Vide : le modèle n\'est pas exécuté, l\'égaliseur de référence sert. La bibliothèque tourne dans un processus à part, mais avec les droits du serveur (fichiers, réseau) : n\'en désignez que de source sûre.'+(libs?" Le .ibs déclare : "+esc(libs):"")+'">'+
          '<input id="simOeilAmiPar_'+cle+'" type="text" spellcheck="false" class="simChamp simTxt" placeholder="paramètres : nom=valeur …" value="'+esc(f.ami.parametres||"")+'" title="Surcharges des paramètres In/InOut passés au modèle (AMI_parameters_in), « nom=valeur » séparés par des espaces, le nom étant celui de la feuille ou son chemin (TX_FFE/Tap/-1=-0.1). Vide : les valeurs par défaut du .ami.">';
     }
     else if(f.amiAttendu)
@@ -440,14 +440,14 @@ function simOeilCorpsIbis(){
            "Compte aussi les mutuelles du [Package Model] vers les broches VOISINES : au repos, fermées sur 50 Ω aux deux bouts (alimentations et masses en court-circuit, NC ouvertes), puis éliminées du réseau. Décochée : seules les mutuelles de la paire comptent, comme avant.");
     if(diff)
       h+='<span class="pnl-lbl">Décalage N</span>'+
-         simChamp("simOeilDecN","Retard du brin inverse sur le brin direct (ps). Vide : le tdelay de [Diff Pin]. Les deux brins sont alors simulés chacun avec son tampon, et le mode commun qui en sort est rendu.")+
+         simChamp("simOeilDecN","Retard du brin inverse sur le brin direct (ps). Négatif : en avance. Vide : l'opposé du tdelay de [Diff Pin], qui est, lui, le retard du brin direct sur l'inverse. Les deux brins sont alors simulés chacun avec son tampon, et le mode commun qui en sort est rendu.")+
          '<span class="simU">ps</span>'+
          '<span class="pnl-lbl">Z<sub>MC</sub></span>'+
          simChamp("simOeilRmc","Impédance de mode commun de la terminaison du récepteur (prise médiane), V_cm / I_cm. Vide : flottante.")+
          '<span class="simU">Ω</span>';
     if(simOeilAmiCharge())
       h+=simXtCase("simOeilAmiRegler","régler l'égaliseur d'après l'AMI",
-           "Applique à l'égaliseur de référence (FFE, DFE, CTLE) et à la gigue ce que les paramètres lisibles du .ami proposent. Le modèle AMI lui-même n'est pas exécuté.");
+           "Applique à l'égaliseur de référence (FFE, DFE, CTLE) et à la gigue ce que les paramètres lisibles du .ami proposent. Le modèle AMI lui-même ne s'exécute que si vous désignez sa bibliothèque.");
     h+="</div>";
   }
   return h+
@@ -781,7 +781,7 @@ async function simOeilGo(){
       const m=res.mesures;
       SIM_ED.astuce("Œil : hauteur "+simOeilV(m.hauteur_prbs)+", largeur "+
                     simNb(m.largeur_prbs_ui,2)+" UI"+
-                    (res.gabarit?(m.violations?" — gabarit violé":" — gabarit respecté"):"")+".");
+                    (res.gabarit?(m.violations||m.hors_limites?" — gabarit violé":" — gabarit respecté"):"")+".");
     }
   }catch(e){
     if(gen===SIM_GEN)SIM_OEIL.err=e.message||String(e);

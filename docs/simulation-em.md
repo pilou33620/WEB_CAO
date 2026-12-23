@@ -909,10 +909,11 @@ mode différentiel, c'est la cascade du mode impair de la paire
 (`s_diff["abcd_dd"]`), ses vias et ses coudes compris (voir plus bas) — et,
 pour une paire **dissymétrique**, la cascade à quatre accès brin par brin
 (`s_diff["abcd_brins"]`, voir « La paire dissymétrique, brin par brin »).
-`rust/oeil` (2.4.1) n'ajoute que ce qui l'entoure :
+`rust/oeil` (2.5.0) n'ajoute que ce qui l'entoure :
 
-1. **l'émetteur**, générateur de Thévenin linéaire (ou tampon IBIS, voir plus
-   bas) : tension à vide, résistance
+1. **l'émetteur**, générateur de Thévenin linéaire à ses valeurs **nominales**
+   (un gabarit ne juge donc pas le pire émetteur que la norme admet ; ou tampon
+   IBIS, voir plus bas) : tension à vide, résistance
    de sortie, front gaussien de temps de montée tᵣ (10–90 %) et, au besoin, une
    pré-accentuation (FFE) ;
 2. **le récepteur** : résistance de terminaison (vide = haute impédance) et
@@ -936,6 +937,12 @@ ajoutent), et l'on en prend le double pour que la queue ne revienne pas par
 l'autre bout de l'IFFT. Le haut de la grille est 1,6/tᵣ, où le front gaussien
 ne laisse plus que 5·10⁻⁴, ou 2/UI si c'est plus haut. Au-delà de 8 192 points, la fenêtre est raccourcie et le résultat
 le dit. Une réponse qui ne s'est pas éteinte dans la fenêtre est signalée.
+
+**Les extrêmes** (excursion vue, limites hautes et basses du gabarit) se
+prennent au pas du front, et non à celui de l'œil (UI/64) : à bas débit, la
+surtension tombait entre deux points. En IBIS, quand la suite de bits ne tient
+pas ce pas, deux fronts isolés le tiennent ; derrière un CTLE, une FFE ou un
+modèle AMI, les extrêmes d'un canal IBIS restent au pas de l'œil.
 
 **L'instant d'échantillonnage** est au milieu de la plage de phases où l'œil
 pire cas est ouvert, entre les deux croisements, là où une récupération
@@ -1047,8 +1054,9 @@ arithmétique : la seule qui soit un pire cas), et entre dans l'œil
 statistique comme ±sa crête. Les agresseurs se saisissent (`agresseurs` :
 crête en volts, ou coefficient × excursion), ou se **reprennent du couplage**
 (`agresseurs_auto`) : chaque voisine de la fiche de couplage de
-`simulation_em` donne ses modes pair et impair, d'où Kb et Kf — les mêmes que
-`crosstalk.coefficients_couple` —, et le **niveau 2** de `crosstalk` rend
+`simulation_em` donne ses modes pair et impair, d'où Kb et Kf (entre pistes de
+largeurs inégales, ramenés à Lm/L de l'agresseur et Cm/C de la victime par
+les deux Z₀, les deux pistes étant supposées à la même vitesse), et le **niveau 2** de `crosstalk` rend
 le NEXT et le FEXT, saturés ou non selon le front. Une voisine qui émet dans
 le même sens que la victime lui envoie son FEXT, en sens opposé son NEXT ;
 sans le savoir on prend le plus grand. L'excursion de l'agresseur est, faute
@@ -1080,8 +1088,20 @@ ignoré (sous-modèles, `[Model Spec]`) est **dit** dans le résultat.
 + I_pc(V) + I_gc(V) + C_comp·dV/dt. Les commandes Ku, Kd viennent des formes
 d'onde : deux par front (deux charges d'essai), deux équations à chaque
 instant ; une seule, Kd = 1 − Ku ; aucune, `[Ramp]` et un Ku linéaire — la plus
-pauvre des trois, dite dans le résultat. Un front qui en interrompt un autre
-repart de la commande où le premier s'est arrêté.
+pauvre des trois, dite dans le résultat. Toutes les tables V(t) d'un modèle
+partagent **la même origine des temps** : leurs retards relatifs sont
+physiques. Un front n'agit qu'une fois passé le palier de départ de sa table ;
+d'ici là le précédent continue, et le retard interne du tampon, fût-il plus
+long qu'un bit, ne fait que déplacer l'œil. Un front qui en interrompt un autre
+repart de la commande où le premier s'est arrêté ; le résultat dit quand un
+front dure plus d'un bit.
+
+`C_comp` se range **par valeur** (la norme ne l'attache pas aux coins) : le
+coin min, lent, prend la plus grande, le coin max la plus petite. Ne sont pas
+lus : les C_comp par rail (`C_comp_pullup`… ; sans C_comp global, la capacité
+du die est nulle et le résultat le dit), `[C Comp Corner]`, la charge d'essai
+(`Vmeas`, `Cref`, `Rref`, `Vref`) et `Polarity` (un tampon inverseur est simulé
+comme un direct : l'œil est le même, complémenté).
 
 **La liaison se simule pas à pas.** Le canal est écrit en ondes de puissance
 sur une résistance de référence R₀ (le Z₀ de la ligne) : ses quatre
@@ -1198,9 +1218,10 @@ scalaires, jusqu'à ce que rien ne bouge), le Newton 4×4 en recours.
 **`[Diff Pin]`.** En différentiel, la broche choisie désigne une paire
 (broche, broche inverse, vdiff, tdelay typ/min/max) : chaque brin prend le
 modèle et le boîtier de **sa** broche ; sans broche, la première paire dont
-le modèle est celui choisi est prise d'office (et dit). Le brin inverse
-reçoit la séquence inverse **retardée de tdelay** (colonne du coin) ;
-`decalage_n` le remplace. Le vdiff du fichier du **récepteur** est son seuil :
+le modèle est celui choisi est prise d'office (et dit). Le brin **direct**
+est **retardé de tdelay** sur le brin inverse (colonne du coin) : c'est le sens
+de la norme. `decalage_n`, lui, est le retard du brin **inverse** ; saisi, il
+remplace −tdelay. Le vdiff du fichier du **récepteur** est son seuil :
 `marge_vdiff_prbs` et `marge_vdiff_pire` (demi-hauteur − vdiff), signalés
 quand ils sont négatifs ; à défaut, le `Rx_Receiver_Sensitivity` d'un .ami.
 Un coin ou un modèle différent pour le brin inverse : `coin_n`, `modele_n`.
@@ -1370,7 +1391,8 @@ prises numérotées (−1, 0, 1… ou pre/main/post) ramenées à Σ|c| = 1 (ref
 si ce sont des codes de réglage) ; DFE du nombre de prises et de leur plage ;
 CTLE d'une liste ou d'une plage de gains en dB (forme `pcie3`, **pôles
 supposés** fp1 = débit/4, fp2 = débit) ; RJ (Tx_Rj, Rx_Rj en quadrature), DJ
-(Tx_Dj, Tx_DCD, Rx_Dj, Rx_DCD), bruit (Rx_Noise), seuil
+(2·(Tx_Dj + Tx_DCD + Rx_Dj + Rx_DCD) crête à crête, la norme donnant les
+quatre en demi-crête à crête), bruit (Rx_Noise), seuil
 (Rx_Receiver_Sensitivity). Avec `ami_regler`, la proposition est appliquée
 (la gigue et le bruit saisis l'emportent). Une FFE avec un émetteur IBIS se
 pose linéairement sur la forme d'onde simulée — c'est ce que fait le flot
@@ -1384,7 +1406,9 @@ une racine de projets déclarée du serveur, que `web_CAO` passe à
 `oeil.analyser(racines_ami=…)`) ; `ibis.chemin_bibliotheque_ami` la résout par
 realpath sous ces dossiers, refuse tout le reste (URL, autre dossier, autre
 extension que .so/.dll/.dylib), et rien n'est jamais chargé depuis le texte
-de la requête. Les trois fonctions de la norme sont liées :
+de la requête. La bibliothèque tourne dans un processus à part, mais **avec
+les droits du serveur** (fichiers, réseau) : n'en désigner que de source sûre. Les trois fonctions de la norme
+sont liées :
 
     long AMI_Init(double *impulse_matrix, long row_size, long aggressors,
                   double sample_interval, double bit_time,
@@ -1420,7 +1444,8 @@ référence de la norme (§10.4) :
 4. **AMI_Init du récepteur** sur l'impulsion de l'étape 2 : l'impulsion rendue
    fait la réponse à un bit du **pire cas** et de l'œil statistique ; puis,
    s'il a `GetWave_Exists`, **AMI_GetWave par blocs** de 256 bits sur la forme
-   d'onde de l'étape 3 — `Ignore_Bits` de mise en route, puis une période
+   d'onde de l'étape 3 — `Ignore_Bits` de mise en route (63 périodes du motif au
+   plus, dit au-delà), puis une période
    entière du motif gardée : c'est l'**œil PRBS**. Sans GetWave, l'œil PRBS
    est la superposition de l'impulsion rendue par Init ; quand les deux
    existent, l'impulsion d'Init du récepteur ne sert pas à la forme d'onde,
@@ -1511,8 +1536,8 @@ derrière 50 Ω ralentit le front selon la loi exponentielle-gaussienne
 (τ = L/(R_s + Z₀)) à 3 % près ; C_pkg = 2 pF à la broche d'un récepteur
 adapté renvoie l'écho −e^(−t/τ), τ = Z₀C/2, dont le creux simulé est le creux
 calculé à 3 % près ; `[Pin]` prime sur `[Package]` et la diagonale d'un
-`[Package Model]` sur les deux ; le tdelay de `[Diff Pin]` (40 ps) se mesure
-entre les deux brins du récepteur à 2 % près ; une paire symétrique n'a pas
+`[Package Model]` sur les deux ; le tdelay de `[Diff Pin]` (40 ps, brin direct en retard)
+se mesure entre les deux brins du récepteur à 2 % près ; une paire symétrique n'a pas
 de mode commun (< 1 µV), décalée de 30 ps elle en a un de
 V_cc·erf(Δ/(2√2·σ)) à 2 % près (σ : front du tampon composé avec le lissage) ; une paire dessinée passe tout le chemin
 (S_cc → mode commun) ; un `.ami` d'exemple se lit et propose FFE, DFE, CTLE
