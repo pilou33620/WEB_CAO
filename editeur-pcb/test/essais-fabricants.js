@@ -791,13 +791,180 @@ T("PDN (B8) : éditeur et visionneuse partagent parasites et base Murata", ()=>{
 T("PDN (B5) : surface et emprise se règlent séparément dans le panneau", ()=>{
   const memo={a:SIM_PDN.planDimXmm,b:SIM_PDN.planDimYmm,s:SIM_PDN.planSurfaceCm2};
   SIM_PDN.planDimXmm=40; SIM_PDN.planDimYmm=30; SIM_PDN.planSurfaceCm2=8;
-  // Sans panneau monté, la lecture garde les valeurs : un plan partiel reste partiel.
+  // Les champs portent l'état : un plan partiel reste partiel à la relecture.
+  simPDNEcrireChamps();
   simPDNLireChamps();
   if(SIM_PDN.planSurfaceCm2!==8) throw new Error("8 cm² dans une boîte de 12 : la surface ne doit pas être recalée");
-  SIM_PDN.planDimXmm=20; SIM_PDN.planDimYmm=20;
+  document.getElementById("simPDNPlaneDimX").value="20"; document.getElementById("simPDNPlaneDimY").value="20";
   simPDNLireChamps();
   if(SIM_PDN.planSurfaceCm2!==4) throw new Error("boîte réduite à 4 cm² : la surface est ramenée à la boîte");
   SIM_PDN.planDimXmm=memo.a; SIM_PDN.planDimYmm=memo.b; SIM_PDN.planSurfaceCm2=memo.s;
+  simPDNEcrireChamps();
+});
+
+/* --------------------------------------------------------------------------
+   PDN : la réponse temporelle, les pics affinés, la bande jugée, le changement
+   de rail et la carte modifiée.
+   -------------------------------------------------------------------------- */
+/* Tout l'état PDN mis de côté, un réseau posé, l'essai, puis tout remis. */
+function pdnAvec(reglages,essai){
+  const memo=Object.assign({},SIM_PDN), analyse=SIM.analyse;
+  SIM.analyse="pdn";
+  try{
+    Object.assign(SIM_PDN,{rail:"+3V3",vdd:3.3,ripplePct:5,deltaIA:1,rVrmMOhm:20,fVrmKhz:50,planActif:false,
+      caviteModesActif:true,planSurfaceCm2:null,planEpaisseurUm:100,planEr:4.3,planTanD:0.02,portTailleMm:1.5,
+      caviteX0Carte:0,caviteY0Carte:0,fMin:1e4,fMax:1e9,fJugeMax:1e8,nbPoints:200,assistantActif:false,
+      detecte:null,condensateurs:[],evenements:null,fiche:null,chargeInfo:null},reglages);
+    return essai();
+  }finally{ Object.assign(SIM_PDN,memo); SIM.analyse=analyse; simPDNEcrireChamps(); }
+}
+const pdnCapa=(ref,cap,esr,l)=>({ref:ref,val:"",cap:cap,esr:esr,esl:0.4*l,lMount:0.6*l,actif:true});
+
+/* La même question posée au temps : régulateur R-L et branches R-L-C en
+   parallèle, courant imposé, équations d'état intégrées par Runge-Kutta 4. */
+function pdnCreteTemporelle(rV,fV,capas,front,tenue,iA,duree,dt){
+  const lV=rV/(2*Math.PI*fV), L=capas.map(c=>c.esl+c.lMount), n=L.length;
+  const S=1/lV+L.reduce((a,l)=>a+1/l,0);
+  const di=t=>t<front?iA/front:(tenue==null||t<front+tenue)?0:t<2*front+tenue?-iA/front:0;
+  const V=(d,x)=>{ let s=-rV*x[0]/lV-d; for(let k=0;k<n;k++)s+=(x[1+n+k]-capas[k].esr*x[1+k])/L[k]; return s/S; };
+  const der=(d,x)=>{ const v=V(d,x), y=[(-rV*x[0]-v)/lV];
+    for(let k=0;k<n;k++){ y[1+k]=(x[1+n+k]-capas[k].esr*x[1+k]-v)/L[k]; y[1+n+k]=-x[1+k]/capas[k].cap; } return y; };
+  let x=new Array(1+2*n).fill(0), crete=0;
+  const pas=(a,b,h)=>a.map((v,i)=>v+h*b[i]);
+  for(let t=0;t<duree;t+=dt){
+    const d=di(t+dt/2), a=der(d,x), b=der(d,pas(x,a,dt/2)), c=der(d,pas(x,b,dt/2)), e=der(d,pas(x,c,dt));
+    x=x.map((v,i)=>v+dt/6*(a[i]+2*b[i]+2*c[i]+e[i]));
+    crete=Math.max(crete,Math.abs(V(d,x)));
+  }
+  return crete;
+}
+
+T("PDN (PI-1) : un front est jugé par la réponse temporelle, d'accord avec une intégration indépendante", ()=>{
+  const cas=[
+    // 0,3 A en 20 ns sur 100 nF seul : lu à 0,35/t, « 8,3 mV, tient » ; 230 mV en réalité.
+    {capas:[pdnCapa("C1",100e-9,0.02,1e-9)], ev:{type:"charge",iA:0.3,frontNs:20}, attendu:0.230},
+    {capas:[pdnCapa("C1",10e-6,0.005,1.3e-9),pdnCapa("C2",100e-9,0.02,1e-9)], ev:{type:"charge",iA:1,frontNs:50}},
+    {capas:[pdnCapa("C1",1e-6,0.01,1e-9),pdnCapa("C2",10e-9,0.05,0.8e-9)], ev:{type:"reveil",iA:0.2,frontNs:2000}},
+    // Huit sorties : une impulsion, puis la même bornée à 4 mA par broche (elle dure plus longtemps).
+    {capas:[pdnCapa("C1",100e-9,0.02,1e-9)], ev:{type:"gpio",n:8,cPf:30,frontNs:3}},
+    {capas:[pdnCapa("C1",100e-9,0.02,1e-9)], ev:{type:"gpio",n:8,cPf:30,frontNs:3,iMaxA:0.004}}];
+  for(const c of cas) pdnAvec({condensateurs:c.capas,assistantActif:true,evenements:[Object.assign({id:1,nom:"x",actif:true},c.ev)]},()=>{
+    simCalculerPDN();
+    const l=simPDNBilanEvenements(SIM_PDN.result).lignes[0], e=simPDNEvaluerEvenement(c.ev,3.3);
+    const ref=pdnCreteTemporelle(0.02,5e4,c.capas,e.front,e.tenue,e.dI,6e-6,Math.min(e.front/20,1e-9));
+    if(Math.abs(l.dV/ref-1)>0.03) throw new Error(JSON.stringify(c.ev)+" : "+l.dV+" V au lieu de "+ref);
+    if(c.attendu&&(Math.abs(l.dV-c.attendu)>0.003||l.ok!==false)) throw new Error("230 mV pour 165 admis : dépassement attendu, obtenu "+l.dV);
+  });
+});
+
+T("PDN (PI-1) : une horloge est jugée aussi sur ses harmoniques", ()=>{
+  const memo={e:SIM_PDN.evenements,v:SIM_PDN.vdd};
+  try{
+    SIM_PDN.vdd=3.3; SIM_PDN.evenements=[{id:2,type:"horloge",nom:"H",iA:0.1,fHz:1e7,actif:true}];
+    // Un pic de 3 Ω à 30 MHz : l'harmonique 3 y pèse 3/3 = 1 Ω, plus que 0,05 Ω au fondamental.
+    const l=simPDNBilanEvenements({freqs:[1e6,2e7,3e7,4e7,1e9],zPdn:[0.05,0.05,3,0.05,0.05]}).lignes[0];
+    if(Math.abs(l.zCarte-1)>1e-9) throw new Error("1 Ω attendu, obtenu "+l.zCarte);
+  } finally { SIM_PDN.evenements=memo.e; SIM_PDN.vdd=memo.v; }
+});
+
+T("PDN (PI-2) : le maximum lu ne dépend plus de la grille", ()=>{
+  const capas=[pdnCapa("C1",10e-6,0.003,1.1e-9),pdnCapa("C2",100e-9,0.01,0.8e-9),pdnCapa("C3",10e-9,0.03,0.7e-9)];
+  const pose=[[10,12],[31,22],[44,35]];
+  capas.forEach((c,i)=>{ c.x=pose[i][0]; c.y=pose[i][1]; });
+  const nu={condensateurs:[],planActif:true,planDimXmm:100,planDimYmm:80,portXmm:30,portYmm:20,rVrmMOhm:2,fVrmKhz:100};
+  const cav={condensateurs:capas,planActif:true,planDimXmm:50,planDimYmm:40,portXmm:21,portYmm:17,rVrmMOhm:2,fVrmKhz:100};
+  for(const reseau of [nu,cav,Object.assign({},cav,{planActif:false})]) pdnAvec(Object.assign({fJugeMax:1e9},reseau),()=>{
+    simCalculerPDN(); const page=SIM_PDN.result;
+    SIM_PDN.nbPoints=12001; simCalculerPDN(); const fin=SIM_PDN.result;
+    if(Math.abs(page.zMax/fin.zMax-1)>0.005) throw new Error(page.zMax+" Ω sur 200 points, "+fin.zMax+" Ω sur 12 001");
+    if(page.freqs.length>600) throw new Error("coût non borné : "+page.freqs.length+" points");
+    if(reseau===nu&&Math.abs(page.zMax-44.7)>0.5) throw new Error("plan nu : 44,7 Ω attendus, obtenu "+page.zMax);
+  });
+});
+
+T("PDN (PI-6) : jugé jusqu'à 100 MHz par défaut, et un bord de bande n'est pas une anti-résonance", ()=>{
+  const capas=[]; for(let i=0;i<8;i++) capas.push(pdnCapa("C"+(i+1),10e-6,0.005,0.8e-9));
+  pdnAvec({condensateurs:capas,rVrmMOhm:2,fVrmKhz:100,deltaIA:1,fJugeMax:undefined},()=>{
+    simCalculerPDN(); let r=SIM_PDN.result;
+    // Huit fois 0,8 nH en parallèle, soit 0,1 nH, et les 3,18 nH du régulateur : 0,097 nH,
+    // donc 61 mΩ à 100 MHz et 609 mΩ à 1 GHz, pour 165 admis.
+    if(r.fJuge!==1e8||r.fZMax!==1e8||Math.abs(r.zMax-0.061)>0.001) throw new Error("61 mΩ à 100 MHz attendus, obtenu "+r.zMax+" à "+r.fZMax);
+    if(!r.conforme||r.freqs[r.freqs.length-1]!==1e9) throw new Error("conforme sur la bande jugée, courbe tracée jusqu'à 1 GHz");
+    if(!/de 10 kHz à 100\.0 MHz/.test(simRendrePDN())) throw new Error("le verdict dit la bande jugée");
+    SIM_PDN.fJugeMax=1e9; simCalculerPDN(); r=SIM_PDN.result;
+    const html=simRendrePDN();
+    if(r.conforme||!r.auBord) throw new Error("jusqu'à 1 GHz : 609 mΩ au bord, non conforme");
+    if(/Pic d'anti-résonance culminant/.test(html)||!/Ce n'est pas une anti-résonance/.test(html)) throw new Error("un bord de bande n'est pas une anti-résonance");
+    if(!/id="simPDNDcBias"/.test(html)) throw new Error("la perte de capacité sous tension doit être dite");
+    SIM_PDN.condensateurs.forEach(c=>{c.prov="datasheet";});
+    if(/id="simPDNDcBias"/.test(simRendrePDN())) throw new Error("capacités saisies d'après la datasheet : plus rien à dire");
+  });
+});
+
+/* +3V3 (Inner 2, 40 × 30 mm, C1 C2, U1), +1V2 (Inner 2, 20 × 15 mm, C3, U2), +1V8 sans plan ni condensateur. */
+function pdnCarteRails(){
+  pdnCarte4c();
+  S.zones.push({id:S.nextId++,l:2,net:"+1V2",auto:false,pts:[{x:60,y:40},{x:80,y:40},{x:80,y:55},{x:60,y:55}]});
+  const f=(r,v,p,n,x,y,nets)=>{ const q=mkFp(r,v,p,n); q.nets=nets; q.x=x; q.y=y; S.fps.push(q); };
+  f("C3","1uF","0402",2,65,45,{1:"+1V2",2:"GND"});
+  f("U2","FPGA","SOIC",8,75,50,{1:"+1V2",4:"GND",8:"+1V2"});
+  f("U3","OSC","SOIC",8,5,70,{1:"+1V8",4:"GND"});
+  f("U4","RF","SOIC",8,5,60,{1:"VDD_RF",4:"GND"});
+}
+
+T("PDN (PI-3/4/5) : changer de rail réécrit tout le panneau, Vdd et cavité comprises", ()=>{
+  pdnCarteRails();
+  const champ=id=>document.getElementById(id);
+  pdnAvec({fJugeMax:1e9,railVdd:null},()=>{
+    simPDNActualiserComposants(true); simBrancherPDN(); simCalculerPDN();
+    const liste=champ("simPDNRail");
+    const aller=rail=>{ liste.value=rail; liste.onchange(); };
+    aller("+1V2");
+    if(SIM_PDN.vdd!==1.2) throw new Error("Vdd lue dans « +1V2 » attendue, obtenu "+SIM_PDN.vdd);
+    const z=SIM_PDN.result.zMax;
+    champ("simPDNGo").onclick();                 // « Calculer » relit les champs
+    if(SIM_PDN.planDimXmm!==20||SIM_PDN.planDimYmm!==15) throw new Error("l'emprise de l'ancien rail est revenue : "+SIM_PDN.planDimXmm);
+    if(Math.abs(SIM_PDN.result.zMax/z-1)>1e-9) throw new Error("« Calculer » sans rien changer : "+z+" → "+SIM_PDN.result.zMax);
+    aller("+1V8");
+    if(SIM_PDN.result.multiport||SIM_PDN.condensateurs.length) throw new Error("+1V8 n'a ni plan ni condensateur");
+    if(!/\+1V8/.test(SIM_PDN.result.caviteNote)||/\+1V2/.test(SIM_PDN.result.caviteNote)) throw new Error("note de l'ancien rail : "+SIM_PDN.result.caviteNote);
+    if(champ("simPDNPlaneActif").checked) throw new Error("la case Plan doit suivre");
+    aller("VDD_RF");
+    if(SIM_PDN.vdd!==3.3||!/id="simPDNVddNote"/.test(simRendrePDN())) throw new Error("tension illisible : 3,3 V supposés, et dits");
+    champ("simPDNVdd").value="1,1"; champ("simPDNVdd").oninput();
+    if(SIM_PDN.vdd!==1.1||SIM_PDN.vddNote) throw new Error("une saisie lève l'avertissement");
+    simPDNActualiserComposants(true);
+    if(SIM_PDN.vdd!==1.1) throw new Error("redétecter le même rail garde la tension saisie");
+  });
+});
+
+T("PDN (PI-7) : la carte modifiée est relue au calcul, les saisies gardées", ()=>{
+  pdnCarteRails();
+  pdnAvec({railVdd:null},()=>{
+    simPDNActualiserComposants(true); simCalculerPDN();
+    if(SIM_PDN.result.capasCount!==2||SIM_PDN.rev!==simRevision()) throw new Error("deux condensateurs, à la révision de la carte");
+    // Saisies : l'épaisseur, C1 décoché, sa capacité relevée dans une datasheet.
+    SIM_PDN.planEpaisseurUm=150;
+    const c1=SIM_PDN.condensateurs.find(c=>c.ref==="C1");
+    c1.actif=false; c1.cap=60e-9; c1.prov="datasheet";
+    S.fps=S.fps.filter(f=>f.ref!=="C2");
+    S.zones.find(z=>z.net==="+3V3").pts=[{x:10,y:5},{x:40,y:5},{x:40,y:35},{x:10,y:35}];
+    touch();
+    simCalculerPDN();
+    if(SIM_PDN.condensateurs.some(c=>c.ref==="C2")) throw new Error("C2 supprimé reste compté");
+    if(SIM_PDN.planDimXmm!==30) throw new Error("le plan redessiné doit être relu : "+SIM_PDN.planDimXmm);
+    const n=SIM_PDN.condensateurs.find(c=>c.ref==="C1");
+    if(SIM_PDN.planEpaisseurUm!==150||n.actif||n.cap!==60e-9) throw new Error("les saisies doivent survivre");
+  });
+});
+
+T("PDN (PI-11/PI-12) : pastille traversée par une piste, et « 3M 100nF »", ()=>{
+  // Une piste de 40 mm passe sur les deux pastilles sans y avoir d'extrémité : 20 mm entre elles.
+  const p=simPDNCheminsPiste({segs:[{x1:0,y1:0,x2:40,y2:0,w:0.5,h:0.2,t:0.035}]},
+    [{x:10,y:0.1,r:0.4}], new Map([["C1",[{x:30,y:0,r:0.4}]]])).get("C1");
+  if(p.source!=="piste"||Math.abs(p.longueurMm-20)>1e-6) throw new Error("20 mm par la piste attendus, obtenu "+p.longueurMm+" ("+p.source+")");
+  if(Math.abs(simValeurFarads("3M 100nF")-100e-9)>1e-18) throw new Error("« 3M 100nF » → "+simValeurFarads("3M 100nF"));
+  if(simValeurFarads("3m")!==0||Math.abs(simValeurFarads("1mF")-1e-3)>1e-15) throw new Error("des millifarads s'écrivent avec leur F");
 });
 
 /* --------------------------------------------------------------------------

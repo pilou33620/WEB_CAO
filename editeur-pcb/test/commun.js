@@ -259,7 +259,7 @@ const EXPOSE=["bclDecouplages","bclCibler","bclBilan","bclBilanHtml","bclCheminC
   "simDCListeUnite","simChamp","simCorpsImpedance","simCorpsDiff",
   "simCorpsCrosstalk","simCorpsRetour","simCorpsCarte",
   "SIM_BUS","simCorpsBus","simBrancherBus","simRendreBus","simBusCalculer","SIM_BUS_PROTOCOLES",
-  "SIM_PDN","simCorpsPDN","simBrancherPDN","simRendrePDN","simCalculerPDN","simCourbePDN","simPDNActualiserComposants","simPDNExportCsv","simPDNExportJson","simPDNCsvTexte","simPDNJsonTexte","simPDNFormatFreq","simPDNFormatZ","simPDNCalculerModesCavite","simPDNGenererHeatmapCavite",
+  "simDCRendement","simValeurFarads","simPDNEcrireChamps","SIM_PDN","simCorpsPDN","simBrancherPDN","simRendrePDN","simCalculerPDN","simCourbePDN","simPDNActualiserComposants","simPDNExportCsv","simPDNExportJson","simPDNCsvTexte","simPDNJsonTexte","simPDNFormatFreq","simPDNFormatZ","simPDNCalculerModesCavite","simPDNGenererHeatmapCavite",
   /* Le modele multi-port de la cavite : couplage d un port a un mode,
      inductance d epandage et resolution complexe. */
   "simPDNCouplagePort","simPDNSinc","simPDNResoudreComplexe","simPDNInductancesEpandage",

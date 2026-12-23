@@ -1855,28 +1855,45 @@ pour n'importe quel rail d'alimentation (+3V3, +5V, VDD...) présent sur la cart
    courant comme des **événements**, chacun défini par deux grandeurs faciles à
    trouver : combien de courant, et en combien de temps.
 
-   | Événement | ΔI | Fréquence |
+   | Événement | ΔI | Fréquence affichée |
    |---|---|---|
    | Réveil (veille → actif) | courant actif (datasheet, IDD) moins le courant de veille | $0{,}35 / t$, $t \approx 1$ µs |
    | Horloge | courant actif | fréquence d'horloge |
    | Sorties qui basculent ensemble | $N \cdot C \cdot V_{dd} / t$ | $0{,}35 / t$, $t$ = front (≈ 5 ns) |
    | Charge commutée (LED, relais…) | son courant | $0{,}35 / t$ |
 
-   $0{,}35/t$ est la bande d'un front de durée $t$ : c'est là que l'événement
-   tombe sur la courbe. Chacun est vérifié **à sa fréquence** :
-   $\Delta V = \Delta I \times |Z(f)|$ doit rester sous $V_{dd}\cdot$ondulation.
+   $0{,}35/t$ est la bande d'un front de durée $t$ : il dit jusqu'où l'événement
+   monte sur la courbe, pas où le juger. Un front réveille aussi tout ce qui est
+   plus bas, et le creux vient souvent de l'anti-résonance entre le régulateur et
+   les condensateurs : 0,3 A en 20 ns sur 100 nF seul donnait 8 mV en lisant
+   $|Z|$ à 17,5 MHz, pour 230 mV en réalité.
+
+   Chaque front est donc jugé par la **réponse temporelle** du réseau
+   (`simPDNCrete`). Pour une rampe de courant établie en $t_r$, avec $R_0$ la
+   résistance continue et $L_\infty$ l'inductance limite en haut de bande :
+   $$v(t) = R_0\,i(t) + \frac{2}{\pi t_r}\int_0^\infty
+     \frac{\mathrm{Re}\,Z - R_0}{\omega^2}\,[\cos\omega(t-t_r) - \cos\omega t]\,d\omega
+     + \frac{L_\infty}{t_r}\Big|_{t \le t_r}$$
+   Réveil et charge commutée : le courant reste établi. Sorties : une impulsion,
+   différence de deux rampes, dont la charge $N C V_{dd}$ est conservée (bornée par
+   broche, elle dure plus longtemps). La crête de $|v|$ doit rester sous
+   $V_{dd}\cdot$ondulation. Le banc compare cette crête à une intégration de
+   Runge-Kutta des équations d'état du même réseau : accord à 3 % sur ses cinq cas,
+   à 4 % près sur 150 réseaux sans plan tirés au hasard (mesure d'étude).
+   L'horloge, elle, est périodique : on prend le pire $|Z(k f)|/k$ de ses
+   harmoniques. Un seul appel est appliqué à la fois : une répétition calée sur une
+   anti-résonance peut faire plus.
    Les événements sont reportés sur la courbe par un repère numéroté, placé à
    la hauteur de leur propre cible (vert s'il tient, orange sinon).
 
    **Ondulation admise, ondulation estimée, ΔI.** Le champ « Ondulation
    admise » est une tolérance : ce que la tension a le *droit* de faire. Ce
-   qu'elle *fait* est l'**ondulation estimée**, le plus gros
-   $\Delta V = \Delta I \times |Z(f)|$ des appels de courant. C'est elle qui
-   donne le verdict principal, et le verdict nomme l'appel fautif et sa
-   fréquence. Le champ ΔI du haut n'est plus une saisie de plus : il **reprend
+   qu'elle *fait* est l'**ondulation estimée**, la plus grande crête
+   $\Delta V$ des appels de courant. C'est elle qui
+   donne le verdict principal, et le verdict nomme l'appel fautif. Le champ ΔI du haut n'est plus une saisie de plus : il **reprend
    automatiquement le plus gros appel de courant** de l'assistant
    (`simPDNSynchroDeltaI`), et sert à la vérification unique la plus sévère
-   (ΔI max à toutes les fréquences), affichée en second. Le taper à la main le
+   (ΔI max sur toute la bande jugée), affichée en second. Le taper à la main le
    fixe (« manuel · ↺ assistant » pour revenir).
 
    **La fiche de la charge.** L'utilisateur ne décrit pas les événements : il
@@ -2081,13 +2098,35 @@ pour n'importe quel rail d'alimentation (+3V3, +5V, VDD...) présent sur la cart
 
    Le solveur identifie ensuite les fréquences d'anti-résonance (pics d'impédance
    créés par l'interaction inductive/capacitive entre condensateurs, épandage et
-   modes de cavité) et vérifie la stricte conformité face à $Z_{target}$.
+   modes de cavité) et compare le maximum à $Z_{target}$ **sur la bande jugée**.
+
+   **La bande jugée** va de 10 kHz au réglage « Jugé jusqu'à » (`fJugeMax`, 100 MHz
+   par défaut). Au-delà, l'inductance des vias et des boîtiers isole la puce de la
+   carte : ce sont ses capacités internes et celles de son boîtier qui la
+   nourrissent, et presque aucune carte ne tient sa cible à 1 GHz. La courbe reste
+   tracée jusqu'à 1 GHz, avec un trait « non jugé ». Un maximum au bord de cette
+   bande n'est pas une anti-résonance : la courbe y monte encore, par l'inductance
+   jusqu'aux condensateurs, et le verdict le dit (`result.auBord`).
+
+   **Changer de rail, modifier la carte.** `simPDNActualiserComposants` relit tout ce
+   que la carte dit du rail (condensateurs, cavité, point observé, appels de
+   courant), même s'il ne porte aucun condensateur, et réécrit les champs du
+   panneau. $V_{dd}$ est lue dans le nom du rail ; illisible, 3,3 V sont supposés et
+   signalés. Si la carte a changé depuis la détection (`SIM_ED.revision`),
+   `simCalculerPDN` la relit d'abord (`simPDNRelireCarte`) en gardant ce que
+   l'utilisateur a saisi : champs de la cavité et du point observé, condensateurs
+   décochés, valeurs « datasheet ».
 
    **Maillage en fréquence.** La grille est logarithmique (200 points par défaut sur
    les cinq décades, soit 40 par décade), mais un pic modal à $Q \approx 30$ est plus
    étroit que ce pas : il tomberait entre deux échantillons et $Z_{max}$ dépendrait de
    la grille au lieu de la physique. Le solveur ajoute donc un point exactement sur
-   chaque $f_{mn}$ de la bande, plus ses deux flancs à $f_{mn}(1 \pm 1/2Q_{mn})$.
+   chaque $f_{mn}$ de la bande, plus ses deux flancs à $f_{mn}(1 \pm 1/2Q_{mn})$,
+   et sur la résonance série de chaque condensateur. Puis il **affine chaque maximum
+   local** (`simPDNAffinerPics`) : $|Y|^2$ y est une parabole, dont le sommet se
+   trouve en quelques pas, douze au plus. Sans cela, un plan nu de 100 × 80 mm
+   affichait 20,6 Ω pour 44,7. Un passage de $\mathrm{Im}\,Z$ de $+$ à $-$ entre deux
+   points voisins signale un pic que ni l'un ni l'autre ne montre.
    `freqs` n'est donc pas strictement uniforme en log, et sa longueur dépasse
    `nbPoints` : tout consommateur doit lire `result.freqs`, jamais reconstruire la grille.
 
@@ -2107,7 +2146,12 @@ pour n'importe quel rail d'alimentation (+3V3, +5V, VDD...) présent sur la cart
    condensateur ne se lit pas dans l'absolu mais par rapport à ce point : c'est la
    différence $Z_{00} - Z_{0L}$ qui le pénalise, pas sa distance en millimètres.
 
-   **Ce que le modèle ne fait pas.** Le VRM n'a pas de position : il reste en
+   **Ce que le modèle ne fait pas.** La capacité d'un X5R ou d'un X7R baisse sous
+   tension continue, parfois de plus de moitié : rien n'est retiré d'office, le
+   résultat le rappelle tant que des condensateurs sont comptés à leur valeur
+   nominale, et la capacité effective se saisit dans la colonne C. Une seule paire de
+   plans est retenue par rail, la plus rapprochée ; la note de cavité dit combien il y
+   en avait. Le VRM n'a pas de position : il reste en
    parallèle sur le point observé (voir ci-dessus). Les modes résonants sont tous
    ceux dont la fréquence tombe sous $\max(1{,}5\,f_{max},\ 2{,}5\ \text{GHz})$, et
    leur ordre suit donc la taille de la carte (plafonné à 64 par axe). La liste était bornée à
