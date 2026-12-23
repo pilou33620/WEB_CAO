@@ -144,7 +144,7 @@
       {sel:"#simPDNRail",titre:"Le rail",
        texte:"Le rail à étudier ; « ⚡ Détecter » retrouve son régulateur et ses condensateurs."},
       {sel:"#simPDNVdd",titre:"La cible",
-       texte:"Z cible = V<sub>dd</sub> × ondulation admise / ΔI. L'assistant ΔI juge chaque appel de courant à sa fréquence."},
+       texte:"Z cible = V<sub>dd</sub> × ondulation admise / ΔI. L'assistant ΔI juge chaque appel de courant par la réponse temporelle du réseau."},
       {sel:"#simPDNRvrm",titre:"Régulateur et plans",
        texte:"Résistance et bande du régulateur ; la paire de plans et ses modes de cavité, vus au port choisi."},
       calculer("#simPDNGo","<b>▶ Calculer Z(ω)</b> trace la courbe."),

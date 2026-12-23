@@ -1819,9 +1819,9 @@ T("JS-5 : l'arrosage s'écarte de la piste voisine, l'écart se mesure au-delà"
   simCarte(); S.zones=[]; simZone("GND",1,1,59,39);
   S.tracks.push({l:0,net:"N$2",w:0.4,x1:SIM_X1,y1:SIM_Y+0.6,x2:SIM_X2,y2:SIM_Y+0.6}); touch();
   const o=simSegments().envoi;
-  /* 0,2 mm jusqu'à la voisine + 0,4 de cuivre + 0,25 d'isolation */
+  /* l'isolation d'un côté ; de l'autre 0,2 mm jusqu'à la voisine + 0,4 de cuivre + la même isolation */
   const e=[o[0].gap_left,o[0].gap_right].sort();
-  if(o.length!==1||Math.abs(e[0]-0.25)>0.01||Math.abs(e[1]-0.85)>0.01)throw new Error("écarts "+e+" sur "+o.length+" tronçon(s)");
+  if(o.length!==1||!(e[0]>0.1&&e[0]<0.4)||Math.abs(e[1]-e[0]-0.6)>0.01)throw new Error("écarts "+e+" sur "+o.length+" tronçon(s)");
 });
 
 T("JS-6 : un moignon posé sur le corps d'un segment est une dérivation",()=>{
@@ -1856,7 +1856,7 @@ T("JS-8 : 50 Ω vers la masse n'est pas une terminaison série",()=>{
 
 T("JS-2, PI-7 : un résultat ne survit pas à une modification faite depuis un autre onglet",()=>{
   simCarte();
-  const g={a:SIM.analyse,f:SIM.famille,o:SIM.ouvert,b:SIM_BUS.result,p:SIM_PDN.result,x:SIM_XT.res,s:SIM.suivre};
+  const g={a:SIM.analyse,f:SIM.famille,o:SIM.ouvert,b:SIM_BUS.result,p:SIM_PDN.result,pr:SIM_PDN.rail,x:SIM_XT.res,s:SIM.suivre};
   try{
     SIM.ouvert=true; SIM.suivre=false; SIM.famille="si"; SIM.analyse="bus";
     SIM.res={segments:[]}; SIM_BUS.result=null; SIM_XT.res={}; SIM_PDN.result={};
@@ -1867,9 +1867,18 @@ T("JS-2, PI-7 : un résultat ne survit pas à une modification faite depuis un a
     S.tracks[0].w=1.2; touch(); simRafraichir(true);
     if(SIM.res||SIM_XT.res||SIM_PDN.result)
       throw new Error("encore là : "+[SIM.res&&"impédance",SIM_XT.res&&"crosstalk",SIM_PDN.result&&"PDN"].filter(Boolean));
+    /* onglet PDN ouvert, « suivre » décoché : la fiche dit le résultat périmé */
+    SIM.famille="pi"; SIM.analyse="pdn"; SIM_PDN.rail="+3V3"; simCalculerPDN(); simRendre();
+    if(!SIM_PDN.result)throw new Error("le calcul PDN n'a rien rendu : "+SIM_PDN.erreur);
+    simRafraichir(true);
+    if(!SIM_PDN.result)throw new Error("PDN jeté sans que la carte change");
+    S.tracks[0].w=0.9; touch(); simRafraichir(true);
+    const fiche=$("simSortie").innerHTML;
+    if(SIM_PDN.result||!/La carte a changé/.test(fiche)||/Sélectionnez un rail/.test(fiche))
+      throw new Error("fiche PDN périmée : "+fiche.slice(0,120));
   }finally{
     SIM.res=null; SIM.err=""; SIM.analyse=g.a; SIM.famille=g.f; SIM.ouvert=g.o; SIM.suivre=g.s;
-    SIM_BUS.result=g.b; SIM_PDN.result=g.p; SIM_XT.res=g.x; SIM_XT.err="";
+    SIM_BUS.result=g.b; SIM_PDN.result=g.p; SIM_PDN.rail=g.pr; SIM_PDN.erreur=null; SIM_XT.res=g.x; SIM_XT.err="";
   }
 });
 

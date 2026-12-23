@@ -174,7 +174,7 @@ const SIM_RAP_KPI={
          P.ripplePct+" % de "+P.vdd+" V"},
       {lbl:"Rail", val:P.rail||"—",
        detail:(P.condensateurs||[]).length+" condensateur(s) au modèle"},
-      {lbl:"Bande", val:simPDNFormatFreq(P.fMin)+" – "+simPDNFormatFreq(P.fMax),
+      {lbl:"Bande", val:simPDNFormatFreq(P.fMin)+" – "+simPDNFormatFreq(r.fJuge||P.fMax),
        detail:P.nbPoints+" points"}
     ];
   },
@@ -276,7 +276,7 @@ const SIM_RAP_GUIDE={
   },
   pdn:{
     methode:"Impédance Z(ω) du réseau de distribution vue par le composant alimenté, de 10 kHz à 1 GHz : régulateur (R_vrm, f_vrm), condensateurs de découplage avec leurs ESR/ESL (modèles Murata quand ils existent), et modes de cavité de la paire de plans (TMmn) à la position du port.",
-    grandeurs:["Z(f) : impédance vue par le composant, en Ω","Z cible = V_dd × ondulation % / ΔI","Z max et sa fréquence : le pire point de la courbe","Ondulation estimée : ΔV = ΔI × Z(f) pour chaque appel de courant"],
+    grandeurs:["Z(f) : impédance vue par le composant, en Ω","Z cible = V_dd × ondulation % / ΔI","Z max et sa fréquence : le pire point de la courbe","Ondulation estimée : crête de la réponse temporelle à chaque appel de courant"],
     criteres:"Conforme si Z(f) reste sous Z cible sur toute la bande. Une résonance au-dessus de la cible se corrige par un condensateur dont la résonance série tombe à cette fréquence.",
     limites:"Modèle à un port ; les modes de cavité supposent un plan rectangulaire. ΔI et l'ondulation admise viennent de la saisie."
   },
