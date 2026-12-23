@@ -446,8 +446,9 @@ pub fn _avertir_retour(transitions: &[Json], f_fin: f64) -> Vec<String> {
                 if ray["minorant"].vrai() { ", et l'aire est un minorant" } else { "" }));
         }
     } else if transitions.iter().any(|t| t["rayonnement"]["hors_bande"].vrai()) {
-        out.push("Aucune harmonique de ce signal ne tombe dans la bande d'émission\
-                  \x20rayonnée de CISPR 32, qui commence à 30 MHz : le rayonnement de\
+        out.push("CISPR 32 ne fixe de limite d'émission rayonnée à aucune harmonique\
+                  \x20de ce signal : ses limites vont de 30 MHz à 6 GHz à 3 m, et\
+                  \x20s'arrêtent à 1 GHz à 10 m. Le rayonnement de\
                   \x20la boucle de retour n'est pas jugé ici. Cela ne vaut que pour la\
                   \x20boucle — le mode commun sur les câbles, lui, se juge à partir de\
                   \x2030 MHz quel que soit le rythme du signal.".to_string());

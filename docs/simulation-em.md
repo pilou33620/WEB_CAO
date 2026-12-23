@@ -174,15 +174,17 @@ chaque exécution (`rust/ligne_mom/tests/banc`) :
 
 | Géométrie | Étalon | Écart maximal |
 | --- | --- | --- |
-| Microruban, εr de 2,2 à 10,2, w/h de 0,5 à 5 | Hammerstad-Jensen (±1 %) | **0,42 %** |
-| Triplaque, εr 3,5 et 4,5, w/b de 0,3 à 2,5 | solution exacte, intégrales elliptiques | **0,30 %** |
+| Microruban, εr de 2,2 à 10,2, w/h de 0,5 à 5 | forme simplifiée d'Hammerstad-Jensen, celle du banc (±1 %) ; formules complètes de 1980 (hors banc) | **0,64 %** ; **0,11 %** |
+| Triplaque, εr 3,5 et 4,5, w/b de 0,3 à 2,5 | solution exacte, intégrales elliptiques | **0,07 %** |
 | Piste interne couverte, enterrée | ε_eff = εr et Z₀ = Z₀(air)/√εr, exacts en milieu homogène | **0,06 %** |
-| Ligne coplanaire sur plan, écarts serrés (w/h de 0,6 à 3, s/h de 0,3 à 0,6) | transformation conforme (nommée « Wen » dans le banc ; attribution `À vérifier`) | **0,4 %** |
+| Ligne coplanaire sur plan, écarts serrés (w/h de 0,6 à 3, s/h de 0,3 à 0,6) | transformation conforme (nommée « Wen » dans le banc ; attribution `À vérifier`) | **0,35 %** |
 | Masse coplanaire d'un seul côté | encadrée par le microruban nu et le coplanaire symétrique, et miroir gauche/droite (à 10⁻⁹) | **exact** |
-| Paire de triplaque couplée, w/b de 0,2 à 1, s/b de 0,05 à 1 | Cohn (solution exacte, intégrales elliptiques) : Z pair, Z impair, K_b | seuils du banc 0,5 % (Z pair), 1 à 1,5 % (Z impair), 3 % (K_b) |
-| Paire de microruban couplée, w/h de 0,5 à 2, s/h de 0,25 à 2 | Garg-Bahl (forme fermée, quelques %) | **2,2 %** |
+| Paire de triplaque couplée, w/b de 0,2 à 1, s/b de 0,05 à 1 | Cohn (solution exacte, intégrales elliptiques) : Z pair, Z impair, K_b | **0,07 %** sur les deux Z, jusqu'à 10 µm d'écart |
+| Paire de microruban couplée, w/h de 0,5 à 2, s/h de 0,25 à 2 | Garg-Bahl (forme fermée, quelques %) | **2,1 %** |
 | Couplage avant en milieu homogène (triplaque) | il est **nul**, k_C = k_L terme à terme | **4·10⁻¹⁷** |
 | Ligne coplanaire sans plan, ligne seule et modes pair / impair d'une paire | transformation conforme (exacte dans l'air, au facteur (εr+1)/2 sur stratifié épais) ; plaque finie : capacités partielles | seuils du banc 0,5 % (ligne, paire), 1 % (plaque finie) |
+| Dispersion d'une ligne coplanaire sur plan, ε_eff jusqu'à 10 GHz (h = 1,6 mm) et 32 GHz (0,5 mm) | solution pleine onde de la section (différences finies fréquentielles), couture de vias à une hauteur h de la fente | **1,5 point** d'ε_eff |
+| Pertes du conducteur d'une ligne coplanaire sur plan | méthode des moments à cuivre épais, règle de Wheeler | **2,6 %** |
 
 Les écarts en gras sont des **relevés** de l'exécution, que le banc n'imprime
 pas : il imprime seulement ok / KO contre ses **seuils**. Ceux-ci sont plus
@@ -222,13 +224,24 @@ Ce qu'il ne voit pas, et le panneau le dit sous chaque résultat :
   le modèle de Getsinger, qui est un modèle et non un calcul. Au-delà de
   quelques gigahertz sur stratifié courant, l'écart se creuse. Une paire
   microruban disperse **par mode** (Kirschning et Jansen 1984, 1,4 % jusqu'à
-  25 GHz·mm) : le mode impair d'une paire serrée ne disperse presque pas ;
+  25 GHz·mm) : le mode impair d'une paire serrée ne disperse presque pas.
+  Une piste bordée de masse y entre avec une hauteur réduite par ses écarts
+  (`hauteur_dispersion`) : elle reste presque quasi-statique quand la masse
+  est serrée. Cela suppose la masse **cousue près de la fente** : au-delà
+  d'environ deux hauteurs h, elle forme avec le plan un guide d'onde qui
+  n'est pas modélisé et peut relever ε_eff de 20 % à 10 GHz sur 1,6 mm ;
 - un **plan percé sous un tronçon** ne se voit que si la page le nomme
   (`plans_absents`, par tronçon, les couches de l'empilage sans cuivre dessous) :
   la section prend alors le plan suivant, pour la piste, la paire et les
   longements entre couches ;
 - un **tronçon sans impédance calculable** : la cascade se refuse, avec la
   raison, plutôt que de rendre les S d'une piste plus courte ;
+- le **rayonnement de la boucle de retour** suppose un signal périodique de
+  rapport cyclique 50 % ; il se juge aux limites CISPR 32 de 30 MHz à 6 GHz à
+  3 m, 1 GHz à 10 m, où la norme ne fixe rien au-dessus. Les limites de 1 à
+  6 GHz viennent de sources secondaires, `À vérifier` sur la norme ;
+- la **self d'un coude** à angle droit est ramenée à zéro sous w/h ≈ 1,1, où la
+  formule publiée la rend négative : le coude n'y est que sa capacité ;
 - le **couplage aux pistes voisines** est calculé, mais **à part** : la Z
   différentielle a son onglet, ce qu'une voisine *prend* a le sien
   (*Crosstalk*), et le Z₀ de la colonne « Impédance » reste celui de la piste
@@ -695,7 +708,7 @@ masse en direct) et pertes au genou du **crosstalk** (`crosstalk` 4.2.0).
 
 | Option | Où elle se règle | Défaut | Ce qu'elle change |
 | --- | --- | --- | --- |
-| Hauteur et topologie | lues dans la section | **active** | `topologie` toujours ; `hauteur` (h au plan, ou b entre plans) pour le ruban seul — pas pour une section coplanaire, un mode de paire ou une triplaque décentrée (épaisseurs de diélectrique de part et d'autre du ruban qui diffèrent de plus de 20 % de la plus forte, `DISSYM_MAX_HAUTEUR`), où la hauteur *déduite* rend mieux le courant resserré |
+| Hauteur et topologie | lues dans la section | **active** | `topologie` toujours ; `hauteur` (h au plan, ou b entre plans) pour le ruban seul ; h **et les écarts à la masse** pour un microruban bordé de masse — pas pour une triplaque bordée, un mode de paire ou une triplaque décentrée (épaisseurs de diélectrique de part et d'autre du ruban qui diffèrent de plus de 20 % de la plus forte, `DISSYM_MAX_HAUTEUR`), où la hauteur *déduite* rend mieux le courant resserré |
 | Rugosité du cuivre | empilage, par couche | lisse (K = 1) | facteur K sur α_c : « Hammerstad-Groiss » (Rq), K = 1 + (2/π)·arctan[1,4·(Rq/δ)²], plafonné à 2 ; ou Huray (rayon a des nodules, rapport de surface SR), K = 1 + 1,5·SR / (1 + δ/a + δ²/(2a²)), borné par 1 + 1,5·SR ; δ la profondeur de peau. Le nom « Hammerstad-Groiss » est celui du code : attribution `À vérifier` |
 | Diélectrique causal | empilage | désactivé | Djordjevic-Sarkar calé sur la fiche à f_ref (1 GHz) : εr(f) dans les pertes **et** dans ε_eff et Z₀ (remplissage constant), donc dans la vitesse de phase ; somme de pôles de Debye répartis en log entre 1 kHz et 1 THz (bornes du code), εr décroissant en log f |
 | Modèle de via | empilage | **« auto »** | « π », « ligne » (barreau réparti) ou « auto » : ligne quand la phase θ = 2π·f_max·√(L·C répartie) du via au haut de la bande dépasse 0,3 rad (un via sans capacité répartie, aucun plan traversé, reste un π) |

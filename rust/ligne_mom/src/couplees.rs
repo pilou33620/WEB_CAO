@@ -444,11 +444,10 @@ pub fn solve_multiline_avec(geometry: &Geometrie, n: usize, n_quadrature: usize)
 
     let mut lignes = Vec::new();
     for (i, place) in ports.iter().enumerate() {
-        // Z0 DU CONDUCTEUR i, LES AUTRES A LA MASSE : c'est ce que la diagonale
-        // de Maxwell decrit, et ce n'est PAS l'impedance de la piste seule --
-        // une voisine tenue a la masse lui prend du champ. Les deux chiffres
-        // sont utiles, celui-ci pour lire la matrice, `solve_line` pour la
-        // piste isolee.
+        // Z0 = racine(L_ii / C_ii), LES DEUX DIAGONALES N'ONT PAS LA MEME
+        // CONDITION : C_ii tient les autres conducteurs a la MASSE, L_ii les
+        // laisse OUVERTS (aucun courant). Ce n'est donc ni l'impedance de la
+        // piste seule (`solve_line`), ni celle de la piste bordee de masse.
         //
         // eps_eff EST C/C0 SUR LA DIAGONALE, comme dans `solve_line`, et pas
         // c^2.L_ii.C_ii. Le second melange les diagonales de deux matrices
@@ -655,7 +654,7 @@ pub struct DeuxNiveaux {
 /// du bas, largeur. `b` : ecart entre les deux plans, ou None pour un plan
 /// seul. Rend {"c", "l"} en F/m et H/m, dans l'ordre d'entree.
 ///
-/// LES PANNEAUX SUIVENT UN COSINUS, pas l'exposant 1,5 de `_panneaux_bande` :
+/// LES PANNEAUX SUIVENT UN COSINUS, comme ceux de `_panneaux_bande` :
 /// la charge d'un ruban fin diverge en 1/racine a ses aretes, et c'est
 /// exactement la densite de Tchebychev. Mesure en triplaque contre Cohn
 /// (exact) : 0,05 % a 20 panneaux, la ou l'exposant 1,5 en laisse 1,2 %.

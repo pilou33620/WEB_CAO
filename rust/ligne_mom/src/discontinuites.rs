@@ -306,8 +306,7 @@ pub fn inductance_boucle_vias(signal: &Via, retours: &[Via], minimum_ecart: f64)
     }
     let l_ss = inductance_partielle_propre(z1s, z2s, r_s)?;
 
-    let n = retours.len();
-    if n == 0 {
+    if retours.is_empty() {
         return Ok((l_ss, Vec::new()));
     }
 
@@ -327,13 +326,26 @@ pub fn inductance_boucle_vias(signal: &Via, retours: &[Via], minimum_ecart: f64)
         }
     }
 
-    let ecart = |a: &Via, b: &Via| {
-        let d = (a.x - b.x).hypot(a.y - b.y);
-        // DEUX AXES CONFONDUS N'ONT PAS DE MUTUELLE FINIE. Cela n'arrive pas sur
-        // une carte -- deux vias au meme XY seraient le meme trou -- mais un
-        // arrondi de coordonnees peut le produire, et le plancher le dit.
-        d.max(minimum_ecart)
-    };
+    let distance = |a: &Via, b: &Via| (a.x - b.x).hypot(a.y - b.y);
+    let ecart = |a: &Via, b: &Via| distance(a, b).max(minimum_ecart);
+
+    // UN VIA ENVOYE DEUX FOIS EST LE MEME TROU. Deux axes a moins d'un rayon rendent une
+    // mutuelle plus grande que la self : la matrice n'est plus definie positive et le partage
+    // s'emballe. Le premier porte le courant, ses doubles une part nulle.
+    let mut gardes: Vec<usize> = Vec::new();
+    for (k, rk) in retours.iter().enumerate() {
+        if gardes.iter().all(|&g| distance(rk, &retours[g]) >= rk.rayon.max(retours[g].rayon).max(minimum_ecart)) {
+            gardes.push(k);
+        }
+    }
+    if gardes.len() < retours.len() {
+        let uniques: Vec<Via> = gardes.iter().map(|&k| retours[k].clone()).collect();
+        let (l, a) = inductance_boucle_vias(signal, &uniques, minimum_ecart)?;
+        let mut parts = vec![0.0; retours.len()];
+        gardes.iter().zip(a).for_each(|(&k, a)| parts[k] = a);
+        return Ok((l, parts));
+    }
+    let n = retours.len();
 
     let mut b = vec![0.0; n];
     let mut m = Mat::<f64>::zeros(n, n);

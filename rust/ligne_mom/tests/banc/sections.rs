@@ -379,6 +379,106 @@ fn dispersion() {
     assert!(e1 <= e2 && e2 < 4.3, "{e1} {e2}");
 }
 
+/// UNE COPLANAIRE NE SE DISPERSE PAS COMME UN MICRORUBAN, contre une reference PLEINE ONDE.
+///
+/// eps_eff(f) / eps_eff(0) - 1 du mode fondamental, par differences finies frequentielles 2D
+/// vectorielles (maille de Yee, probleme aux valeurs propres en beta^2, ruban mince, cloture de
+/// vias a une hauteur h de la fente). La meme methode sur le microruban nu tient Kirschning et
+/// Jansen (1982) a 1 point. Getsinger avec h rendait +22 % la ou la reference donne +1,5 %.
+fn dispersion_d_une_coplanaire() {
+    // (w, h, er, ecart) en mm, puis (f, exces de eps_eff)
+    let cas = [
+        ((1.0, 1.6, 4.3, 0.2), [(5e9, 0.0037), (10e9, 0.0154)]),
+        ((1.0, 1.6, 4.3, 0.8), [(5e9, 0.0098), (10e9, 0.0394)]),
+        ((1.0, 1.6, 4.3, 1.6), [(5e9, 0.0168), (10e9, 0.0630)]),
+        ((0.3, 0.5, 3.5, 0.125), [(16e9, 0.0037), (32e9, 0.0152)]),
+        ((0.3, 0.5, 3.5, 1.0), [(16e9, 0.0175), (32e9, 0.0579)]),
+    ];
+    for ((w, h, er, g), points) in cas {
+        let (h, g) = (h * 1e-3, g * 1e-3);
+        let r = solve_line(&Geometrie { ecart: g, ..micro(w * 1e-3, 0.0, h, er) }).unwrap();
+        for (f, exces) in points {
+            let (e, z) = dispersion_getsinger(r.z0, r.eps_eff, er, hauteur_dispersion(h, g, g), f);
+            let vu = e / r.eps_eff - 1.0;
+            assert!((vu - exces).abs() < 0.012, "g = {:.3} mm, {:.0} GHz : eps_eff +{:.2} % contre +{:.2} %", g * 1e3, f / 1e9, 100.0 * vu, 100.0 * exces);
+            if g < 0.3 * h {
+                proche(z, r.z0, 0.015, "Z0 d'une masse serree reste presque statique");
+            }
+        }
+    }
+    // Loin, la hauteur du microruban, sans marche ; et une masse d'un seul cote compte pour moitie.
+    let h = 1.6e-3;
+    assert!(hauteur_dispersion(h, 0.0, 0.0) == h);
+    proche(hauteur_dispersion(h, 100.0 * h, 100.0 * h), h, 1e-4, "masse repoussee");
+    let mut avant = 0.0;
+    for g in logspace(-5.0, -1.0, 60) {
+        let (deux, un) = (hauteur_dispersion(h, g, g), hauteur_dispersion(h, g, 0.0));
+        assert!(avant < deux && deux < un && un < h, "{g}");
+        avant = deux;
+    }
+    proche(hauteur_dispersion(h, 0.05e-3, 0.05e-3), 0.05e-3, 1e-3, "masse serree : c'est l'ecart qui compte");
+}
+
+/// LES ARETES D'ABORD : la triplaque et la paire de Cohn, exactes, a 0,1 %.
+///
+/// Les panneaux resserres au centre du ruban rendaient +0,15 % sur la ligne seule et +3,2 % en
+/// mode impair a 10 um d'ecart.
+fn les_panneaux_suivent_les_aretes() {
+    let (w, b, er) = (0.2e-3, 0.5e-3, 4.3f64);
+    proche(z0(&strip(w, 0.0, b, b / 2.0, er)), stripline_exacte(w, b, er), 1e-3, "triplaque");
+    let z = |k: f64| (30.0 * PI / er.sqrt()) * ellipk(1.0 - k * k) / ellipk(k * k);
+    let th = |x: f64| (PI * x / (2.0 * b)).tanh();
+    for s in [0.2e-3, 0.05e-3, 0.01e-3] {
+        let p = solve_multiline(&Geometrie { conducteurs: deux(w, s), ..strip(0.0, 0.0, b, b / 2.0, er) }).unwrap().paire.unwrap();
+        proche(p.z_impair, z(th(w) / th(w + s)), 1e-3, &format!("mode impair a {:.0} um", s * 1e6));
+        proche(p.z_pair, z(th(w) * th(w + s)), 1e-3, &format!("mode pair a {:.0} um", s * 1e6));
+    }
+}
+
+/// LA MUTUELLE A TRAVERS UNE GARDE, sous vernis : un millieme de la capacite propre, et la
+/// quadrature ordinaire doit la tenir contre une quadrature quatorze fois plus fine. Elle
+/// rendait 0,2 a 0,4 fois la valeur, et changeait de signe avec le maillage.
+fn la_mutuelle_a_travers_une_garde_est_convergee() {
+    let c = |s: f64, w: f64, masse: bool| Conducteur { w, s, masse, ..Default::default() };
+    let g = Geometrie {
+        conducteurs: vec![c(0.0, 0.25e-3, false), c(0.2e-3, 1.35e-3, true), c(0.2e-3, 0.25e-3, false)],
+        ecart_g: Some(0.2e-3),
+        ecart_d: Some(0.2e-3),
+        masque: Some(Masque { epaisseur: 20e-6, epsilon_r: 3.8 }),
+        ..micro(0.0, 35e-6, 0.2e-3, 4.3)
+    };
+    let c12 = |n: usize, q: usize| solve_multiline_avec(&g, n, q).unwrap().c[0][1];
+    let fin = c12(120, 4200);
+    proche(c12(120, 300), fin, 0.01, "C mutuelle, quadrature ordinaire contre fine");
+    proche(c12(240, 300), fin, 0.03, "C mutuelle, deux fois plus de panneaux");
+}
+
+/// UNE COUVERTURE PLUS MINCE QUE LE CUIVRE COMPTE : c'est un vernis de meme permittivite. Elle
+/// etait jetee, et Z0 sautait de 8 % quand elle traversait l'epaisseur du cuivre.
+fn une_couverture_mince_est_un_vernis() {
+    let g = micro(0.3e-3, 70e-6, 0.2e-3, 4.3);
+    for c in [10e-6, 35e-6, 69e-6] {
+        let couvert = z0(&Geometrie { couverture: c, ..g.clone() });
+        let verni = z0(&Geometrie { masque: Some(Masque { epaisseur: c, epsilon_r: 4.3 }), ..g.clone() });
+        proche(couvert, verni, 1e-3, &format!("couverture de {:.0} um contre vernis", c * 1e6));
+    }
+    let z = |c: f64| z0(&Geometrie { couverture: c, ..g.clone() });
+    proche(z(69e-6), z(71e-6), 2e-3, "Z0 de part et d'autre de l'epaisseur du cuivre");
+    proche(z(0.1e-6), z(0.0), 5e-3, "couverture evanescente");
+}
+
+/// LE MEME VIA ENVOYE DEUX FOIS NE CHANGE RIEN : meme inductance, le premier porte le courant.
+fn un_via_de_retour_double_compte_une_fois() {
+    let v = |x: f64| Via { x, y: 0.0, z1: 0.0, z2: 1.54e-3, rayon: 0.125e-3 };
+    let (l1, _) = inductance_boucle_vias(&v(0.0), &[v(0.6e-3)], 1e-6).unwrap();
+    for d in [0.0, 1e-9, 20e-6] {
+        let (l2, parts) = inductance_boucle_vias(&v(0.0), &[v(0.6e-3), v(0.6e-3 + d)], 1e-6).unwrap();
+        assert!(l2 == l1 && parts == [1.0, 0.0], "decalage {d} : {l2} contre {l1}, parts {parts:?}");
+    }
+    let (l3, parts) = inductance_boucle_vias(&v(0.0), &[v(0.6e-3), v(-0.6e-3), v(0.6e-3)], 1e-6).unwrap();
+    assert!(l3 < l1 && (parts[0] - 0.5).abs() < 1e-9 && (parts[1] - 0.5).abs() < 1e-9 && parts[2] == 0.0, "{parts:?}");
+}
+
 fn pertes() {
     let o = OptionsPertes::default();
     let (ac1, ad1) = line_losses(50.0, 3.3, 0.38e-3, 4.3, 0.02, 1e9, &o).unwrap();
@@ -492,6 +592,11 @@ pub fn banc() {
     T("masse d'un cote seul : entre le nu et le symetrique, et sans cote privilegie", asym_un_seul_cote);
     T("repousser un seul cote monte Z0 et rejoint le cas du cote seul", asym_repousser_un_cote_monte_z0);
     T("eps_eff monte avec la frequence, sans depasser er", dispersion);
+    T("une coplanaire se disperse comme la pleine onde, pas comme un microruban", dispersion_d_une_coplanaire);
+    T("les panneaux suivent les aretes : triplaque et paire exactes a 0,1 %", les_panneaux_suivent_les_aretes);
+    T("la mutuelle a travers une garde est convergee", la_mutuelle_a_travers_une_garde_est_convergee);
+    T("une couverture plus mince que le cuivre est un vernis", une_couverture_mince_est_un_vernis);
+    T("un via de retour envoye deux fois compte une fois", un_via_de_retour_double_compte_une_fois);
     T("les pertes croissent avec la frequence", pertes);
 
     titre("La mise en cascade et les parametres S");

@@ -51,7 +51,8 @@ use std::f64::consts::PI;
 pub const COEFF_DIPOLE_MAGNETIQUE: f64 = MU_0 * PI / C_0;
 
 // Le champ lointain d'une boucle ne commence qu'a lambda / 2 pi de la boucle.
-// En deca, la formule surestime -- le champ y decroit en 1/r^3, pas en 1/r.
+// En deca, la formule SOUS-ESTIME : les termes en 1/r^2 et 1/r^3 qu'elle neglige
+// s'y ajoutent (1,1 dB a 30 MHz et 3 m).
 /// La distance a partir de laquelle le champ lointain vaut, en metres.
 pub fn distance_champ_lointain(freq: f64) -> f64 {
     if freq > 0.0 {
@@ -94,26 +95,62 @@ pub fn en_dbuv_par_metre(champ: f64) -> f64 {
 // CISPR 32 / EN 55032, emission rayonnee, en dB(uV/m). Les valeurs a 10 m sont
 // celles de la norme ; celles a 3 m sont celles de sa table pour cette
 // distance, et NON une extrapolation en 1/r -- la norme les donne, on les lit.
+//
+// DE 1 A 6 GHZ, a 3 m seulement : la norme n'y fixe rien a 10 m, et l'on ne
+// l'invente pas. Les valeurs sont les limites EN VALEUR MOYENNE ; la limite de
+// crete est 20 dB au-dessus (70 / 74 en classe B, 76 / 80 en classe A) et ne
+// commande jamais ici : une harmonique d'horloge est une raie stable, dont la
+// crete et la moyenne se confondent.
+// SOURCES, SECONDAIRES -- le texte de la norme n'a pas ete lu : classe B,
+// ib-lenhardt.com/kb/glossary/en-55032-cispr-32 ; classe A,
+// emcweb.pages.dev/limits/en55032-class-a-re ; moyennes des deux classes,
+// rfessentials.com/resources/rf-glossary/cispr-32. A verifier sur l'edition en vigueur :
+// une lettre de Rohde & Schwarz (2020) annonce un relachement de 4 dB de 1 a 3 GHz.
 ///
 /// (classe, distance) -> les bandes (f1, f2, limite).
-pub const LIMITES_CISPR32: [((&str, f64), [(f64, f64, f64); 2]); 4] = [
-    (("B", 10.0), [(30e6, 230e6, 30.0), (230e6, 1e9, 37.0)]),
-    (("B", 3.0), [(30e6, 230e6, 40.0), (230e6, 1e9, 47.0)]),
-    (("A", 10.0), [(30e6, 230e6, 40.0), (230e6, 1e9, 47.0)]),
-    (("A", 3.0), [(30e6, 230e6, 50.0), (230e6, 1e9, 57.0)]),
+#[allow(clippy::type_complexity)]
+pub const LIMITES_CISPR32: [((&str, f64), &[(f64, f64, f64)]); 4] = [
+    (("B", 10.0), &[(30e6, 230e6, 30.0), (230e6, 1e9, 37.0)]),
+    (("B", 3.0), &[(30e6, 230e6, 40.0), (230e6, 1e9, 47.0), (1e9, 3e9, 50.0), (3e9, 6e9, 54.0)]),
+    (("A", 10.0), &[(30e6, 230e6, 40.0), (230e6, 1e9, 47.0)]),
+    (("A", 3.0), &[(30e6, 230e6, 50.0), (230e6, 1e9, 57.0), (1e9, 3e9, 56.0), (3e9, 6e9, 60.0)]),
 ];
+
+/// La frequence jusqu'a laquelle CISPR 32 fait mesurer, selon la plus haute frequence interne
+/// de l'appareil -- ici le rythme du signal, la seule que l'outil connaisse : un appareil qui
+/// porte une horloge plus rapide se mesure plus haut.
+///
+/// Paliers cites de memoire (tableau 1 de la norme), non reverifies sur son texte.
+pub fn f_max_cispr32(f_interne: f64) -> f64 {
+    if f_interne <= 108e6 {
+        1e9
+    } else if f_interne <= 500e6 {
+        2e9
+    } else if f_interne <= 1e9 {
+        5e9
+    } else {
+        6e9
+    }
+}
+
+/// Vrai jusqu'a 1 GHz : au-dessus, le site d'essai est anechoique, sol compris.
+pub fn sol_reflechissant(freq: f64) -> bool {
+    freq <= 1e9
+}
 
 /// La limite d'emission rayonnee a cette frequence, en dB(uV/m).
 ///
 /// Rend None HORS DE LA BANDE REGLEMENTEE, et ce n'est pas un detail : sous
 /// 30 MHz, CISPR 32 ne fixe AUCUNE limite rayonnee. Un signal de 12 MHz n'a
 /// donc pas de limite sur sa fondamentale -- seules ses harmoniques a partir
-/// de la troisieme y tombent. Rendre zero ferait croire au contraire.
+/// de la troisieme y tombent. Rendre zero ferait croire au contraire. Rien non
+/// plus au-dela de 6 GHz, ni de 1 GHz a 10 m. A la frontiere de deux bandes,
+/// la plus severe des deux limites.
 pub fn limite_cispr32(freq: f64, distance: f64, classe: &str) -> Option<f64> {
     let classe = classe.to_uppercase();
     let table = LIMITES_CISPR32.iter().find(|((c, d), _)| *c == classe && *d == distance)?.1;
     let f = freq;
-    table.iter().find(|&&(f1, f2, _)| f1 <= f && f < f2).map(|t| t.2)
+    table.iter().filter(|&&(f1, f2, _)| f1 <= f && f <= f2).map(|t| t.2).reduce(f64::min)
 }
 
 /// Le rang d'une harmonique : entier, ou reel quand on suit l'enveloppe.
@@ -177,7 +214,7 @@ fn logspace(a: f64, b: f64, n: usize) -> Vec<f64> {
 /// que ce soit le meme : deux spectres pour un meme signal, ce sont deux
 /// verdicts le jour ou l'un bouge.
 ///
-/// LES HARMONIQUES IMPAIRES JUSQU'A 1 GHZ, comme `_rayonnement_cavite` de
+/// LES HARMONIQUES IMPAIRES JUSQU'A `f_max_cispr32`, comme `_rayonnement_cavite` de
 /// simulation_em : dix seulement laissaient une horloge sous 1,58 MHz sans
 /// une harmonique dans la bande, donc sans verdict. Au-dela de 400 dans la
 /// bande, l'enveloppe, comme si une harmonique tombait partout -- le pire.
@@ -191,8 +228,8 @@ pub fn rayonnement_boucle(f0: f64, tr: f64, aire: f64, z0: f64, v0: f64, distanc
         return None;
     }
     let z0 = if z0 > 0.0 { z0 } else { 50.0 };
-    let (f_lo, f_hi) = (30e6, 1e9);
     let f0 = (if f0.is_nan() { 0.0 } else { f0 }).max(1.0);
+    let (f_lo, f_hi) = (30e6, f_max_cispr32(f0));
     let (ordres, calcul): (Vec<Ordre>, _) = if (f_hi - f_lo) / (2.0 * f0) <= 400.0 {
         let mut o: Vec<Ordre> = (1..(f_hi / f0) as i64 + 1).step_by(2).map(Ordre::Entier).collect();
         if o.is_empty() {
@@ -213,7 +250,7 @@ pub fn rayonnement_boucle(f0: f64, tr: f64, aire: f64, z0: f64, v0: f64, distanc
     for item in spectre {
         let f = item.freq;
         let i_eff = item.amplitude / z0 / 2.0f64.sqrt();
-        let e = champ_boucle_rayonnant(f, aire, i_eff, r, true);
+        let e = champ_boucle_rayonnant(f, aire, i_eff, r, sol_reflechissant(f));
         let e_db = en_dbuv_par_metre(e);
         let lim = limite_cispr32(f, r, classe);
         let d_ll = distance_champ_lointain(f);

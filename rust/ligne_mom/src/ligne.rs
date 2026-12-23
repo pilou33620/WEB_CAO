@@ -286,11 +286,11 @@ pub fn _milieu(geometry: &Geometrie) -> Res<Milieu> {
         return refus("microruban : hauteur au plan nulle");
     }
     let t = geometry.t;
-    // Une couverture qui ne pese rien devant l'epaisseur du cuivre n'est pas
-    // une couverture : on la laisse tomber plutot que de faire porter la
-    // quadrature sur une longueur qui n'existe pas.
+    // Une couverture plus mince que le nanometre n'en est pas une. Plus mince
+    // que le CUIVRE, elle compte : c'est un vernis de meme permittivite, et
+    // `_part_des_flancs` sait que les flancs en depassent.
     let mut c_diel = geometry.couverture;
-    if c_diel < t.max(1e-9) {
+    if c_diel < 1e-9 {
         c_diel = 0.0;
     }
     let couvert = c_diel > 0.0;

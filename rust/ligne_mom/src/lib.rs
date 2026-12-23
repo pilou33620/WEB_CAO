@@ -28,8 +28,9 @@
 //
 //   CE QU'IL VAUT. Verifie contre deux etalons exterieurs, refaits a chaque
 //   execution du banc d'essai (python/test/banc-ligne-mom.py) :
-//     · microruban contre Hammerstad-Jensen  -> 0,42 % d'ecart au pire ;
-//     · triplaque contre la solution exacte en integrales elliptiques -> 0,30 %.
+//     · microruban contre Hammerstad-Jensen  -> 0,64 % d'ecart au pire, 0,11 % sur ses
+//       formules completes de 1980 ;
+//     · triplaque contre la solution exacte en integrales elliptiques -> 0,07 %.
 //
 //   CE QU'IL NE FAIT PAS, et il faut le savoir avant de lire un chiffre :
 //     · il est QUASI-STATIQUE. La dispersion est ajoutee par le modele de
@@ -69,7 +70,7 @@ pub use traversee::*;
 
 use serde::Serialize;
 
-pub const VERSION: &str = "2.12.0";
+pub const VERSION: &str = "2.13.0";
 
 /// Ce que `ValueError` portait en Python : le message, mot pour mot.
 #[derive(Debug, Clone, PartialEq)]
@@ -106,12 +107,14 @@ pub const C_0: f64 = 2.99792458e8;
 pub const SIGMA_CU: f64 = 5.8e7; // conductivité du cuivre, S/m
 
 // Nombre de panneaux sur le ruban, et de points de quadrature en β. À 120
-// panneaux Z₀ est convergée à 0,2 % près (51,25 à n=30, 50,87 à n=120, 50,77 à
-// n=400) : au-delà on paie du temps pour des décimales que la dispersion et
-// l'empilage ne garantissent de toute façon pas.
+// panneaux Z₀ est convergée à 0,01 % près (50,766 à n=30, 50,736 à n=120, 50,734 à
+// n=480), 0,07 % avec une masse coplanaire à 30 µm : au-delà on paie du temps
+// pour des décimales que la dispersion et l'empilage ne garantissent de toute façon pas.
 pub const N_PANNEAUX: usize = 120;
 pub const N_QUADRATURE: usize = 300;
-pub const BETA_MAX: f64 = 40.0; // en unités de 1/h ; au-delà, e^-80 ≈ 0
+// En unités de 1/h ; au-delà, e^-40 ≈ 0. À 40 (avant la 2.13.0) la moitié des nœuds tombait dans
+// le vide, et la capacité mutuelle de deux pistes séparées par une garde, sous vernis, était du bruit.
+pub const BETA_MAX: f64 = 20.0;
 
 // Combien de conducteurs couples au plus dans une meme section. Le cout est en
 // N sur les panneaux et en N^2 sur les seconds membres : huit pistes d'un bus
