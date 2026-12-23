@@ -276,7 +276,13 @@ Ce qu'il ne voit pas, et le panneau le dit sous chaque résultat :
   de chaleur restent justes — chacune ne dépend que de sa section —, mais les
   paramètres S, le retard total et les pertes totales ne veulent alors rien
   dire. Le serveur vérifie la continuité de la sélection et le dit quand elle
-  n'y est pas.
+  n'y est pas. La page coupe elle-même un segment là où une autre piste du net
+  se raccorde sur son corps ;
+- **une couche « signal » coulée n'est une référence que là où est son
+  cuivre.** Elle part en `role: "plane"` si au moins un tronçon passe en face, et
+  chaque tronçon qui n'en a pas la nomme dans `plans_absents` (liste de noms de
+  couches). Les interruptions de moins de 2 mm ne découpent pas la piste. Une
+  couche déclarée plan garde son rôle partout, fentes comprises.
 
 ### Crosstalk : le niveau 2, scan normalisé
 

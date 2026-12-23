@@ -1341,6 +1341,14 @@ T("busSkewAnalyze : mêmes marges que l'onglet Bus, ligne de retour SPI comprise
     if(sans.isReturn) throw new Error("hors SPI, MISO n'est pas un retour");
   }finally{Object.assign(SIM_BUS,etat);}
 });
+T("bus : la fenêtre « bus synchrone » juge RGMII en double débit",()=>{
+  carteVide();
+  S.tracks = [{id:201,net:"TXC",l:0,w:0.25,x1:0,y1:0,x2:30,y2:0},{id:202,net:"TXD0",l:0,w:0.25,x1:0,y1:5,x2:30,y2:5}];
+  const p=BUS_PRESETS.find(x=>x.id==="rgmii125");
+  /* 125 MHz : un bit dure 4 ns ; 4 − 2,6 − 1,0 = 0,4 ns de setup, 1,2 − 0,8 = 0,4 ns de hold */
+  const s=busSkewAnalyze(["TXC","TXD0"],"TXC",{freqMhz:p.freq,tsu:p.tsu,th:p.th,tcoMin:p.tcoMin,tcoMax:p.tcoMax,ddr:true}).signals[0];
+  if(s.slackSuPs!==400||s.slackHPs!==400)throw new Error("RGMII : "+s.slackSuPs+" / "+s.slackHPs+" ps");
+});
 T("meanderMenu et S.meanderOpts : réglages personnalisés de serpentin",()=>{
   S.meanderOpts = { amplitude: 3.0, pitch: 2.0, side: 1, targetDelta: 0 };
   const t = { x1: 10, y1: 10, x2: 40, y2: 10, w: 0.25, l: 0, net: "NET_A" };
@@ -1396,6 +1404,7 @@ T("SIM_BUS dans le panneau de simulation : calcul sur bus nommé avec paramètre
   SIM_BUS.nom = "Bus Mémoire QSPI Flash";
   SIM_BUS.clocks = ["CLK"];
   SIM_BUS.datas = ["D0", "D1", "D2"];
+  SIM_BUS.protocole = "custom";        // T_co max 17,8 ns sur 20 : une donnée par cycle, pas un SPI
   SIM_BUS.dataClockMap = {};
   SIM_BUS.freqMhz = 50;
   SIM_BUS.tsu = 2.0;
@@ -1435,6 +1444,7 @@ T("SIM_BUS : bus à horloges multiples",()=>{
   SIM_BUS.nom = "Bus Double Horloge";
   SIM_BUS.clocks = ["CLK_A", "CLK_B"];
   SIM_BUS.datas = ["D_A0", "D_B0"];
+  SIM_BUS.protocole = "custom";
   SIM_BUS.dataClockMap = {
     "D_A0": "CLK_A",
     "D_B0": "CLK_B"

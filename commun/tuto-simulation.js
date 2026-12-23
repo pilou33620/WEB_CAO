@@ -144,7 +144,7 @@
       {sel:"#simPDNRail",titre:"Le rail",
        texte:"Le rail à étudier ; « ⚡ Détecter » retrouve son régulateur et ses condensateurs."},
       {sel:"#simPDNVdd",titre:"La cible",
-       texte:"Z cible = V<sub>dd</sub> × ondulation admise / ΔI. L'assistant ΔI juge chaque appel de courant à sa fréquence."},
+       texte:"Z cible = V<sub>dd</sub> × ondulation admise / ΔI. L'assistant ΔI juge chaque appel de courant par la réponse temporelle du réseau."},
       {sel:"#simPDNRvrm",titre:"Régulateur et plans",
        texte:"Résistance et bande du régulateur ; la paire de plans et ses modes de cavité, vus au port choisi."},
       calculer("#simPDNGo","<b>▶ Calculer Z(ω)</b> trace la courbe."),
@@ -199,7 +199,7 @@
     {cle:"thermique",titre:"Échauffement du composant",ou:"#pThEst",pose:"apres",etapes:[
       {sel:"#pPuiss",titre:"La puissance",texte:"Ce que le composant dissipe en service, en watts."},
       {sel:"#pThEst",titre:"Estimer",texte:"L'élévation de température par étalement dans le cuivre relié, comme la chute DC. "+SERVEUR},
-      {titre:"Lire",texte:"Un ordre de grandeur (±30 %), donné avec la surface de cuivre reliée et la résistance thermique."}]},
+      {titre:"Lire",texte:"Un ordre de grandeur (de −15 à +40 %), donné avec la surface de cuivre reliée et la résistance thermique."}]},
     {cle:"busskew",titre:"Appariement de bus",ou:"#busSkewModal h3",pose:"fin",etapes:[
       {sel:"#bsNom",titre:"Le bus",texte:"Son nom, puis les nets à apparier."},
       {sel:"#bsPresetSelect",titre:"Le protocole",texte:"Il donne l'écart de longueur admis et les temps du bus."},

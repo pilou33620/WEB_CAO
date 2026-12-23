@@ -65,23 +65,34 @@ function simCuIndex(i){return 2*clamp(i,0,S.cu-1);}
 /* L'empilage, à plat. Les épaisseurs sont en millimètres — le document de
    simulation l'est entièrement. Le rôle voyage avec la couche : c'est lui qui
    dit au serveur quel conducteur est un plan de référence. */
-/* UNE COUCHE DE RÉFÉRENCE : un plan déclaré (rôle GND, PWR, blindage), ou une
-   couche qui porte du cuivre coulé. Une carte importée garde ses couches en
-   « signal » avec leurs coulages du fichier : l'empilage ne marquait « plan »
-   que le rôle déclaré, et le serveur, sans plan, refusait toute impédance
-   alors que le panneau, lui, voyait les coulages. Le cuivre réel en face de
-   chaque tronçon est sondé ensuite (`simXtNus`). */
-function simEstRef(i){
-  return rolePlane(layerRole(i)) || S.zones.some(z => z.l === i && z.pts && z.pts.length >= 3);
+/* UNE COUCHE DE RÉFÉRENCE : un plan déclaré (rôle GND, PWR, blindage) garde
+   son rôle partout ; une couche « signal » coulée — toute carte importée — n'en
+   est une que LÀ OÙ SON CUIVRE EST. Une zone de 4 mm à l'autre bout de la
+   carte faisait de sa couche un plan entier : 47 Ω affichés pour 105.
+   Avec des tronçons (l'envoi de `simSegments`), la couche est « plane » si l'un
+   d'eux a son cuivre en face, et chacun nomme les coulages qui lui manquent
+   (`plans_absents`). Sans eux (toute la carte), il faut couvrir 40 % de la
+   carte, le seuil de la visionneuse (LT_SEUIL_PLAN). */
+const SIM_SEUIL_PLAN=0.4;
+function simCoulee(i){
+  return !rolePlane(layerRole(i)) && S.zones.some(z => z.l === i && z.pts && z.pts.length >= 3);
 }
-function simStackup(){
+function simEstRef(i,envoi){
+  if(rolePlane(layerRole(i)))return true;
+  if(!simCoulee(i))return false;
+  if(envoi)
+    return envoi.some(o=>o.layer!==simCuIndex(i)&&!(o.plans_absents||[]).includes(cuLabel(i,S.cu)));
+  const aire=S.zones.reduce((a,z)=>a+(z.l===i&&z.pts&&z.pts.length>=3?zoneAire(z):0),0);
+  return aire>=SIM_SEUIL_PLAN*Math.abs(signedArea(boardPoly()));
+}
+function simStackup(envoi){
   const couches=[];
   for(let i=0;i<S.cu;i++){
     const L=S.cuL[i]||{};
     const c={
       type:"copper", name:cuLabel(i,S.cu),
       thickness:cuT(i),
-      role:simEstRef(i)?"plane":"signal",
+      role:simEstRef(i,envoi)?"plane":"signal",
       net:L.net||""
     };
     /* LA RUGOSITÉ, EN MICROMÈTRES et la clé le dit : le serveur la passe à
@@ -295,7 +306,7 @@ function simTangente(t,u){
    Rend {ecart, net, hors} : `ecart` en millimètres, 0 quand il n'y a pas de
    masse de ce côté ; `hors` porte le net du cuivre trouvé quand ce n'est PAS
    une masse de référence — c'est lui qui alimente la note de couplage. */
-function simCoteEn(t,x,y,nx,ny,refs){
+function simCoteEn(t,x,y,nx,ny,refs,graves){
   /* UNE ZONE DU MÊME NET ÉLARGIT LE CONDUCTEUR. Une zone de raccord posée sur
      la piste est du cuivre de la ligne : on cherche où elle s'arrête de ce
      côté (`ext`, au-delà du bord de la piste), et l'écart se mesure depuis
@@ -315,15 +326,61 @@ function simCoteEn(t,x,y,nx,ny,refs){
     }
     ext=r3(lo);
   }
-  const r=simCoteDepuis(t,x,y,nx,ny,refs,(t.w||0)/2+ext);
+  const r=simCoteDepuis(t,x,y,nx,ny,refs,(t.w||0)/2+ext,graves);
   r.ext=ext;
   return r;
 }
 
-function simCoteDepuis(t,x,y,nx,ny,refs,w2){
+/* LE CUIVRE DES AUTRES NETS QUI PASSE PRÈS DE LA PISTE, sur la couche `l` : une
+   zone s'en écarte, et là où elle s'écarte il n'y a pas de cuivre. Les vias et
+   les pastilles ne comptent que sur la couche de la piste (`percages`). */
+function simVoisinsGraves(t,l,percages){
+  const b=trkBBox(t), m=(t.w||0)/2+2*SIM_ECART_MAX, out=[];
+  const pres=(x1,y1,x2,y2,r)=>x2+r>=b.x1-m&&x1-r<=b.x2+m&&y2+r>=b.y1-m&&y1-r<=b.y2+m;
+  for(const o of S.tracks){
+    if(o===t||o.l!==l||(o.net||"")===(t.net||""))continue;
+    const c=trkBBox(o);
+    if(pres(c.x1,c.y1,c.x2,c.y2,(o.w||0)/2))
+      out.push({net:o.net||"", k:"trk", d:(x,y)=>trkDist(x,y,o)-(o.w||0)/2});
+  }
+  if(!percages)return out;
+  for(const v of S.vias)
+    if(simViaCouvre(v,l)&&v.net!==t.net&&pres(v.x,v.y,v.x,v.y,v.d/2))
+      out.push({net:v.net||"", k:"via", d:(x,y)=>Math.hypot(x-v.x,y-v.y)-v.d/2});
+  padsFiges(()=>{
+    for(const fp of S.fps)for(const q of padsWorld(fp))
+      if((q.net||"")!==(t.net||"")&&pres(q.x,q.y,q.x,q.y,Math.hypot(q.w,q.h)/2)&&padLayers(fp,q).includes(l))
+        out.push({net:q.net||"", k:q.drill>0?"th":"smd", q:q, d:(x,y)=>padDist(x,y,q)});
+  });
+  return out;
+}
+/* La zone `z` est-elle creusée en ce point pour laisser passer un autre net ?
+   Une zone au cuivre du fichier porte ses trous. */
+function simCreusee(z,graves,x,y){
+  if(zoneFichier(z))return dansTrouZone(z,x,y);
+  return graves.some(o=>{
+    if(o.net===(z.net||""))return false;
+    const d=o.d(x,y);
+    return d<SIM_ECART_MAX&&d<clrZone(z,o.net,"cu",o.k,o.q);
+  });
+}
+
+/* LE COULAGE DE LA COUCHE `l` EST-IL SOUS LA PISTE, ICI ? Tout net fait
+   référence en alternatif (une alimentation découplée aussi), sauf celui de la
+   piste elle-même. */
+function simPlanSous(l,x,y,t,graves){
+  const z=simZoneEn(l,x,y);
+  return !!z&&!(z.net&&z.net===t.net)&&!simCreusee(z,graves,x,y);
+}
+
+function simCoteDepuis(t,x,y,nx,ny,refs,w2,graves){
   let d0=0;
+  const zoneA=d=>{
+    const px_=x+nx*(w2+d), py_=y+ny*(w2+d), z=simZoneEn(t.l,px_,py_);
+    return z&&z.net!==t.net&&simCreusee(z,graves,px_,py_)?null:z;
+  };
   for(const d of SIM_SONDES){
-    const z=simZoneEn(t.l,x+nx*(w2+d),y+ny*(w2+d));
+    const z=zoneA(d);
     if(!z){d0=d;continue;}
     /* Même net : ce n'est pas un écart, c'est le même conducteur — il la
        touche. */
@@ -337,7 +394,7 @@ function simCoteDepuis(t,x,y,nx,ny,refs,w2){
     let lo=d0, hi=d;
     for(let k=0;k<6;k++){
       const mid=(lo+hi)/2;
-      if(simZoneEn(t.l,x+nx*(w2+mid),y+ny*(w2+mid)))hi=mid; else lo=mid;
+      if(zoneA(mid))hi=mid; else lo=mid;
     }
     if(hi>SIM_ECART_MAX)return {ecart:0, net:"", hors:""};
     /* Pas de la masse : ce n'est pas un plan de retour, donc pas d'écart — mais
@@ -360,10 +417,11 @@ function simCoteDepuis(t,x,y,nx,ny,refs,w2){
    pris dans le SENS DE PARCOURS du tronçon, et le solveur est symétrique par
    miroir — le banc d'essai le vérifie —, si bien que le choix du signe n'entre
    pas dans le résultat. Il n'entre que dans la lecture du tableau. */
-function simEcartsA(t,u,refs){
+function simEcartsA(t,u,refs,graves){
+  graves=graves||simVoisinsGraves(t,t.l,true);
   const p=trkAt(t,u), tg=simTangente(t,u);
-  const g=simCoteEn(t,p.x,p.y,-tg.y, tg.x,refs);
-  const d=simCoteEn(t,p.x,p.y, tg.y,-tg.x,refs);
+  const g=simCoteEn(t,p.x,p.y,-tg.y, tg.x,refs,graves);
+  const d=simCoteEn(t,p.x,p.y, tg.y,-tg.x,refs,graves);
   return {g:g.ecart, d:d.ecart,
           w:(g.ext||d.ext)?r3((t.w||0)+g.ext+d.ext):0,
           hors:[g.hors,d.hors].filter(Boolean),
@@ -380,9 +438,15 @@ function simPlages(t,refs){
   if(!(total>0))return {plages:[], hors:[], cotes:{g:false,d:false}};
   const hors=new Map();
   const cotes={g:false, d:false};
+  const graves=simVoisinsGraves(t,t.l,true);
+  const coulees=[];
+  for(let i=0;i<S.cu;i++)
+    if(i!==t.l&&simCoulee(i))coulees.push({i:i, graves:simVoisinsGraves(t,i,false)});
 
   const r=simPlagesDe(total,function(u){
-    const e=simEcartsA(t,u,refs);
+    const e=simEcartsA(t,u,refs,graves);
+    const q=trkAt(t,u);
+    e.nus=coulees.filter(c=>!simPlanSous(c.i,q.x,q.y,t,c.graves)).map(c=>c.i);
     if(e.g>0)cotes.g=true;
     if(e.d>0)cotes.d=true;
     /* Le cuivre voisin qui n'est pas de la masse : on cumule la LONGUEUR sur
@@ -401,7 +465,8 @@ function simPlages(t,refs){
 
   return {
     plages:r.plages.map(function(p){
-      return {u1:p.u1, u2:p.u2, longueur:r3(p.longueur), g:p.g, d:p.d, w:p.w};
+      return {u1:p.u1, u2:p.u2, longueur:r3(p.longueur), g:p.g, d:p.d, w:p.w,
+              nus:p.nus.map(i=>cuLabel(i,S.cu))};
     }),
     hors:[...hors.values()]
       .filter(o=>isFinite(o.ecart))
@@ -750,8 +815,8 @@ function simPontsPlans(cuA, cuB, x, y, extraOut){
      UN net : ici de la masse, trois centimètres plus loin une alimentation.
      C'est le cuivre SOUS LE VIA qui dit s'il y a quelque chose à ponter. */
   const netDe = i => simNetPlanEn(i, x, y);
-  const nA = new Set(simPlansRef(cuA).map(netDe).filter(Boolean));
-  const nB = new Set(simPlansRef(cuB).map(netDe).filter(Boolean));
+  const nA = new Set(simPlansRef(cuA, x, y).map(netDe).filter(Boolean));
+  const nB = new Set(simPlansRef(cuB, x, y).map(netDe).filter(Boolean));
   if(!nA.size || !nB.size) return null;              /* nets non déclarés */
   let commun = false;
   nA.forEach(n => {if(nB.has(n)) commun = true;});
@@ -799,7 +864,7 @@ function simPontsPlans(cuA, cuB, x, y, extraOut){
   if(extraOut && typeof extraOut === "object"){
     /* TOUS LES PONTS DE LA CARTE, directs et par un 0 Ω : la cavité modale
        en fait des ports à leur position (`simPontsCarte`, commun). */
-    const plans = [...simPlansRef(Math.min(cuA, cuB)), ...simPlansRef(Math.max(cuA, cuB))]
+    const plans = [...simPlansRef(Math.min(cuA, cuB), x, y), ...simPlansRef(Math.max(cuA, cuB), x, y)]
       .filter(i => i >= Math.min(cuA, cuB) && i <= Math.max(cuA, cuB));
     const ep = (i, j) => { let t = 0; for(let g = i; g < j; g++) t += diAt(g).t || 0; return t; };
     const h = plans.length ? {haut: ep(0, Math.min(...plans)),
@@ -904,10 +969,18 @@ function simCotesVia(v, x, y, cuA, cuB){
     if(reel) out.cavite_rect = {x0: r3(reel.x1), y0: r3(reel.y1),
                                 a: r3(reel.x2 - reel.x1), b: r3(reel.y2 - reel.y1)};
     if(reel && reel.grille) out.cavite_grille = reel.grille;
-    const di = diAt(Math.min(cuA, cuB));
-    if(di && di.er > 0) out.er_plans = di.er;
+    /* la permittivité ENTRE LES DEUX PLANS, pas celle du premier intervalle */
+    const paire = simPairePlans(cuA, cuB, x, y);
+    if(paire) out.er_plans = dpDiBetween(paire[0], paire[1]).er;
   }
   return out;
+}
+
+/* Les deux plans de référence d'un via, entre ses couches, ou null. */
+function simPairePlans(cuA, cuB, x, y){
+  const lo = Math.min(cuA, cuB), hi = Math.max(cuA, cuB);
+  const ps = [...simPlansRef(lo, x, y), ...simPlansRef(hi, x, y)].filter(i => i >= lo && i <= hi);
+  return ps.length && Math.min(...ps) < Math.max(...ps) ? [Math.min(...ps), Math.max(...ps)] : null;
 }
 
 /* {aire en mm², x1, y1, x2, y2} : là où les zones des deux plans de référence
@@ -917,11 +990,10 @@ function simCotesVia(v, x, y, cuA, cuB){
    ponytail: le contour de zone, pas son remplissage (dégagements des autres
    nets non retranchés) ; pas de 0,25 mm. */
 function simAireEnRegard(cuA, cuB, x, y){
-  const lo = Math.min(cuA, cuB), hi = Math.max(cuA, cuB);
-  const ps = [...simPlansRef(lo), ...simPlansRef(hi)].filter(i => i >= lo && i <= hi);
-  if(ps.length < 2) return null;
-  const pA = Math.min(...ps), pB = Math.max(...ps);
-  const zA = pA !== pB && simZoneEn(pA, x, y), zB = pA !== pB && simZoneEn(pB, x, y);
+  const paire = simPairePlans(cuA, cuB, x, y);
+  if(!paire) return null;
+  const [pA, pB] = paire;
+  const zA = simZoneEn(pA, x, y), zB = simZoneEn(pB, x, y);
   if(!zA || !zB) return null;
   const plat = pts => pts.flatMap(p => [p.x, p.y]);
   const cuivre = (l, net) => ({
@@ -1063,13 +1135,9 @@ function simViasPcb(liste){
   for(const v of S.vias){
     const couches=new Set();
     for(const t of sel){
-      if(!simViaCouvre(v,t.l))continue;
-      for(const u of [0,1]){
-        const q=trkAt(t,u);
-        if(Math.abs(q.x-v.x)<=SIM_TOL_VIA&&Math.abs(q.y-v.y)<=SIM_TOL_VIA){
-          couches.add(t.l); break;
-        }
-      }
+      /* sur le corps aussi : un T par via est un raccord */
+      if(simViaCouvre(v,t.l)&&trkDist(v.x,v.y,t)<=SIM_TOL_VIA*Math.SQRT2)
+        couches.add(t.l);
     }
     if(couches.size<2)continue;
     const cs=[...couches].sort((a,b)=>a-b);
@@ -1129,11 +1197,40 @@ function simChaineRaz(){
 /* LA LISTE EST CELLE D'UN LOT quand on en découpe (voir `simLotsDeTracks`), et
    celle de la sélection sinon : un seul chemin de calcul, et non deux qui
    auraient dérivé l'un de l'autre. */
+/* UN T POSÉ SUR LE CORPS D'UNE PISTE Y FAIT UN NŒUD : la piste est rendue en
+   morceaux {trk, u1, u2, q:[départ, arrivée]}, coupée là où un bout du même net
+   arrive sur son cuivre — sur sa couche, ou par un via. Sans la coupe, le
+   moignon passait pour un îlot et la cascade l'ignorait. `q` est le point du
+   nœud : celui du bout qui arrive, pour que les deux se rejoignent. */
+function simTSurPiste(t,o,q){
+  if((t.net||"")!==(o.net||"")||trkDist(q.x,q.y,t)>(t.w||0)/2)return -1;
+  if(o.l!==t.l&&!simViaAuRaccord(q.x,q.y,t.l,o.l))return -1;
+  const u=simProjU(t,q.x,q.y), l=trkLen(t);
+  return (u*l>SIM_TOL_VIA&&(1-u)*l>SIM_TOL_VIA)?u:-1;
+}
+function simMorceauxT(sel){
+  const out=[];
+  for(const t of sel){
+    const cuts=[{u:0,q:trkAt(t,0)}];
+    for(const o of sel){
+      if(o===t)continue;
+      for(const b of [0,1]){
+        const q=trkAt(o,b), u=simTSurPiste(t,o,q);
+        if(u>0&&!cuts.some(c=>Math.abs(c.u-u)*trkLen(t)<=SIM_TOL_VIA))cuts.push({u:u,q:q});
+      }
+    }
+    cuts.push({u:1,q:trkAt(t,1)});
+    cuts.sort((a,b)=>a.u-b.u);
+    for(let i=1;i<cuts.length;i++)
+      out.push({trk:t, u1:cuts[i-1].u, u2:cuts[i].u, q:[cuts[i-1].q,cuts[i].q]});
+  }
+  return out;
+}
 function simChainerPcb(liste){
-  const sel=(liste||[...S.sel.tracks]).filter(t=>trkLen(t)>0);
+  const sel=simMorceauxT((liste||[...S.sel.tracks]).filter(t=>trkLen(t)>0));
   const n=sel.length;
   simChaineRaz();
-  if(n<2)return sel.map(t=>({trk:t, retourne:false}));
+  if(n<2)return sel.map(m=>({trk:m.trk, u1:m.u1, u2:m.u2, retourne:false}));
 
   /* Les nœuds : un point du plan, et les bouts qui s'y rejoignent. Groupés par
      TOLÉRANCE et non par égalité — les pistes de l'éditeur sont accrochées à
@@ -1150,7 +1247,7 @@ function simChainerPcb(liste){
   for(let i=0;i<n;i++){
     const r=[];
     for(let b=0;b<2;b++){
-      const c=noeudDe(trkAt(sel[i],b));
+      const c=noeudDe(sel[i].q[b]);
       noeuds[c].push({i:i, b:b});
       r.push(c);
     }
@@ -1172,7 +1269,8 @@ function simChainerPcb(liste){
     vus[cour.i]=true;
     /* On entre par le bout `b` : la piste part donc à l'endroit si `b` vaut 0,
        et à l'envers sinon. */
-    suite.push({trk:sel[cour.i], retourne:cour.b===1});
+    const m=sel[cour.i];
+    suite.push({trk:m.trk, u1:m.u1, u2:m.u2, retourne:cour.b===1});
     const sortie=rangs[cour.i][1-cour.b];
     const voisins=noeuds[sortie].filter(v=>!vus[v.i]);
     /* UN SEUL VOISIN, OU RIEN. Deux voisins au même point sont une dérivation :
@@ -1190,12 +1288,12 @@ function simChainerPcb(liste){
      serveur, lui, verra que ce n'est pas une chaîne et refusera la cascade. */
   for(let i=0;i<n;i++)
     if(!vus[i]){SIM_CHAINE_PCB.orphelines++;
-                suite.push({trk:sel[i], retourne:false});}
+                suite.push({trk:sel[i].trk, u1:sel[i].u1, u2:sel[i].u2, retourne:false});}
   return suite;
 }
 function simSegments(liste){
   const objets=[], envoi=[], pistes=[], hors=new Map();
-  const refs=simRefSet();
+  const refs=simRefSet(), lues=new Map();
   /* DANS L'ORDRE DU PARCOURS, et non dans celui du document. Voir
      `simChainerPcb` : c'est le seul ordre sur lequel la mise en cascade ABCD
      veuille dire quelque chose. */
@@ -1203,16 +1301,20 @@ function simSegments(liste){
     const t=e.trk;
     const total=trkLen(t);
     if(!(total>0))continue;
-    const r=simPlages(t,refs);
-    pistes.push({trk:t, cotes:r.cotes});
-    for(const o of r.hors){
-      const v=hors.get(o.net);
-      if(!v)hors.set(o.net,{net:o.net,ecart:o.ecart,longueur:o.longueur});
-      else{v.longueur=r3(v.longueur+o.longueur);
-           v.ecart=Math.min(v.ecart,o.ecart);}
+    /* une piste coupée à un T revient en plusieurs morceaux : lue une fois */
+    let r=lues.get(t);
+    if(!r){
+      lues.set(t,r=simPlages(t,refs));
+      pistes.push({trk:t, cotes:r.cotes});
+      for(const o of r.hors){
+        const v=hors.get(o.net);
+        if(!v)hors.set(o.net,{net:o.net,ecart:o.ecart,longueur:o.longueur});
+        else{v.longueur=r3(v.longueur+o.longueur);
+             v.ecart=Math.min(v.ecart,o.ecart);}
+      }
     }
-    const plages=r.plages.length?r.plages
-                                :[{u1:0,u2:1,longueur:total,g:0,d:0}];
+    const plages=simBornerPlages(r.plages.length?r.plages
+                                :[{u1:0,u2:1,longueur:total,g:0,d:0}],e.u1,e.u2);
     /* UNE PISTE PARCOURUE À L'ENVERS L'EST AUSSI DANS SES PLAGES. Les rendre
        dans l'ordre croissant de `u` alors que le parcours descend poserait un
        raccord manquant AU MILIEU d'une même piste — et le serveur le
@@ -1238,7 +1340,10 @@ function simSegments(liste){
            échange. Les laisser tels quels ferait juger la couture du mauvais
            bord — et c'est exactement le genre d'erreur qui ne se voit pas. */
         couture_left:e.retourne?cout.d:cout.g,
-        couture_right:e.retourne?cout.g:cout.d
+        couture_right:e.retourne?cout.g:cout.d,
+        /* Les coulages qui ne passent PAS sous ce tronçon : `section_de_couche`
+           les saute et prend le plan suivant. */
+        ...(p.nus&&p.nus.length?{plans_absents:p.nus}:{})
       });
       objets.push({trk:t, u1:Math.min(p.u1,p.u2), u2:Math.max(p.u1,p.u2),
                    /* `ua` et `ub` SONT LES MÊMES FRACTIONS, DANS LE SENS DU
@@ -1253,6 +1358,7 @@ function simSegments(liste){
     }
   }
   simAccrocherVias(envoi);
+  for(const o of objets)o.envoi=envoi;       // les plans du lot, pour les sondes du crosstalk
 
   return {envoi:envoi, objets:objets, vias:simViasPcb(liste),
           couture:simCouturePcb(pistes,refs),
@@ -1306,6 +1412,7 @@ function simLotsDeTracks(sel){
     return i;
   };
   const bouts=sel.map(t=>[trkAt(t,0),trkAt(t,1)]);
+  const surCorps=(t,o)=>[0,1].some(b=>simTSurPiste(t,o,trkAt(o,b))>0);
   for(let i=0;i<n;i++)
     for(let j=i+1;j<n;j++){
       if((sel[i].net||"")!==(sel[j].net||""))continue;
@@ -1314,7 +1421,7 @@ function simLotsDeTracks(sel){
         for(const b of bouts[j])
           if(Math.abs(a.x-b.x)<=SIM_TOL_VIA&&Math.abs(a.y-b.y)<=SIM_TOL_VIA)
             touche=true;
-      if(touche){
+      if(touche||surCorps(sel[i],sel[j])||surCorps(sel[j],sel[i])){
         const ci=chef(i), cj=chef(j);
         if(ci!==cj)parent[cj]=ci;
       }
@@ -1596,12 +1703,12 @@ function simBoucleVias(hauteur, signal, retours){
   return {L:L, parts:a, seul:false};
 }
 
-/* Le plan de référence qui fait face à une couche de cuivre : le premier
-   conducteur de rôle « plan » au-dessus et en dessous. C'est la MÊME règle que
-   `section_de_couche` côté serveur — celle qui décide de l'impédance. */
-function simPlansRef(l){
+/* Le plan de référence qui fait face à une couche de cuivre EN UN POINT : le
+   premier plan déclaré, ou coulage présent là, au-dessus et en dessous. C'est la
+   MÊME règle que l'envoi (`simStackup`) — celle qui décide de l'impédance. */
+function simPlansRef(l, x, y){
   const out = [];
-  const estRef = simEstRef;
+  const estRef = i => rolePlane(layerRole(i)) || !!simZoneEn(i, x, y);
   for(let i = l - 1; i >= 0; i--)
     if(estRef(i)){out.push(i); break;}
   for(let i = l + 1; i < S.cu; i++)
@@ -1662,7 +1769,7 @@ function simPlansJoints(v, verifierNet){
 function simVoisinageVia(v){
   const refs = simRefSet();
   const lo = Math.min(v.a, v.b), hi = Math.max(v.a, v.b);
-  const pDep = simPlansRef(lo), pArr = simPlansRef(hi);
+  const pDep = simPlansRef(lo, v.x, v.y), pArr = simPlansRef(hi, v.x, v.y);
   const dedans = (s, e) => s.some(i => e.indexOf(i) >= 0);
 
   const verifNet = simPlansOntUnNet();
@@ -2512,7 +2619,8 @@ function simDocPcb(liste,opts){
   if(vias)
     notes.push(vias+" via(s) du net ne sont pas modélisés : la transition "+
                "verticale manque au modèle.");
-  if(!S.cuL.some((L,i)=>simEstRef(i)))
+  const pile=simStackup(g.envoi);
+  if(!pile.layers.some(c=>c.role==="plane"))
     notes.push("Aucun plan de référence dans l'empilage : sans plan en face "+
                "de la piste, il n'y a pas de ligne de transmission.");
   /* AUCUNE MASSE DÉCLARÉE, et il faut le dire fort : le calcul coplanaire
@@ -2528,7 +2636,7 @@ function simDocPcb(liste,opts){
   return {
     doc:{
       carte:SIM_PCB.carte(), net:net,
-      stackup:simStackup(),
+      stackup:pile,
       geometry:{objects:g.envoi},
       /* LES VIAS DE LA SÉLECTION, SANS ORDRE — voir `simViasPcb`. Leur
          chemin de retour ne dépend pas du parcours. */
@@ -2686,18 +2794,16 @@ function simXtCouture(par,refs){
    jamais sondée, alors que `simPlansRef` — celle qui décide de Z₀ — retient
    bien les deux.
 
-   ON REND LA MÊME CHOSE QUE `simPlansRef`, et il faut que ce soit la même :
-   deux règles pour désigner le plan de retour, ce sont deux verdicts le jour
-   où l'une bouge. */
-function simXtPlansDe(l){
-  return simPlansRef(l);
+   ON REND LES PLANS DE L'EMPILAGE ENVOYÉ (`simStackup` du même lot), et il faut
+   que ce soit la même règle : deux règles pour désigner le plan de retour, ce
+   sont deux verdicts le jour où l'une bouge. */
+function simXtPlansDe(l,envoi){
+  return simXtCotes(l,envoi).filter(c=>c.length).map(c=>c[0]);
 }
 
-/* LES PLANS DE CHAQUE CÔTÉ D'UNE COUCHE, du plus proche au plus lointain, avec
-   la règle de `simPlansRef` — dont c'est la version complète : le premier de
-   chaque liste est celui qu'elle rend. */
-function simXtCotes(l){
-  const estRef = simEstRef;
+/* LES PLANS DE CHAQUE CÔTÉ D'UNE COUCHE, du plus proche au plus lointain. */
+function simXtCotes(l,envoi){
+  const estRef = i=>simEstRef(i,envoi);
   const haut=[], bas=[];
   for(let i=l-1;i>=0;i--)if(estRef(i))haut.push(i);
   for(let i=l+1;i<S.cu;i++)if(estRef(i))bas.push(i);
@@ -2771,9 +2877,9 @@ function simXtAretes(couche){
    se mesurent dans le sens du parcours, comme le côté de la couture. Un arc
    est plié ici en cordes d'un pas. */
 function simXtTronconPcb(e,n){
-  const plans=simXtPlansDe(e.o.l).filter(i=>S.zones.some(z=>z.l===i));
+  const plans=simXtPlansDe(e.o.l,e.o.envoi).filter(i=>S.zones.some(z=>z.l===i));
   if(!plans.length)return null;
-  const cotes=simXtCotes(e.o.l);
+  const cotes=simXtCotes(e.o.l,e.o.envoi);
   const sens=(e.o.ub>=e.o.ua)?1:-1;
   const pts=[];
   for(let k=0;k<=n;k++){
@@ -3828,7 +3934,7 @@ const SIM_PCB={
       return refs.size?simVoisinagePcb(pistes).filter(v=>refs.has(v.net)):[];
     },
     masseVide:function(){ return !simRefSet().size; },
-    stackup:function(){ return simStackup(); }
+    stackup:function(envoi){ return simStackup(envoi); }
   },
   /* Révision de la carte : avance à chaque modification (touch). Les résultats
      de toute la carte la retiennent et partent quand elle change. */
@@ -3902,7 +4008,11 @@ const SIM_PCB={
     let rTerm=null, rTermComp=null, rTermRef=null;
     
     if(resistances.length){
-      const rSerie=resistances.find(r=>r.ohms>0&&r.ohms<=200);
+      /* en SÉRIE : l'autre patte est sur un signal. Vers la masse ou un rail,
+         c'est une terminaison parallèle ou un tirage. */
+      const rSerie=resistances.find(r=>r.ohms>0&&r.ohms<=200&&
+        padsWorld(r.fp).some(q=>{const n=simRfNet(r.fp,q);
+          return n&&n!==net&&!simRfEstMasse(n)&&!pcbNomEstAlim(n);}));
       if(rSerie){
         rTerm=rSerie.ohms;
         rTermComp=rSerie.comp;
@@ -5301,6 +5411,7 @@ function simRfPlateauPcb(){
   const poly=pts=>{const o=[];for(const p of pts)o.push(p.x,p.y);return o;};
   /* Le cuivre réellement rempli, par couche et par net : c'est `zoneMask`,
      le même qui sert à la connectivité exacte. */
+  const envois=[];
   const masques=new Map();
   const masqueDe=(l,n)=>{
     const k=l+"|"+n;
@@ -5353,7 +5464,11 @@ function simRfPlateauPcb(){
                 dans:(x,y)=>simRfDansPoly(x,y,pts)&&
                             !trous.some(t=>simRfDansPoly(x,y,t))};
       }),
-    segments:natifs=>simSegments(natifs),
+    segments:natifs=>{
+      const g=simSegments(natifs);
+      envois.push(...g.envoi);
+      return g;
+    },
     cuIndex:simCuIndex, cuivre:cuT,
     /* Le plan le plus proche que le via atteint depuis la couche de la
        pastille : c'est jusque-là que court le courant de masse. Les plans de
@@ -5368,7 +5483,8 @@ function simRfPlateauPcb(){
       return best;
     },
     estMasse:simRfEstMasse, estAlim:n=>pcbNomEstAlim(n),
-    stackup:simStackup, carte:()=>SIM_PCB.carte()
+    /* les plans que voient les pistes déjà découpées du réseau */
+    stackup:()=>simStackup(envois.length?envois:null), carte:()=>SIM_PCB.carte()
   };
 }
 

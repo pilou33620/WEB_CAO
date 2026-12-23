@@ -1290,7 +1290,10 @@ T("simulation : une couche « signal » coulée (carte importée) part en plan d
   for(let i=0;i<4;i++)setLayerRole(i,"signal");
   const roles=()=>simStackup().layers.filter(l=>l.type==="copper").map(l=>l.role).join(",");
   if(roles()!=="signal,signal,signal,signal")throw new Error("sans cuivre coulé : "+roles());
-  S.zones.push({id:S.nextId++,l:1,net:"GND",pts:[{x:0,y:0},{x:50,y:0},{x:50,y:40},{x:0,y:40}]});touch();
+  /* JS-1 : une petite zone ne fait pas un plan pour toute la carte, un coulage qui la couvre si */
+  S.zones.push({id:S.nextId++,l:1,net:"GND",pts:[{x:2,y:2},{x:6,y:2},{x:6,y:6},{x:2,y:6}]});touch();
+  if(roles()!=="signal,signal,signal,signal")throw new Error("zone de 4 mm en Inner 1 : "+roles());
+  S.zones=[{id:S.nextId++,l:1,net:"GND",pts:boardPoly()}];touch();
   if(roles()!=="signal,plane,signal,signal")throw new Error("coulage GND en Inner 1 : "+roles());
   loadDoc(JSON.parse(saved),true);
 });

@@ -1764,4 +1764,122 @@ T("les plages : dix pour cent d'écart les sépare, un demi-millimètre les fond
                     r2.plages.length+" plages");
 });
 
+/* --------------------------------------------------------------------------
+   LES RÉFÉRENCES, LES DÉGAGEMENTS, LES T ET LES RÉSULTATS PÉRIMÉS
+   -------------------------------------------------------------------------- */
+const grandeZone=(l,net,x1,x2)=>S.zones.push({id:S.nextId++,l:l,net:net,
+  pts:[{x:x1,y:1},{x:x2,y:1},{x:x2,y:39},{x:x1,y:39}]});
+const rolesEnvoyes=doc=>doc.stackup.layers.filter(c=>c.type==="copper").map(c=>c.role).join();
+
+T("JS-1 : un coulage n'est un plan que sous les tronçons où son cuivre est",()=>{
+  simCarte(); setLayerRole(1,"signal"); setLayerRole(2,"gnd");
+  S.zones=[]; grandeZone(2,"GND",1,59); touch();
+  const doc=()=>SIM_PCB.probleme(simSaisie()).doc;
+  if(rolesEnvoyes(doc())!=="signal,signal,plane,signal")throw new Error("départ : "+rolesEnvoyes(doc()));
+  /* 4 × 4 mm d'alimentation à 14 mm de la piste : rien ne change */
+  S.zones.push({id:S.nextId++,l:1,net:"VCC",pts:[{x:2,y:2},{x:6,y:2},{x:6,y:6},{x:2,y:6}]}); touch();
+  if(rolesEnvoyes(doc())!=="signal,signal,plane,signal")throw new Error("zone lointaine : "+rolesEnvoyes(doc()));
+  /* un coulage qui s'arrête à x = 30, sous la moitié de la piste (10 → 50) */
+  S.zones.pop(); grandeZone(1,"VCC",1,30); touch();
+  const d=doc(), o=d.geometry.objects;
+  if(rolesEnvoyes(d)!=="signal,plane,plane,signal")throw new Error("demi-coulage : "+rolesEnvoyes(d));
+  if(o.length!==2)throw new Error("deux tronçons attendus, "+o.length);
+  if(o[0].plans_absents||String(o[1].plans_absents)!=="Inner 1")
+    throw new Error("plans absents : "+JSON.stringify(o.map(x=>x.plans_absents)));
+  if(Math.abs(o[0].length-20)>0.26||Math.abs(o[1].length-20)>0.26)
+    throw new Error("20 mm de chaque côté, "+o.map(x=>x.length));
+  /* le cuivre du net de la piste n'est pas une référence, un plan déclaré le reste */
+  S.zones.pop(); grandeZone(1,"N$1",1,59); touch();
+  if(rolesEnvoyes(doc())!=="signal,signal,plane,signal")throw new Error("coulage du même net : "+rolesEnvoyes(doc()));
+  S.zones=[]; touch();
+  if(rolesEnvoyes(doc())!=="signal,signal,plane,signal")throw new Error("un plan déclaré garde son rôle");
+});
+
+T("JS-1 : une fente plus courte que 2 mm ne découpe pas la piste",()=>{
+  const nus=(a,b)=>simPlagesDe(20,u=>({g:0,d:0,nus:u*20>a&&u*20<b?["L2"]:[]})).plages;
+  if(nus(10,11).length!==1)throw new Error("fente de 1 mm : "+nus(10,11).length);
+  const p=nus(10,15);
+  if(p.length!==3||String(p[1].nus)!=="L2"||Math.abs(p[1].longueur-5)>0.26)throw new Error("5 mm : "+JSON.stringify(p));
+});
+
+T("JS-4 : un écart qui se resserre se découpe dans les deux sens",()=>{
+  /* 0,25 → 1,25 mm : à 10 % près il faut ln(5)/ln(1,1) ≈ 17 plages, quel que soit le sens */
+  const e=v=>({g:v,d:v});
+  const aller=simPlagesDe(20,u=>e(0.25+u)).plages, retour=simPlagesDe(20,u=>e(1.25-u)).plages;
+  for(const [nom,p,g] of [["aller",aller,u=>0.25+u],["retour",retour,u=>1.25-u]]){
+    if(p.length<12)throw new Error(nom+" : "+p.length+" plage(s)");
+    for(const q of p){
+      const r=Math.max(g(q.u1),g(q.u2))/q.g;
+      if(r>1.2)throw new Error(nom+" : une plage couvre des écarts d'un rapport "+r.toFixed(2));
+    }
+  }
+});
+
+T("JS-5 : l'arrosage s'écarte de la piste voisine, l'écart se mesure au-delà",()=>{
+  simCarte(); S.zones=[]; simZone("GND",1,1,59,39);
+  S.tracks.push({l:0,net:"N$2",w:0.4,x1:SIM_X1,y1:SIM_Y+0.6,x2:SIM_X2,y2:SIM_Y+0.6}); touch();
+  const o=simSegments().envoi;
+  /* l'isolation d'un côté ; de l'autre 0,2 mm jusqu'à la voisine + 0,4 de cuivre + la même isolation */
+  const e=[o[0].gap_left,o[0].gap_right].sort();
+  if(o.length!==1||!(e[0]>0.1&&e[0]<0.4)||Math.abs(e[1]-e[0]-0.6)>0.01)throw new Error("écarts "+e+" sur "+o.length+" tronçon(s)");
+});
+
+T("JS-6 : un moignon posé sur le corps d'un segment est une dérivation",()=>{
+  simCarte();
+  S.tracks.push({l:0,net:"N$1",w:0.4,x1:30,y1:SIM_Y,x2:30,y2:SIM_Y+8});
+  S.sel.tracks.add(S.tracks[S.tracks.length-1]); touch();
+  if(simLotsDeTracks([...S.sel.tracks]).length!==1)throw new Error("un seul lot attendu");
+  const env=simSegments().envoi;
+  if(SIM_CHAINE_PCB.arrets.length!==1||SIM_CHAINE_PCB.arrets[0].branches!==3)
+    throw new Error("dérivation non vue : "+JSON.stringify(SIM_CHAINE_PCB));
+  if(env.length!==3||Math.abs(env.reduce((a,x)=>a+x.length,0)-48)>1e-3)
+    throw new Error("trois tronçons, 48 mm : "+env.map(x=>x.length));
+});
+
+T("JS-10 : la cavité reçoit la permittivité du diélectrique entre ses deux plans",()=>{
+  simCarte(); S.zones=[]; grandeZone(1,"GND",1,59); grandeZone(2,"VCC",1,59);
+  S.tracks[0].x2=30; S.tracks.push({l:3,net:"N$1",w:0.4,x1:30,y1:SIM_Y,x2:50,y2:SIM_Y});
+  S.vias=[{x:30,y:SIM_Y,d:0.6,drill:0.3,a:0,b:3,net:"N$1"}];
+  S.sel.tracks.add(S.tracks[1]); touch();
+  const er=[0,1,2].map(i=>diAt(i).er), v=simDocPcb([...S.sel.tracks],simSaisie()).doc.vias[0];
+  if(er[0]===er[1])throw new Error("le cas ne distingue rien : "+er);
+  if(v.er_plans!==er[1])throw new Error("εr "+v.er_plans+" envoyé, "+er[1]+" entre Inner 1 et Inner 2");
+});
+
+T("JS-8 : 50 Ω vers la masse n'est pas une terminaison série",()=>{
+  simCarte();
+  const r=mkFp("R9","50","0805",2); r.nets={1:"N$1",2:"GND"}; S.fps.push(r); touch();
+  if(SIM_PCB.schemaInfosNet("N$1").rTerm!=null)throw new Error("terminaison série annoncée vers GND");
+  r.nets={1:"N$1",2:"N$1_IN"}; touch();
+  if(SIM_PCB.schemaInfosNet("N$1").rTerm!==50)throw new Error("la vraie résistance série est perdue");
+});
+
+T("JS-2, PI-7 : un résultat ne survit pas à une modification faite depuis un autre onglet",()=>{
+  simCarte();
+  const g={a:SIM.analyse,f:SIM.famille,o:SIM.ouvert,b:SIM_BUS.result,p:SIM_PDN.result,pr:SIM_PDN.rail,x:SIM_XT.res,s:SIM.suivre};
+  try{
+    SIM.ouvert=true; SIM.suivre=false; SIM.famille="si"; SIM.analyse="bus";
+    SIM.res={segments:[]}; SIM_BUS.result=null; SIM_XT.res={}; SIM_PDN.result={};
+    simRendre();
+    simRafraichir(true);
+    if(!SIM_XT.res||!SIM_PDN.result)throw new Error("un résultat valable a été jeté");
+    SIM.res={segments:[]}; simRendre();
+    S.tracks[0].w=1.2; touch(); simRafraichir(true);
+    if(SIM.res||SIM_XT.res||SIM_PDN.result)
+      throw new Error("encore là : "+[SIM.res&&"impédance",SIM_XT.res&&"crosstalk",SIM_PDN.result&&"PDN"].filter(Boolean));
+    /* onglet PDN ouvert, « suivre » décoché : la fiche dit le résultat périmé */
+    SIM.famille="pi"; SIM.analyse="pdn"; SIM_PDN.rail="+3V3"; simCalculerPDN(); simRendre();
+    if(!SIM_PDN.result)throw new Error("le calcul PDN n'a rien rendu : "+SIM_PDN.erreur);
+    simRafraichir(true);
+    if(!SIM_PDN.result)throw new Error("PDN jeté sans que la carte change");
+    S.tracks[0].w=0.9; touch(); simRafraichir(true);
+    const fiche=$("simSortie").innerHTML;
+    if(SIM_PDN.result||!/La carte a changé/.test(fiche)||/Sélectionnez un rail/.test(fiche))
+      throw new Error("fiche PDN périmée : "+fiche.slice(0,120));
+  }finally{
+    SIM.res=null; SIM.err=""; SIM.analyse=g.a; SIM.famille=g.f; SIM.ouvert=g.o; SIM.suivre=g.s;
+    SIM_BUS.result=g.b; SIM_PDN.result=g.p; SIM_PDN.rail=g.pr; SIM_PDN.erreur=null; SIM_XT.res=g.x; SIM_XT.err="";
+  }
+});
+
 if(require.main===module)require("./commun.js").fin();

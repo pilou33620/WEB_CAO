@@ -1338,7 +1338,7 @@ function busSkewSync(){
         th:_bsState.th,
         tcoMin:_bsState.tcoMin,
         tcoMax:_bsState.tcoMax,
-        spi:_bsState.spi
+        spi:_bsState.spi, ddr:_bsState.ddr
       })
     : {clk:{net:_bsState.clkNet,len:0,tflight:0},signals:[],summary:{pass:true,worstHoldSlack:0,worstSetupSlack:0,worstSkewPs:0}};
 
@@ -1453,7 +1453,7 @@ function busSkewSync(){
     const p=presets.find(x=>x.id===selPreset.value);
     if(p){
       _bsState.presetId=p.id;
-      _bsState.spi=/spi/.test(p.id);
+      _bsState.spi=/spi/.test(p.id); _bsState.ddr=/rgmii|ddr/.test(p.id);
       _bsState.freqMhz=p.freq;
       _bsState.tsu=p.tsu;
       _bsState.th=p.th;
