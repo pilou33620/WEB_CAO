@@ -516,7 +516,8 @@ La table est écrite deux fois, en JSON dans `commun/classes-interface.js` et en
 ## Limites connues
 
 - **Suite de sections uniformes.** Les coudes, vias et moignons sont cascadés en éléments localisés (tableau des discontinuités de la fiche) ; ne sont pas modélisés la cavité entre plans hors du chemin de retour chiffré, et le rayonnement (sauf celui de la boucle de retour d'un via, estimé à part comme un plancher).
-- **Quasi-statique.** La section est résolue en quasi-statique ; la dispersion est ajoutée par un modèle (Getsinger) et l'écart se creuse au-delà de quelques gigahertz sur stratifié courant.
+- **Quasi-statique.** La section est résolue en quasi-statique ; la dispersion est ajoutée par un modèle (Getsinger) et l'écart se creuse au-delà de quelques gigahertz sur stratifié courant. Une piste bordée de masse est supposée cousue de vias près de la fente.
+- **Rayonnement de la boucle de retour.** Estimé pour un signal périodique de rapport cyclique 50 %, face aux limites CISPR 32 de 30 MHz à 6 GHz (à 3 m ; 1 GHz à 10 m).
 - **Plan de retour supposé continu** sous les pistes. Là où il est percé ou fendu, le courant fait un détour qu'Impédance ne chiffre pas ; Crosstalk l'estime à part quand la page envoie l'image des plans.
 - **Ports idéaux.** S₁₁ est celui du cuivre nu, nécessairement meilleur qu'une mesure au VNA.
 - **Sélection ramifiée.** La mise en cascade suppose une chaîne : sur un net qui se ramifie, les impédances par tronçon restent justes, mais paramètres S, retard total et pertes totales n'ont plus de sens ; la fiche le signale.
