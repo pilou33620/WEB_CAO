@@ -255,12 +255,20 @@ function simDCRoleRegulateur(fp,c,sp,pinNom,net){
 
 const SIM_DC_SERIE_DEFAUT={ferrite:0.05, fusible:0.1};
 
+/* Familles de régulateurs linéaires. Les voisins de nom à découpage restent
+   dehors : LTC78xx, TPS61085, LT1765, ADP1613. */
+const SIM_DC_LINEAIRES=new RegExp(["LDO","(?<!LTC|\\d)7[89][LMT]?\\d\\d","(?<!\\d)1(?:117|08[4-6])",
+  "LM[1-3]17","LM337","LM29[34]","LP29","LP38[5-7]","LP39[89]","LP59","TLV7","TPS7[0-9A]","TC1[0-2]\\d\\d",
+  "AP21","AP7","MCP1[78]","MIC(?:29|39|52|55)","XC62","ME62","HT7[1-5]","RT9[01]","SPX3819","SGM20","STLQ",
+  "LD[23]9","LD[KL]\\d","NC[PV][1357]\\d\\d(?!\\d)","LT176[1-4]","LT196[1-5]","LT30",
+  "ADP(?:12|15|16\\d(?!\\d)|17|33|71)"].join("|"),"i");
+
 /* Le rendement d'un régulateur : 1 pour un linéaire (Iin = Iout), 0,85 pour
    un découpage. ponytail: reconnu au nom ; un champ par régulateur si ça ne
    suffit pas. */
 function simDCRendement(c){
   const s=[c.mpn,c.value,c.ref,c.type].join(" ");
-  return /LDO|78\d\d|79\d\d|1117|LP29|LP59|AP21|AP7|MCP17|XC62|TLV7|LM317|LT30|ADP1[67]|TPS7[0-9A]/i.test(s)
+  return SIM_DC_LINEAIRES.test(s)
     ? 1 : 0.85;
 }
 
@@ -965,6 +973,24 @@ const SIM_DC_NOEUDS_CIBLE=250000;  // MAX_NOEUDS de dc_solver est à 400 000
 const SIM_DC_CARREAUX_MAX=1600000;   // MAX_NOEUDS * 4 de dc_solver
 const SIM_DC_MARGE_GRILLE=0.8;       // le ceil() et le +1 par axe de mailler
 
+/* La largeur d'une forme : sa plus petite étendue, mesurée en travers de
+   chacune de ses arêtes. Le petit côté de la boîte n'est la bonne largeur que
+   pour une piste droite : à 45°, une piste de 0,2 mm sur 10 passait pour 7 mm
+   et la trame la coupait en morceaux.
+   shortcut: au-delà de 64 sommets (pastille ronde, plan), le petit côté de la
+   boîte, à revoir si un long polygone oblique à nombreux sommets passe par ici. */
+function simDCLargeur(v,boite){
+  if(v.length>64)return boite;
+  let mini=boite;
+  for(let i=0,j=v.length-1;i<v.length;j=i++){
+    const dx=v[i][0]-v[j][0], dy=v[i][1]-v[j][1], l=Math.hypot(dx,dy);
+    if(!(l>1e-9))continue;
+    let bas=Infinity,haut=-Infinity;
+    for(const p of v){ const t=(p[0]*dy-p[1]*dx)/l; if(t<bas)bas=t; if(t>haut)haut=t; }
+    if(haut-bas>1e-6&&haut-bas<mini)mini=haut-bas;
+  }
+  return mini;
+}
 function simDCFinesse(polygones){
   const pleins=(polygones||[]).filter(g=>!g.trou&&g.vertices&&
                                           g.vertices.length>=3);
@@ -990,11 +1016,11 @@ function simDCFinesse(polygones){
       lacet+=(g.vertices[j][0]*g.vertices[i][1]
               -g.vertices[i][0]*g.vertices[j][1]);
     aireCuivre+=Math.abs(lacet)/2;
-    /* LE PETIT CÔTÉ de la boîte d'une forme est sa largeur : pour le
+    /* LE PETIT CÔTÉ de la forme, dans SON orientation, est sa largeur : pour le
        quadrilatère d'un tronçon de piste c'est sa largeur de cuivre, pour une
        pastille son plus petit diamètre, pour un plan c'est grand — et c'est
        juste, un plan n'impose aucune finesse. */
-    const court=Math.min(c-a,d-b);
+    const court=simDCLargeur(g.vertices,Math.min(c-a,d-b));
     if(court>1e-6&&court<mini)mini=court;
     if(a<x0)x0=a; if(c>x1)x1=c;
     if(b<y0)y0=b; if(d>y1)y1=d;

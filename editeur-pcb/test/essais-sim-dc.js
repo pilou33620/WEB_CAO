@@ -519,6 +519,44 @@ T("trame : elle se deduit de la forme la plus ETROITE, pas de la plus grande",()
                     "piste la plus fine");
 });
 
+T("trame : une piste oblique garde sa largeur, pas le petit cote de sa boite",()=>{
+  /* Une piste de 0,2 x 20 mm a 45 degres tient dans une boite de 14 mm : prise
+     pour sa largeur, elle donnait une trame plus large que la piste, coupee en
+     morceaux (« cuivre flottant »). */
+  for(const deg of [0,20,45,90]){
+    const c=Math.cos(deg*Math.PI/180), s=Math.sin(deg*Math.PI/180);
+    const g={couche:0, vertices:[[0,-0.1],[20,-0.1],[20,0.1],[0,0.1]].map(p=>[p[0]*c-p[1]*s, p[0]*s+p[1]*c])};
+    const f=simDCFinesse([g]);
+    if(Math.abs(f.mini-0.2)>1e-9)throw new Error(deg+" degres : largeur "+f.mini+" au lieu de 0,2");
+  }
+});
+
+T("rendement : les lineaires courants a 1, leurs voisins a decoupage a 0,85",()=>{
+  const eta=m=>simDCRendement({mpn:m});
+  for(const m of ["L7805","L78M05","78L05","LM7912","ME6211C33","RT9013-33","AMS1117-3.3","MIC5205","HT7333","SPX3819",
+                  "LP5907","LM2937","MCP1700","LT1763","ADP151","TPS7A4700","TLV70033","AP2112K","LDK120","NCP718"])
+    if(eta(m)!==1)throw new Error(m+" est un regulateur lineaire");
+  for(const m of ["TPS54331","TPS61085","TLV62569","LM2596","LM2678","MP1584","AP63203","MCP16331","RT8059","XL4015",
+                  "LT1765","LTC7801","LTC7890","ADP1613","NCP3170"])
+    if(eta(m)!==0.85)throw new Error(m+" est un regulateur a decoupage");
+});
+
+T("chute DC : une pastille etroite injecte sur sa vraie boite, pas sur un carre",()=>{
+  const c=dcCarte();
+  const qa=padsWorld(c.a)[0], qb=padsWorld(c.b)[0];
+  dcBorne("source",qa.x,qa.y);
+  dcBorne("charge",qb.x,qb.y);
+  const cote=b=>[b[2]-b[0],b[3]-b[1]].map(v=>+v.toFixed(6)).join("x");
+  const B=SIM_DCB.bornes[1];
+  Object.assign(B,{w:0.3,h:1.5,shape:"rect",rot:0});
+  const boite=()=>cote(SIM_PCB.cuivreDC.call({dcBornes:()=>SIM_DCB.bornes}).sources[0].boite);
+  if(boite()!=="0.3x1.5")throw new Error("0,3 x 1,5 attendu, obtenu "+boite());
+  B.rot=Math.PI/2;
+  if(boite()!=="1.5x0.3")throw new Error("tournee d'un quart : "+boite());
+  Object.assign(B,{w:1,h:1,shape:"circ",rot:0});
+  if(boite()!=="1x1")throw new Error("un rond garde son carre : "+boite());
+});
+
 T("trame : un plan seul n'impose aucune finesse",()=>{
   /* Un plan de cinquante millimetres n'a pas besoin d'etre decoupe finement :
      s'il commandait, le calcul ramperait pour rien. */

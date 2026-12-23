@@ -3129,7 +3129,12 @@ function simDCGroupeIpc(ctx,net,pile){
     const vIn=simDCTensionNet(g.entrees[0].net)||
               (sources[0]&&sources[0].valeur)||vOut||1;
     const eta=simDCRendement(g.o.comp);
-    const iIn=(eta>=1)?iOut:(vOut*iOut)/(eta*vIn);
+    /* tension de sortie inconnue : iIn = iOut, le côté prudent, comme l'éditeur */
+    const aIout=eta>=1||!(vOut>0);
+    const iIn=aIout?iOut:(vOut*iOut)/(eta*vIn);
+    if(!(vOut>0)&&iOut>0)
+      notes.push(ref+" : tension de sortie inconnue, son entrée est comptée au courant de sortie ("+
+                 simNb(iOut,3)+" A), par excès.");
     if(!(iIn>0)){
       notes.push(ref+" : aucun consommateur trouvé sur sa sortie ("+
                  (sorties.join(", ")||"?")+") — son entrée ne tire rien.");
@@ -3140,10 +3145,10 @@ function simDCGroupeIpc(ctx,net,pile){
       role:"charge", valeur:iIn/nb, unite:(iIn/nb)<1?"mA":"A",
       provenance:"cascade", totalCompI:iIn,
       nom:e.nom+(nb>1?" ["+(i+1)+"/"+nb+"]":""),
-      cascade:(eta>=1?"linéaire : Iin = Iout = ":"découpage, η = "+eta+
+      cascade:(aIout?(eta>=1?"linéaire":"tension de sortie inconnue")+" : Iin = Iout = ":"découpage, η = "+eta+
                " : Iin = Vout·Iout/(η·Vin) = "+simNb(vOut,2)+" V × ")+
               simNb(iOut*1e3,1)+" mA"+
-              (eta>=1?"":" / ("+eta+" × "+simNb(vIn,2)+" V)")})));
+              (aIout?"":" / ("+eta+" × "+simNb(vIn,2)+" V)")})));
   }
   return {nets:nets, liaisons:liaisons, sources:sources, charges:charges, notes:notes};
 }
@@ -5243,8 +5248,14 @@ const SIM_IPC={
                         " forme(s) rognée(s)) — le retour passe sous le rail.");
     }
     const boite=b=>{
-      const r=Math.max((b.d||0)*k,0.1)/2;
-      return [b.x*k-r, b.y*k-r, b.x*k+r, b.y*k+r];
+      const r=Math.max((b.d||0)*k,0.1)/2, X=b.x*k, Y=b.y*k;
+      /* La boîte de la pastille réelle : un carré de son grand côté mordait sur
+         la piste d'une pastille étroite et en retirait la résistance. */
+      const pts=(b.q||b).forme?simDCPadPolysIpc(b.q||b,k).plein.flat():[];
+      if(!pts.length)return [X-r, Y-r, X+r, Y+r];
+      const xs=pts.map(p=>p[0]), ys=pts.map(p=>p[1]);
+      return [Math.max(X-r,Math.min(X-0.05,...xs)), Math.max(Y-r,Math.min(Y-0.05,...ys)),
+              Math.min(X+r,Math.max(X+0.05,...xs)), Math.min(Y+r,Math.max(Y+0.05,...ys))];
     };
     const plot=p=>({couche:p.couche, net:p.net, boite:boite(p.q)});
     const net=alims[0].net;

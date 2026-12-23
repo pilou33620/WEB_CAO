@@ -4661,10 +4661,17 @@ const SIM_PCB={
 
     /* LA BORNE, EN BOÎTE ET NON EN POINT. Une pastille couvre plusieurs
        carreaux ; l'injecter en un point ferait entrer tout l'ampérage par un
-       seul nœud et créerait une constriction qui n'existe pas sur la carte. */
+       seul nœud et créerait une constriction qui n'existe pas sur la carte.
+       La boîte est celle de la pastille telle qu'elle est tournée : un carré de
+       son grand côté mordait sur la piste d'une pastille étroite et en
+       retirait la résistance. */
     const boite=b=>{
       const r=Math.max(b.w||0,b.h||0)/2;
-      return [b.x-r, b.y-r, b.x+r, b.y+r];
+      const pts=simDCPolyPastille({x:b.x, y:b.y, w:b.w||0, h:b.h||0, rot:b.rot||0,
+                                   shape:b.shape==="circ"||b.shape==="oval"||(b.shape==="poly"&&b.pts)?b.shape:"rect", pts:b.pts});
+      const xs=pts.map(p=>p[0]), ys=pts.map(p=>p[1]);
+      return [Math.max(b.x-r,Math.min(...xs)), Math.max(b.y-r,Math.min(...ys)),
+              Math.min(b.x+r,Math.max(...xs)), Math.min(b.y+r,Math.max(...ys))];
     };
     const plot=(q,fp)=>({couche:padLayers(fp,q)[0]||0, net:q.net, boite:boite(q)});
     /* LA TRADUCTION, et c'est le seul endroit qui la fait.

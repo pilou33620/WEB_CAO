@@ -173,7 +173,7 @@ const EXPOSE=["mdlBoitePlan","mdlPlanContient","simDsChamp","simCarteF","simBusM
   "simLotsPeints","simLotsMultiples","simPourChaqueLot","simLotMirroir",
   "simLotBilan","simTableauLots","simOublierRes","simZVerdict","simGrouper",
   "SIM_DCB","simDCClic","simDCBornePastilleIpc","simDCPolysPisteIpc",
-  "simDCPolysArcIpc","simDCPadPolysIpc","simDCFormeIpc","simDCRangIpc",
+  "simDCPolysArcIpc","simDCGroupeIpc","simDCPadPolysIpc","simDCFormeIpc","simDCRangIpc",
   "simDCHauteurIpc","simDCCoucheVue","simDCCercle",
   /* Les cotes que le solveur thermique attend, tirees de l'empilage. */
   "simDCThermiqueIpc",
@@ -7321,6 +7321,34 @@ TA("chute DC, visionneuse : l'entrée du régulateur tire le courant de sa sorti
   const p=SIM_IPC.cuivreDC();
   if(!p.notes.some(t=>/entrée de régulateur, linéaire/.test(t)))
     throw new Error("note de cascade absente");
+});
+
+TA("chute DC, visionneuse : sortie de régulateur inconnue, son entrée est comptée par excès",async()=>{
+  /* Un découpage dont ni la fiche ni le net de sortie ne disent la tension : Vout = 0
+     donnait Iin = 0, « aucun consommateur ». */
+  const pad=(pin,net,x)=>({pin:pin, net:net, couche:0, q:{x:x, y:0, d:1}});
+  const ctx={estRail:n=>/VDD|\+/.test(n), comps:[
+    {ref:"U3", comp:{ref:"U3", mpn:"TPS54331", pinNames:{1:"VIN",3:"VOUT"}}, specs:{estSource:true},
+     pads:[pad("1","+5V",0),pad("3","VDD_CORE",4)]},
+    {ref:"U1", comp:{ref:"U1", pinNames:{}}, specs:{estCharge:true,courant:0.8}, pads:[pad("1","VDD_CORE",20)]}]};
+  const g=simDCGroupeIpc(ctx,"+5V",new Set());
+  if(g.charges.length!==1||Math.abs(g.charges[0].valeur-0.8)>1e-9)
+    throw new Error("0,8 A attendus : "+JSON.stringify(g.charges.map(b=>[b.nom,b.valeur]))+" "+g.notes.join(" / "));
+  if(!g.notes.some(t=>/tension de sortie inconnue/.test(t)))throw new Error("à dire dans une note : "+g.notes);
+});
+
+T("chute DC, visionneuse : une pastille étroite injecte sur sa vraie boîte",()=>{
+  dcCarteIpc();
+  dcBorneIpc("source",10,20);dcBorneIpc("charge",50,20);
+  if(SIM_IPC.dcBornes().length!==2)throw new Error("deux bornes attendues");
+  const garde=V.modele.formes;
+  try{
+    V.modele.formes=Object.assign({},garde,{ETROITE:{t:"RECTCENTER",w:0.3,h:1.5}});
+    const b=SIM_IPC.dcBornes()[1];
+    b.d=1.5; b.q={forme:"ETROITE", x:b.x, y:b.y, rot:0, mir:0, d:1.5};
+    const o=SIM_IPC.cuivreDC().sources[0].boite;
+    if(Math.abs(o[2]-o[0]-0.3)>1e-9||Math.abs(o[3]-o[1]-1.5)>1e-9)throw new Error("0,3 × 1,5 attendu : "+o);
+  }finally{V.modele.formes=garde;SIM_IPC.dcOublier();}
 });
 
 TA("chute DC, visionneuse : la masse rend le courant par les broches du composant",async()=>{
