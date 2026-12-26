@@ -94,7 +94,11 @@ function pnlInfos(){
     +l("Dimensions",mdlNb(b.x2-b.x1)+" × "+mdlNb(b.y2-b.y1)+" "+V.unite)
     +l("Épaisseur",m.epaisseur?mdlMes(m.epaisseur):"—")
     +l("Origine",mdlNb(b.x1)+" ; "+mdlNb(b.y1))
+    +(m.origine?l("Lu depuis",esc(m.origine)):"")
     +"</table>";
+  /* ce que la lecture d'un Gerber ou d'un ODB++ a deviné, approché ou laissé (14-gerber.js) */
+  if(Array.isArray(m.avertissements)&&m.avertissements.length)
+    h+="<h3>À savoir</h3><ul>"+m.avertissements.map(a=>"<li>"+esc(a)+"</li>").join("")+"</ul>";
 
   h+="<h3>Contenu</h3><table>"
     +l("Composants",mdlEntier(s.composants))

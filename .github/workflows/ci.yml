@@ -156,6 +156,8 @@ jobs:
           # même règle : un essai « sauté » faute d'export à relire est un échec ici
           node visionneuse-ipc2581/test/harness-sim.js | tee /tmp/banc-visionneuse.log
           if grep -n "(sauté" /tmp/banc-visionneuse.log; then exit 1; fi
+          # Gerber, ODB++, comparaison, mesure ; relit les Gerber de l'éditeur assemblé plus haut
+          node visionneuse-ipc2581/test/banc-gerber.js
 
       - name: Éditeur schématique — assemblage puis banc d'essai
         run: |

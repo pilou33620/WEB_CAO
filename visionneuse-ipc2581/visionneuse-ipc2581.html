@@ -28,7 +28,7 @@
     <button class="tb" id="bProfil" data-cao-profil title="Utilisateur : panneaux, réglages et derniers documents lui appartiennent">👤 …</button>
     <button class="tb tb-tactile-indicator" id="bTactileToggle" title="Mode tactile (iPad / tablette)"><span class="tactile-dot"></span> 📱 Tactile</button>
     <div class="sep"></div>
-    <button class="tb on" id="bOuvrir" title="Choisir un fichier IPC-2581 (.xml, .cvg) ou son archive .zip">📂 Ouvrir un fichier…</button>
+    <button class="tb on" id="bOuvrir" title="Choisir un IPC-2581 (.xml, .cvg, .zip), des Gerber et leurs perçages (en vrac ou en .zip), ou un ODB++ (.tgz, .tar, .zip)">📂 Ouvrir un fichier…</button>
     <button class="tb" id="bJson" title="Enregistrer le modèle traduit : il se rouvre ici sans serveur">Exporter .json</button>
     <button class="tb" id="bPng" title="Image de ce qui est affiché">Exporter .png</button>
     <button class="tb" id="bMeca" title="Dossier pour concevoir le boîtier : plan mécanique coté (PDF), données pour une IA (JSON), carte en 3D (STEP)">Dossier méca</button>
@@ -44,7 +44,8 @@
     <button class="tb" id="bRefs" title="Afficher les repères des composants">Repères <kbd>R</kbd></button>
     <button class="tb" id="bTrous" title="Afficher les perçages">Perçages <kbd>D</kbd></button>
     <button class="tb" id="bPlans" title="Afficher les plans de cuivre">Plans <kbd>P</kbd></button>
-    <button class="tb" id="bMesure" title="Mesurer une distance : un clic au départ, un clic à l'arrivée (accroche au centre des pastilles et perçages)">📏 Mesurer <kbd>M</kbd></button>
+    <button class="tb" id="bMesure" title="Mesurer une distance : un clic au départ, un clic à l'arrivée (accroche au centre des pastilles et perçages, aux bords du cuivre et de la carte, et à la perpendiculaire)">📏 Mesurer <kbd>M</kbd></button>
+    <button class="tb" id="bCmp" title="Comparer avec une autre version de la carte : rouge retiré, vert ajouté, et la liste des perçages, composants et couches qui changent">⇄ Comparer…</button>
     <button class="tb" id="bDrc" title="Contrôle DRC avec les règles de l'éditeur PCB (isolations, bord, angles aigus, perçages, îlots…) : la carte est confiée à l'éditeur en arrière-plan">✔ DRC</button>
     <button class="tb" id="bClasserNets" title="Classifier les nets (PWR, GND, Signal) et configurer les préréglages de simulation">⚡ Nets (PWR/GND/Sig)</button>
     <div class="sep"></div>
@@ -66,16 +67,18 @@
            celle qu'il faut faire. -->
       <div id="accueil">
         <div class="vide">
-          <h2>Ouvrir une carte IPC-2581</h2>
+          <h2>Ouvrir une carte</h2>
           <p>IPC-2581 est le format d'échange qui décrit une carte entière —
              empilage, cuivre, perçages, composants — dans un seul fichier XML.
-             C'est ce que livre un fabricant, et ce que cet outil affiche.</p>
+             Les Gerber et l'ODB++ s'ouvrent aussi, sans serveur : déposez
+             l'archive, ou tous les fichiers ensemble.</p>
           <div class="depot" id="depot">
-            <b>Déposez le fichier ici</b>
+            <b>Déposez le ou les fichiers ici</b>
             <small>… ou cliquez pour le choisir.<br>
-              Formats acceptés : <code>.xml</code>, <code>.cvg</code>,
-              l'archive <code>.zip</code> qui en contient un, et le
-              <code>.json</code> déjà exporté depuis cette page.</small>
+              IPC-2581 : <code>.xml</code>, <code>.cvg</code> ou <code>.zip</code>.
+              Gerber et perçages : <code>.zip</code>, ou les fichiers en vrac.
+              ODB++ : <code>.tgz</code>, <code>.tar</code> ou <code>.zip</code>.
+              Et le <code>.json</code> déjà exporté depuis cette page.</small>
             <button class="tb on" id="bOuvrir2">📂 Choisir un fichier…</button>
             <span class="err" id="depotErr"></span>
           </div>
@@ -95,7 +98,9 @@
   <div class="dock" id="dockR"></div>
 </main>
 
-<input type="file" id="fichier" accept=".xml,.cvg,.ipc,.ipc2581,.zip,.json" hidden>
+<!-- pas de liste d'extensions : chaque logiciel nomme ses Gerber à sa façon (.gtl, .g2, .cmp…) -->
+<input type="file" id="fichier" multiple hidden>
+<input type="file" id="fichierCmp" multiple hidden>
 
 <div id="pnlStore" hidden>
   <section class="pnl" data-pnl="couches" data-title="Couches">
@@ -343,6 +348,12 @@
 <script src="js/09-fiche-mesure.js"></script>
 <script src="js/10-plans.js"></script>
 <script src="js/12-drc.js"></script>
+<script src="../commun/composants-lib.js"></script>
+<script src="../commun/kicad.js"></script>
+<script src="../commun/vendor/visualgerber.js"></script>
+<script src="../editeur-pcb/js/35-ipc2581-export.js"></script>
+<script src="js/14-gerber.js"></script>
+<script src="js/15-comparaison.js"></script>
 <script src="../commun/transfert.js"></script>
 <script src="js/13-transfert.js"></script>
 <script src="../commun/workspace.js"></script>

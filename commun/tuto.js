@@ -150,9 +150,9 @@
     ],
     ipc2581:[
       {titre:"Bienvenue dans la visionneuse IPC-2581",
-       texte:"Pour ouvrir la carte que livre le fabricant (.xml, .cvg, .zip) : couches, empilage, nets, composants, et simulation SI/PI. La lecture se fait sur le serveur."},
+       texte:"Pour ouvrir la carte que livre le fabricant (IPC-2581, Gerber ou ODB++) : couches, empilage, nets, composants, et simulation SI/PI. <b>Comparer</b> montre ce qui change entre deux versions."},
       {sel:"#depot",titre:"Ouvrir une carte",
-       texte:"Glissez le fichier ici ou cliquez sur <b>Ouvrir</b>. Un .json exporté d'ici se rouvre même sans serveur."},
+       texte:"Glissez le ou les fichiers ici, ou cliquez sur <b>Ouvrir</b>. Seul l'IPC-2581 a besoin du serveur."},
       {sel:'[data-pnl="couches"]',titre:"Couches",
        texte:"Cocher, décocher, <b>Cuivre seul</b> : on regarde une couche à la fois."},
       {sel:'[data-pnl="carte"]',titre:"La carte",

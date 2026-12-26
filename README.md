@@ -75,7 +75,7 @@ En mode réseau, la connexion est **chiffrée (HTTPS)** quand la commande `opens
 | **Éditeur PCB** | Routage *Push & Shove*, paires différentielles, vias borgnes/enterrés, DRC temps réel, profils fabricants, placement assisté, synchro schéma → PCB, gestionnaire de contraintes, plans de fabrication et d'assemblage (Draftsman) | Non¹ | [Guide](editeur-pcb/README.md) |
 | **Gestion LIB** | Catalogue `LIB_composants.csv`, éditeurs d'empreintes et de symboles, modèles SPICE et Touchstone (« 📎 Lier un fichier » dans la fiche d'une référence), import JLCPCB / LCSC | Oui | — |
 | **Recherche de composants** | Stocks et prix JLCPCB via [pcbparts.dev](https://pcbparts.dev/), équivalences, empreintes KiCad, datasheets | Oui | [Guide](recherche-composants/README.md) |
-| **Visionneuse IPC-2581** | Carte livrée par le fabricant : couches, empilage, nets, mesures et simulation SI/PI | Oui | [Guide](visionneuse-ipc2581/README.md) |
+| **Visionneuse IPC-2581** | Carte livrée par le fabricant (IPC-2581, Gerber, ODB++) : comparaison de versions, couches, empilage, nets, mesures et simulation SI/PI | Oui | [Guide](visionneuse-ipc2581/README.md) |
 
 ¹ La simulation, elle, passe par le serveur.
 
@@ -184,6 +184,7 @@ node editeur-pcb/test/harness.js paires   # une seule famille d'essais (editeur-
 cargo run -p outils --bin build-monofichier -- editeur-schematique && node editeur-schematique/test/harness.js
 cargo test -p outils --test banc_ruban -- --ignored --nocapture   # le ruban des deux éditeurs, dans Chromium s'il est installé
 node visionneuse-ipc2581/test/harness-sim.js
+node visionneuse-ipc2581/test/banc-gerber.js   # lecture Gerber / ODB++, comparaison, mesure bord à bord
 node gestion-lib/test/banc-catalogue.js
 cargo test --workspace      # solveurs, serveur, outils ; `cargo test -p ligne_mom` pour un seul
 cargo test -p outils --test banc_synoptique -- --ignored --nocapture   # (SYNOPTIQUE_CAPTURES=1 : captures) synoptique de chaque schématique de PROJETS/CAO (Chromium)

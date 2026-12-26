@@ -157,6 +157,13 @@ function peindre(c,dpr,W,H){
   c.setTransform(1,0,0,1,0,0);
   c.fillStyle=FOND; c.fillRect(0,0,W,H);
   if(!V.modele)return;
+  /* deux cartes comparées (15-comparaison.js) : l'image des écarts, la mesure, l'échelle, rien d'autre */
+  if(typeof cmpTrace==="function"&&cmpTrace(c,dpr,W,H)){
+    if(typeof peindreMesure==="function")peindreMesure(c,dpr);
+    c.setTransform(1,0,0,1,0,0);
+    peindreEchelle(c,dpr,W,H);
+    return;
+  }
 
   /* Le substrat : la carte a une surface, et la voir aide à situer le reste.
      Sans profil dans le fichier, on ne l'invente pas. */
@@ -243,13 +250,14 @@ function poserTrait(c,cle,min){
   c.lineWidth=Math.max(+w||0,min);
 }
 
-function peindreCouche(c,dpr,couche){
+/* `opaque` : la comparaison soustrait des images, un plan à demi transparent n'effacerait qu'à moitié */
+function peindreCouche(c,dpr,couche,opaque){
   poserMonde(c,dpr);
   const min=1/V.vue.scale;                   // un trait ne descend pas sous 1 px
 
   if(V.aff.plans&&couche.chemins.plans){
     c.fillStyle=couche.couleur;
-    c.globalAlpha=0.55;                      // un plan reste un fond : on doit
+    c.globalAlpha=opaque?1:0.55;             // un plan reste un fond : on doit
                                              // voir les pistes qui le croisent
     /* UN REMPLISSAGE PAR CONTOUR, et c'est ce qui rend le dessin juste :
        evenodd est un OU EXCLUSIF, pas une union. Tous les contours dans un

@@ -99,11 +99,12 @@ function moPoids(n){
   return (n/1048576).toFixed(1).replace(".",",")+" Mo";
 }
 
-/* Le geste complet : un fichier choisi ou déposé -> un modèle.
-   C'est l'extension qui tranche, et elle seule : un .json vient d'ici, tout le
-   reste part au parseur. */
-async function apiCharger(fichier){
-  return /\.json$/i.test(fichier.name)
-    ? apiLireJson(fichier)
-    : apiImporter(fichier);
+/* Le geste complet : des fichiers choisis ou déposés -> un modèle. Un .json vient
+   d'ici, un IPC-2581 part au parseur ; le reste — archives, Gerber en vrac,
+   ODB++ — est regardé ici (14-gerber.js), qui rend null devant un IPC-2581 zippé. */
+async function apiCharger(fichiers){
+  const f=fichiers[0];
+  if(fichiers.length===1&&/\.json$/i.test(f.name))return apiLireJson(f);
+  if(fichiers.length===1&&/\.(xml|cvg|ipc|ipc2581)$/i.test(f.name))return apiImporter(f);
+  return (await grbOuvrir(fichiers))||apiImporter(f);
 }

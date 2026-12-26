@@ -99,7 +99,8 @@ function erreur(msg){
   hint(V.modele?("Échec : "+String(msg).split(/\r?\n/)[0]):"Échec de l'ouverture.");
 }
 
-async function charger(fichier){
+async function charger(fichiers){
+  const fichier=fichiers&&fichiers[0];
   if(!fichier)return;
   erreur("");
   /* Le fichier est envoyé au serveur et parsé là-bas : quelques secondes sur
@@ -107,11 +108,13 @@ async function charger(fichier){
   attente(true,"Lecture de "+fichier.name+"…",
           /\.json$/i.test(fichier.name)
             ? "relecture d'un modèle déjà traduit"
-            : "le parseur travaille sur le serveur");
+            : /\.(xml|cvg|ipc|ipc2581)$/i.test(fichier.name)
+              ? "le parseur travaille sur le serveur"
+              : fichiers.length+" fichier(s) à lire");
   hint("Lecture de "+fichier.name+"…");
   try{
-    const modele=await apiCharger(fichier);
-    poser(modele,fichier.name);
+    const modele=await apiCharger(fichiers);
+    poser(modele,modele.origine?modele.fichier:fichier.name);
     let dit="« "+V.fichier+" » ouvert : "+mdlEntier(modele.stats.composants)
       +" composant(s), "+mdlEntier(modele.stats.pistes)+" piste(s).";
     /* Ce qui manque à l'empilage se dit ici, à l'ouverture : c'est le moment
@@ -122,7 +125,10 @@ async function charger(fichier){
       dit+=" Empilage incomplet ("+(man.total||"aucun plan de référence")
         +(man.total?" valeur(s) absente(s)":"")
         +") : complétez-le dans « La carte » pour l'impédance.";
+    const av=(modele.avertissements||[]).length;
+    if(av)dit+=" "+av+" remarque(s) de lecture dans « La carte ».";
     hint(dit);
+    fit();                    // un message sur deux lignes rétrécit la vue : la carte s'y recadre
     if(typeof profNoterDocument==="function")profNoterDocument(PREF,fichier.name);
     if(V.modele&&V.modele.nets&&V.modele.nets.length>0&&typeof ouvrirModalNets==="function"){
       ouvrirModalNets();
@@ -138,6 +144,7 @@ async function charger(fichier){
 /* Ce que fait un modèle une fois arrivé : il devient la carte affichée. Le
    même chemin sert à l'ouverture d'un fichier et à la reprise de session. */
 function poser(modele,nom,vue){
+  if(typeof cmpFermer==="function")cmpFermer();   // une autre carte : la comparaison ne tient plus
   /* Les valeurs d'empilage saisies d'abord : mdlCharger() dresse l'empilage de
      calcul en s'en servant. */
   prefSurcharges();
@@ -252,7 +259,8 @@ function exportPng(){
     if(e.target.tagName!=="BUTTON")ouvrir();
   };
   champ.addEventListener("change",function(){
-    if(champ.files&&champ.files[0])charger(champ.files[0]);
+    const L=[...(champ.files||[])];       // copié : vider le champ vide aussi sa liste
+    if(L.length)charger(L);
     champ.value="";                       // rouvrir le même fichier reste possible
   });
 
@@ -268,8 +276,8 @@ function exportPng(){
   });
   document.addEventListener("drop",function(e){
     e.preventDefault(); survol(false);
-    const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
-    if(f)charger(f);
+    const L=[...((e.dataTransfer&&e.dataTransfer.files)||[])];
+    if(L.length)charger(L);
   });
 
   document.getElementById("bJson").onclick=exportJson;

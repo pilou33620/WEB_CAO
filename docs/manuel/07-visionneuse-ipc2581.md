@@ -1,11 +1,12 @@
 # Visionneuse IPC-2581
 
 La Visionneuse IPC-2581 ouvre une carte livrée au format IPC-2581 (un seul fichier XML : empilage, cuivre, plans, perçages, composants, nets) et l'affiche couche par couche. Elle ne modifie rien : ce n'est pas un éditeur, et le fichier d'origine n'est jamais touché.
-La lecture du fichier se fait par le parseur du serveur (`/api/ipc2581`) ; une fois le modèle reçu, tout se passe dans le navigateur. Le modèle traduit s'exporte en `.json` et se rouvre sans serveur.
+Elle ouvre aussi un dossier de **Gerber** avec ses perçages, et une archive **ODB++**.
+La lecture d'un IPC-2581 se fait par le parseur du serveur (`/api/ipc2581`), celle des Gerber et de l'ODB++ dans le navigateur ; une fois le modèle reçu, tout se passe dans le navigateur. Le modèle traduit s'exporte en `.json` et se rouvre sans serveur.
 À partir de la carte lue, la visionneuse sert aussi à mesurer, à classer les nets, à produire des dossiers PDF et STEP (mécanique, plans, fiche de mesure, carte en 3D) et à lancer les simulations du panneau « Simulation EM » ([chapitre 08](08-simulation-si.md), [09](09-simulation-pi-thermique-audit.md), [10](10-simulation-rf-em.md)).
 
 > [!NOTE]
-> La page a besoin du serveur (`demarrer_WEB_CAO`) pour lire un `.xml`, `.cvg`, `.ipc`, `.ipc2581` ou `.zip`. Ouverte en double-clic (`file://`), elle ne peut relire qu'un `.json` déjà exporté de cette page.
+> La page a besoin du serveur (`demarrer_WEB_CAO`) pour lire un `.xml`, `.cvg`, `.ipc`, `.ipc2581` ou `.zip`. Ouverte en double-clic (`file://`), elle lit les Gerber, l'ODB++ et un `.json` déjà exporté de cette page.
 
 ## Guide par tâche
 
@@ -13,9 +14,15 @@ La lecture du fichier se fait par le parseur du serveur (`/api/ipc2581`) ; une f
 
 1. Lancer le serveur (`demarrer_WEB_CAO`), puis ouvrir « Visionneuse IPC-2581 » depuis l'[accueil](01-accueil-projets-tactile.md).
 2. Cliquer **📂 Ouvrir un fichier…** (ou **📂 Choisir un fichier…** sur l'écran d'accueil de la page), appuyer sur `O`, ou déposer le fichier n'importe où sur la page.
-3. Formats acceptés : `.xml`, `.cvg`, `.ipc`, `.ipc2581`, l'archive `.zip` qui en contient un, et le `.json` exporté depuis cette page.
+3. Formats acceptés :
+   - IPC-2581 : `.xml`, `.cvg`, `.ipc`, `.ipc2581`, ou l'archive `.zip` qui en contient un ;
+   - Gerber RS-274X et perçages Excellon : l'archive `.zip`, ou tous les fichiers choisis ou déposés ensemble, avec le fichier de pose (`.csv`) si vous l'avez ;
+   - ODB++ : `.tgz`, `.tar` ou `.zip` ;
+   - le `.json` exporté depuis cette page.
 4. Attendre l'écran « Lecture de … » : le pied de page annonce ensuite « … ouvert : N composant(s), N piste(s) », et signale un empilage incomplet s'il y en a un.
 5. Si le fichier contient des nets, la fenêtre de classification des nets s'ouvre d'elle-même : la valider (**✓ Valider et appliquer les préréglages**) ou cliquer **Passer**.
+
+Pour des Gerber ou un ODB++, le rôle de chaque fichier est lu dans ses attributs X2, sinon deviné d'après son nom. Ce qui a été deviné, approché ou laissé de côté est écrit dans le panneau **La carte**, sous « À savoir ». Exemple : « ordre des couches internes déduit des noms de fichiers ».
 
 En cas d'échec, le message du serveur s'affiche sur l'écran d'accueil de la page (fichier trop grand, XML tronqué, archive sans IPC-2581, serveur injoignable) ; si une carte est déjà ouverte, seule la première ligne du message paraît dans le pied de page (« Échec : … »). À l'arrivée sur la page, sans carte reprise, le serveur est sondé tout de suite : son absence est dite avant même le choix d'un fichier.
 
@@ -53,7 +60,20 @@ La carte lue suit d'un outil à l'autre : en revenant d'un autre outil, elle est
 1. Appuyer sur `M` (ou **📏 Mesurer**).
 2. Cliquer le point de départ, puis le point d'arrivée : la distance et les écarts ΔX / ΔY s'affichent dans l'unité du fichier. Un troisième clic recommence.
 3. Viser une pastille ou un perçage : le point s'accroche à son centre (entraxe réel entre deux vias).
-4. `Échap` ou `M` range la règle. Glisser déplace toujours la carte.
+4. Viser un bord (piste, pastille, perçage, plan, contour de la carte) : le point s'accroche au bord. Le second point préfère le pied de la perpendiculaire tirée du premier : la mesure dit alors « ⟂ bord ». Exemple, l'isolement entre deux pistes parallèles : cliquer le bord de l'une, puis le bord d'en face.
+5. `Échap` ou `M` range la règle. Glisser déplace toujours la carte.
+
+L'accroche ne voit que ce qui est affiché : masquer une couche, ou la nature « Plans », la retire de la mesure.
+
+### Je veux comparer deux versions d'une carte
+
+1. Ouvrir l'ancienne version.
+2. Cliquer **⇄ Comparer…** et choisir la nouvelle, dans n'importe quel format accepté. Exemple : l'IPC-2581 d'un côté, les Gerber de l'autre.
+3. Lire l'image : **rouge**, ce qui a disparu ; **vert**, ce qui est nouveau ; **gris**, ce qui est commun. Le panneau **Couches** choisit toujours ce qu'on regarde.
+4. Lire la fenêtre **Comparaison** : perçages et composants retirés, ajoutés, déplacés ou changés, puis le nombre d'objets différents par couche. Un clic sur une ligne y mène.
+5. **✕**, ou de nouveau **⇄ Comparer…**, quitte la comparaison.
+
+Une nouvelle version dont l'origine a bougé est recalée sur les perçages, et le décalage est écrit dans la fenêtre. Entre deux logiciels, les listes par couche comptent des objets, pas du cuivre : deux dessins identiques peuvent y différer (un plan tracé en traits d'un côté, en surface de l'autre). C'est l'image qui tranche.
 
 ### Je veux compléter l'empilage avant de lire une impédance
 
@@ -139,7 +159,7 @@ La vidéo est la même que celle de l'éditeur PCB : voir [Éditeur PCB : fabric
 | 📚 Gestion LIB | | Ouvre la gestion des bibliothèques ([chapitre 05](05-gestion-lib.md)) | |
 | 👤 … | | Profil d'utilisateur : panneaux, réglages et derniers documents lui appartiennent | |
 | 📱 Tactile | | Bascule le mode tactile ([chapitre 01](01-accueil-projets-tactile.md)) | |
-| 📂 Ouvrir un fichier… | `O` | Choisit un fichier IPC-2581 (`.xml`, `.cvg`, archive `.zip`) ou un `.json` exporté | Serveur requis sauf pour un `.json` |
+| 📂 Ouvrir un fichier… | `O` | Choisit un IPC-2581, des Gerber et leurs perçages, un ODB++ ou un `.json` exporté | Serveur requis pour l'IPC-2581 seulement |
 | Exporter .json | `Ctrl`+`S` | Enregistre le modèle traduit ; avec un dossier de projet, le range dans le projet | Au-delà de 16 Mo, la voie projet est refusée et le téléchargement prend le relais, en le disant |
 | ☁ Enregistrer (projet + GitHub) | `Ctrl`+`S` | Remplace « Exporter .json » quand la page est lancée par WEB_SUITE : range la carte dans PROJETS puis l'envoie sur GitHub | N'existe que sous WEB_SUITE ; jamais de repli en téléchargement : si l'écriture est refusée, rien n'est enregistré et le pied de page le dit |
 | Exporter .png | | Image de ce qui est affiché, rendue à 2x | Aucune carte ouverte : rien |
@@ -153,6 +173,7 @@ La vidéo est la même que celle de l'éditeur PCB : voir [Éditeur PCB : fabric
 | Perçages | `D` | Affiche ou masque les perçages | |
 | Plans | `P` | Affiche ou masque les plans de cuivre | |
 | 📏 Mesurer | `M` | Arme la règle (voir « Je veux mesurer une distance ») | La mesure n'est pas conservée |
+| ⇄ Comparer… | | Compare la carte ouverte à une autre version (voir « Je veux comparer deux versions d'une carte ») | Un écart de moins d'un pixel n'apparaît à l'image qu'en zoomant |
 | ⚡ Nets (PWR/GND/Sig) | | Ouvre la fenêtre de classification des nets | Nécessite une carte avec des nets |
 | Simulation EM… | | Ouvre (et déplie) les panneaux Simulation EM et Résultats | Le calcul a lieu sur le serveur |
 | Espace de travail ▾ | | Menu des panneaux (voir plus bas) | |
@@ -368,7 +389,11 @@ Disposition d'usine : Couches à gauche ; La carte et Sélection à droite ; Com
 
 ## Limites connues
 
-- **Serveur requis** pour tout sauf un `.json` exporté. La taille maximale d'un fichier est annoncée par le serveur (192 Mo dans `web_cao`) ; au-delà, l'ouverture est refusée.
+- **Gerber** : le format ne porte ni épaisseur, ni diélectrique, et souvent ni net ni composant. Les simulations demandent alors l'empilage à la main, et celles qui partent d'un net ne sont pas possibles. Le vieux RS-274D (ouvertures dans un fichier à part) n'est pas lu. Un bord de carte mal fermé reste dessiné en traits.
+- **ODB++** : première étape (« step ») du projet seulement ; un perçage borgne ou enterré est montré traversant, et c'est dit.
+- **Composants d'un fichier de pose** : leur cadre est estimé d'après le nom du boîtier.
+- **Une archive qui contient à la fois un IPC-2581 et des Gerber** ouvre l'IPC-2581.
+- **Serveur requis** pour lire un IPC-2581. La taille maximale d'un fichier est annoncée par le serveur (192 Mo dans `web_cao`) ; au-delà, l'ouverture est refusée.
 - **Un modèle traduit pèse lourd** (de l'ordre de 8 Mo pour une 4 couches moyenne). La voie « projet » plafonne à 16 Mo ; au-delà, l'export bascule en téléchargement.
 - **Contour d'un boîtier** : dessiné seulement si le fichier le donne (`<Package><Outline>`) ; sinon cadre en tirets, estimé à partir des pastilles (un connecteur à une seule rangée apparaît comme une bande).
 - **Hauteur des textes** : celle de la boîte du texte, sinon de sa taille de police, sinon 1,2 mm ; la police est celle de l'écran, pas celle du fichier.

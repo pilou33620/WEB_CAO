@@ -33,11 +33,14 @@ function pos(e){
    --------------------------------------------------------------------------
    M arme la règle : un clic pose le départ, le curseur tire le trait, un
    second clic le fige, un troisième recommence. Glisser déplace toujours la
-   carte. Un point posé sur une pastille ou un perçage s'accroche à son
-   centre : c'est l'entraxe qu'on mesure entre deux vias, pas l'endroit où le
-   doigt est tombé. Échap ou M range la règle.
+   carte. Un point s'accroche au plus proche du curseur : le centre d'une
+   pastille ou d'un perçage (l'entraxe de deux vias), ou le bord de ce qui est
+   affiché — piste, pastille, perçage, plan, contour de carte. Le second point
+   préfère, sur ce bord, le pied de la perpendiculaire tirée du premier : c'est
+   l'isolement, le plus court chemin. Échap ou M range la règle.
    ========================================================================== */
 let MESURE=null;               // null, ou {a,b,fixe} en coordonnées monde
+const ACCROCHE_PX=8;           // portée de l'accroche aux bords, en pixels
 
 function mesurer(on){
   MESURE=(on===undefined?!MESURE:on)?{a:null,b:null,fixe:false}:null;
@@ -46,13 +49,124 @@ function mesurer(on){
   hint(MESURE?"Mesure : cliquer le point de départ":"");
   dessiner();
 }
-function mesurePoint(w){
-  const s=designer(w.x,w.y);
-  return (s&&(s.type==="pad"||s.type==="percage"))?{x:s.x,y:s.y}:{x:w.x,y:w.y};
+function mesurePoint(w,a){
+  const s=designer(w.x,w.y), e=bordProche(w,ACCROCHE_PX/V.vue.scale,a);
+  if(s&&(s.type==="pad"||s.type==="percage")&&(!e||Math.hypot(s.x-w.x,s.y-w.y)<=e.d))
+    return {x:s.x,y:s.y,quoi:"centre"};
+  return e?{x:e.x,y:e.y,quoi:e.perp?"⟂ bord":"bord"}:{x:w.x,y:w.y,quoi:""};
+}
+/* Le bord d'une pastille posée, en polygones plats au repère de la carte ; ou un
+   rayon, si elle est ronde (ou de forme inconnue, donc dessinée ronde). */
+function padBord(q){
+  const f=V.modele.formes[q.forme], u=V.modele.formesuser[q.forme];
+  if((!f&&!(u&&u.plans&&u.plans.length))||(f&&f.t==="CIRCLE"))return {rayon:(f&&f.d||q.d||0)/2,polys:[]};
+  let L=[];
+  if(!f)for(const g of u.plans)L.push(g.o,...(g.t||[]));
+  else if(f.t==="POLYGON")L=[f.p||[]];
+  else{
+    // rectangle, aux coins arrondis (`mdlForme` rend le chanfrein de même)
+    const w=(f.w||0)/2, h=(f.h||0)/2, r=Math.min(w,h,f.t==="OVAL"?Infinity:f.t==="RECTROUND"?f.r||0:f.t==="RECTCHAM"?f.ch||0:0), P=[];
+    [[1,1],[-1,1],[-1,-1],[1,-1]].forEach(function(s,i){
+      for(let k=0;k<=(r>0?8:0);k++){
+        const a=(i+k/8)*Math.PI/2;
+        P.push(s[0]*(w-r)+(r>0?r*Math.cos(a):0),s[1]*(h-r)+(r>0?r*Math.sin(a):0));
+      }
+    });
+    L=[P];
+  }
+  return {rayon:0,polys:L.map(function(p){
+    const o=[];
+    for(let i=0;i+1<p.length;i+=2){const m=mdlPlacer(p[i],p[i+1],q.x,q.y,q.rot,q.mir);o.push(m.x,m.y);}
+    return o;
+  })};
+}
+/* Le point de bord affiché le plus proche de w, à moins de `tol` : {x,y,d,perp}.
+   `a` : le départ de la mesure, pour le pied de la perpendiculaire.
+   shortcut: chaque objet compte pour lui-même, le bout d'une piste caché sous sa
+   pastille accroche aussi ; à fondre par net si cela gêne. */
+function bordProche(w,tol,a){
+  let m=null;
+  const voir=function(x,y,suite){
+    const d=Math.hypot(x-w.x,y-w.y);
+    if(d<=tol&&(!m||d<m.d))m={x:x,y:y,d:d,suite:suite};
+  };
+  const pied=function(p,x1,y1,x2,y2){       // projeté sur la droite, t de 0 à 1 sur le segment
+    const dx=x2-x1, dy=y2-y1, l2=dx*dx+dy*dy;
+    return l2>0?((p.x-x1)*dx+(p.y-y1)*dy)/l2:0;
+  };
+  const seg=function(x1,y1,x2,y2){
+    const t=Math.max(0,Math.min(1,pied(w,x1,y1,x2,y2)));
+    voir(x1+t*(x2-x1),y1+t*(y2-y1),function(){
+      const s=pied(a,x1,y1,x2,y2);
+      return s>=0&&s<=1?[[x1+s*(x2-x1),y1+s*(y2-y1)]]:[];
+    });
+  };
+  /* `ok` : la part du cercle qui existe (un bout de piste, un arc) */
+  const cercle=function(cx,cy,r,ok){
+    const l=Math.hypot(w.x-cx,w.y-cy);
+    if(!(l>0)||!(r>0)||Math.abs(l-r)>tol)return;
+    const x=cx+(w.x-cx)*r/l, y=cy+(w.y-cy)*r/l;
+    if(ok&&!ok(x,y))return;
+    voir(x,y,function(){
+      const q=Math.hypot(a.x-cx,a.y-cy);
+      return q>0?[1,-1].map(k=>[cx+k*(a.x-cx)*r/q,cy+k*(a.y-cy)*r/q]).filter(p=>!ok||ok(p[0],p[1])):[];
+    });
+  };
+  const poly=function(p){
+    for(let i=0,j=p.length-2;i+1<p.length;j=i,i+=2)seg(p[j],p[j+1],p[i],p[i+1]);
+  };
+  /* un trait épais : ses deux flancs, et un demi-cercle à chaque bout libre */
+  const trait=function(x1,y1,x2,y2,r,debut,fin){
+    const l=Math.hypot(x2-x1,y2-y1);
+    if(!(l>0))return;
+    const ux=(x2-x1)/l, uy=(y2-y1)/l;
+    for(const k of [r,-r])seg(x1-uy*k,y1+ux*k,x2-uy*k,y2+ux*k);
+    if(debut)cercle(x1,y1,r,(x,y)=>(x-x1)*ux+(y-y1)*uy<=0);
+    if(fin)cercle(x2,y2,r,(x,y)=>(x-x2)*ux+(y-y2)*uy>=0);
+  };
+  const loin=b=>w.x<b.x1-tol||w.x>b.x2+tol||w.y<b.y1-tol||w.y>b.y2+tol;
+
+  for(const c of V.couches){
+    if(!c.visible)continue;
+    if(V.aff.pistes)for(const t of c.pistes){
+      if(loin(boitePiste(t)))continue;
+      for(let i=0,p=t.p;i+3<p.length;i+=2)trait(p[i],p[i+1],p[i+2],p[i+3],(t.w||0)/2,i===0,i+5>p.length);
+    }
+    if(V.aff.pistes)for(const t of c.arcs){
+      if(!t.s||!t.e||!t.m)continue;
+      const g=mdlArc(t), deux=2*Math.PI, ouvert=mdlArcAngle(g);
+      const ok=(x,y)=>{const th=Math.atan2(y-g.cy,x-g.cx);return ((((g.h?g.d-th:th-g.d)%deux)+deux)%deux)<=ouvert;};
+      cercle(g.cx,g.cy,g.r+(t.w||0)/2,ok); cercle(g.cx,g.cy,g.r-(t.w||0)/2,ok);
+    }
+    if(V.aff.pads)for(const q of c.pads){
+      const r=(q.d||0)+tol;
+      if(Math.abs(q.x-w.x)>r||Math.abs(q.y-w.y)>r)continue;
+      const b=padBord(q);
+      if(b.rayon)cercle(q.x,q.y,b.rayon);
+      b.polys.forEach(poly);
+    }
+    if(V.aff.plans)for(const g of c.plans)
+      if(!loin(mdlBoitePlan(g)))for(const ct of g.g){poly(ct.o);(ct.t||[]).forEach(poly);}
+  }
+  if(V.aff.trous)for(const t of V.modele.percages){
+    const r=(t.d||0)/2, L=t.l>t.d?(t.l-t.d)/2:0;
+    if(Math.abs(t.x-w.x)>r+L+tol||Math.abs(t.y-w.y)>r+L+tol)continue;
+    if(!L){cercle(t.x,t.y,r);continue;}
+    const b=(t.r||0)*Math.PI/180, dx=L*Math.cos(b), dy=L*Math.sin(b);
+    trait(t.x-dx,t.y-dy,t.x+dx,t.y+dy,r,true,true);
+  }
+  const ct=V.aff.contour&&V.modele.contour;
+  if(ct&&ct.o){poly(ct.o);(ct.t||[]).forEach(poly);}
+  if(m&&a){
+    const p=m.suite().find(q=>Math.hypot(q[0]-w.x,q[1]-w.y)<=tol&&Math.hypot(q[0]-a.x,q[1]-a.y)>1e-9);
+    if(p)return {x:p[0],y:p[1],d:m.d,perp:true};
+  }
+  return m;
 }
 function mesureTexte(){
   const a=MESURE.a, b=MESURE.b, dx=b.x-a.x, dy=b.y-a.y;
-  return mdlMes(Math.hypot(dx,dy))+"  (ΔX "+mdlNb(dx)+"  ΔY "+mdlNb(dy)+")";
+  const q=(a.quoi||b.quoi)&&a!==b?"  "+(a.quoi||"libre")+" → "+(b.quoi||"libre"):"";
+  return mdlMes(Math.hypot(dx,dy))+"  (ΔX "+mdlNb(dx)+"  ΔY "+mdlNb(dy)+")"+q;
 }
 function peindreMesure(c,dpr){
   if(!MESURE||!MESURE.a||!MESURE.b)return;
@@ -345,7 +459,7 @@ cv.addEventListener("pointermove",function(e){
   document.getElementById("fPos").textContent=
     "X "+mdlNb(w.x)+"  Y "+mdlNb(w.y)+"  "+V.unite;
   if(MESURE&&MESURE.a&&!MESURE.fixe){
-    MESURE.b=mesurePoint(w); hint(mesureTexte()); redessiner(); return;
+    MESURE.b=mesurePoint(w,MESURE.a); hint(mesureTexte()); redessiner(); return;
   }
   /* LA SONDE DE LA CARTE DE CHALEUR, quand elle est affichée. Elle ne rend
      vrai que si l'on a changé de carreau : sans cela on redessinerait toute
@@ -376,7 +490,7 @@ function fin(e){
   const p=pos(e), w=s2w(p.x,p.y);
   if(MESURE){
     if(!MESURE.a||MESURE.fixe){MESURE.a=MESURE.b=mesurePoint(w);MESURE.fixe=false;}
-    else{MESURE.b=mesurePoint(w);MESURE.fixe=true;}
+    else{MESURE.b=mesurePoint(w,MESURE.a);MESURE.fixe=true;}
     hint(mesureTexte()); dessiner(); return;
   }
   /* DÉSIGNER UNE BORNE DE CHUTE CONTINUE. Le panneau de simulation arme

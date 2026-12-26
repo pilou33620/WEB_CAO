@@ -406,7 +406,8 @@ function mdlCouches(m){
     return {i:i,nom:nom,genre:genre,cuivre:genre==="cuivre",
             seq:e?e.seq:0, ep:e?e.ep:0, mat:e?e.mat:"", dk:e?e.dk:"", df:e?e.df:"",
             type:e?(e.type||""):"", empile:!!e,
-            visible:true, couleur:"#6ee0c0", airePlans:0,
+            /* un Gerber au rôle inconnu (14-gerber.js) : listé, mais masqué d'office */
+            visible:!(m.calques&&m.calques[nom]&&m.calques[nom].cache), couleur:"#6ee0c0", airePlans:0,
             pistes:[],arcs:[],plans:[],textes:[],pads:[],
             chemins:null, cpt:0};
   });
@@ -824,6 +825,8 @@ function mdlBoiteComp(comp){
     voir(p.x,p.y,(ps&&ps.pad?ps.pad:0.5)/2);
   }
   for(const p of (comp.pins||[]))voir(p.x,p.y,0.2);
+  /* un composant connu par le seul fichier de pose (14-gerber.js) : sa taille est estimée */
+  if(comp.taille)for(const i of [-1,1])for(const j of [-1,1])voir(i*comp.taille[0]/2,j*comp.taille[1]/2,0);
   const cp=comp.corps||[];
   for(let i=0;i+1<cp.length;i+=2)voir(cp[i],cp[i+1],0);
   if(!isFinite(x1)){                       // ni pastille ni broche connue

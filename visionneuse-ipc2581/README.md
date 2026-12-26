@@ -29,11 +29,12 @@ visionneuse-ipc2581/
 ├── visionneuse-ipc2581.html      structure de la page + ordre de chargement
 ├── css/
 │   └── visionneuse.css           thème « dashboard nocturne »
-├── js/                           13 modules (00 à 12), chargés dans l'ordre de la page (11 avant 09)
+├── js/                           15 modules (00 à 15, sans 13), chargés dans l'ordre de la page (11 avant 09)
 └── test/
     ├── carte-contre-percage.xml  carte d'essai du contre-perçage
     ├── harness-sim.js            banc d'essai de la simulation, sous Node
-    └── banc-drc.js               banc du DRC (traduction + runDrc de l'éditeur), sous Node
+    ├── banc-drc.js               banc du DRC (traduction + runDrc de l'éditeur), sous Node
+    └── banc-gerber.js            banc de la lecture Gerber / ODB++, de la comparaison et de la mesure
 ```
 
 Côté serveur, le lecteur est la caisse Rust `ipc2581` du dépôt web_suite (dépendance git de `rust/serveur`) :
@@ -88,19 +89,21 @@ et ceux du dossier partagé, identiques aux autres outils :
 | Fichier | Lignes | Rôle |
 |---|---:|---|
 | `js/00-espace-config.js` | 36 | `WS_CONFIG` : clé de stockage local et disposition d'usine des sept panneaux (Simulation EM et Résultats masqués) |
-| `js/01-api.js` | 109 | Sonde du serveur (l'origine qui sert la page, et elle seule), envoi du fichier à `/api/ipc2581`, relecture d'un `.json` déjà traduit |
+| `js/01-api.js` | 110 | Sonde du serveur (l'origine qui sert la page, et elle seule), envoi du fichier à `/api/ipc2581`, relecture d'un `.json` déjà traduit |
 | `ipc2581/src/json.rs` (web_suite) | | Traduction `IPCDesign` → dictionnaire JSON : couches et nets deviennent des index, les polygones des tableaux plats. Ouvre aussi les archives `.zip` |
 | `js/02-modele.js` | 1759 | Table des couches et couleurs, rangement par couche et par net, placement des pastilles, assemblage des `Path2D`, et la ligne de transmission (impédance, retard, capacité, self) |
-| `js/03-rendu.js` | 514 | Canevas : repère écran/monde, ordre de dessin, couches, perçages, textes, mise en évidence, règle d'échelle |
-| `js/04-interaction.js` | 513 | Déplacement, zoom, pincement à deux doigts, règle de mesure (`M`), désignation (piste, pastille, perçage, plan, boîtier), clavier |
-| `js/05-panneaux.js` | 1221 | Les panneaux couches, la carte, nets, composants, sélection — la fiche de ligne de transmission, l'empilage du calcul et la fenêtre de classification des nets |
-| `js/06-demarrage.js` | 449 | Ouverture d'un fichier (bouton, dépôt, reprise de session et de projet), exports `.json` et `.png`, réglages de l'utilisateur |
+| `js/03-rendu.js` | 524 | Canevas : repère écran/monde, ordre de dessin, couches, perçages, textes, mise en évidence, règle d'échelle |
+| `js/04-interaction.js` | 645 | Déplacement, zoom, pincement à deux doigts, règle de mesure (`M`, accroche aux centres, aux bords et à la perpendiculaire), désignation (piste, pastille, perçage, plan, boîtier), clavier |
+| `js/05-panneaux.js` | 1238 | Les panneaux couches, la carte, nets, composants, sélection — la fiche de ligne de transmission, l'empilage du calcul et la fenêtre de classification des nets |
+| `js/06-demarrage.js` | 462 | Ouverture d'un fichier (bouton, dépôt, reprise de session et de projet), exports `.json` et `.png`, réglages de l'utilisateur |
 | `js/07-simulation.js` | 6562 | Simulation EM : la portée désignée mise au format du solveur — masse coplanaire mesurée côté par côté, découpage en plages d'écart, couture de vias, **cuivre voisin joint au problème** —, la carte de chaleur d'impédance et les valeurs écrites sur les pistes ; et pour l'onglet **Crosstalk**, les trois mesures que le serveur ne peut pas deviner : positions de couture sur l'abscisse du parcours, fentes du plan sondées dessous, perçages de masse |
 | `js/08-dossier-meca.js` | 240 | Dossier mécanique : entrée neutre tirée du modèle lu, fenêtre (hauteurs, ouvertures, aperçu) et `.zip` ; la scène de l'Export STEP (`stepSceneIpc`) |
 | `js/09-fiche-mesure.js` | 40 | Fiche de mesure et retrofit : pastilles du modèle lu (les mesures vont dans `V.modele.mesures`, le retrofit dans `V.modele.retrofit`) ; la fenêtre est celle des plans |
 | `js/11-animation-3d.js` | 153 | Animation 3D : le modèle lu relevé dans la scène de `commun/animation-3d.js` (cuivre, pastilles, vias, plans en image, sérigraphie, composants présentés) |
 | `js/10-plans.js` | 238 | Plans du Draftsman (fabrication, assemblage dessus / dessous) refaits sur le modèle lu, et la seule fenêtre des plans : cases des feuilles, volets fiche de mesure et retrofit, aperçu et PDF |
 | `js/12-drc.js` | 220 | **DRC** : la carte traduite en document pcbedit-1, jugée par le `runDrc()` de l'éditeur PCB ouvert en iframe cachée (`?drc-externe`) — mêmes règles (isolations, bord, angles aigus, perçages…) ; liste des écarts et marques sur la carte |
+| `js/14-gerber.js` | 515 | Gerber + perçages + pose, ou ODB++ → le même modèle que l'IPC-2581, dans le navigateur. Les fichiers sont lus par `commun/vendor/visualgerber.js` (extrait de [VisualGerber](https://github.com/WeSpeakEnglish/VisualGerber), MIT) ; ce module-ci reconnaît les couches, soustrait vraiment la polarité négative et range pastilles, nets et composants |
+| `js/15-comparaison.js` | 317 | Comparaison de deux versions : recalage sur les perçages, image rouge / vert / gris, listes des écarts |
 | `../rust/em/src/simulation_em` | | Pont vers `rust/ligne_mom` : empilage à plat → section droite, résolution par tronçon, **appariement des tronçons parallèles**, cascade ABCD → JSON |
 | `test/harness-sim.js` | 7350 | Banc d'essai de la masse coplanaire, de la chute continue, du voisinage et des trois mesures du crosstalk, sous Node : `node test/harness-sim.js` |
 
@@ -116,7 +119,11 @@ plus de 192 Mo (`MAX_IPC`, `web_cao`) et l'annonce à la sonde de la page.
 
 Formats acceptés : `.xml`, `.cvg`, `.ipc`, `.ipc2581`, l'archive `.zip` qui en
 contient un — c'est souvent sous cette forme qu'arrive un dossier de
-fabrication — et le `.json` exporté depuis cette page.
+fabrication — et le `.json` exporté depuis cette page. Lus dans le navigateur,
+donc sans serveur : les Gerber RS-274X et leurs perçages Excellon (en `.zip` ou
+en vrac, avec le fichier de pose s'il y en a un), et l'ODB++ (`.tgz`, `.tar`,
+`.zip`). Ce que ces formats ne disent pas et qu'il a fallu deviner est écrit
+dans « La carte », sous « À savoir ».
 
 ## Ce qu'on voit, et comment
 
@@ -846,8 +853,11 @@ la Part Name et la `DESCRIPTION` du fichier ; nets des pastilles et broches.
   composant cerclé sur la carte et relié à sa vue de détail agrandie. Mesures et
   retrofit sont gardés dans le modèle, donc dans « Exporter .json ».
 - **Mesurer** (`M`, `04-interaction.js`) : un clic au départ, un à l'arrivée,
-  accroche au centre d'une pastille ou d'un perçage ; la mesure n'est pas
-  conservée.
+  accroche au centre d'une pastille ou d'un perçage, ou au bord affiché le plus
+  proche (`bordProche`), au pied de la perpendiculaire s'il est à portée ; la
+  mesure n'est pas conservée.
+- **Comparer** (`15-comparaison.js`) : une seconde version de la carte, en
+  rouge ce qui a disparu, en vert ce qui est nouveau.
 - **Classification des nets** (bouton *Nets (PWR/GND/Sig)*, ou *Classifier* du
   panneau Nets) : s'ouvre d'elle-même après l'ouverture d'une carte qui a des
   nets. Chaque choix GND / PWR / Signal (et la nature d'un signal) est pris en
