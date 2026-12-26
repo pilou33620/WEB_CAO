@@ -168,7 +168,7 @@ function ipcUnique(){
 /* Côtés d'un cercle de rayon r pour une flèche de IPC_FLECHE. */
 function ipcCotes(r){
   if(!(r>IPC_FLECHE))return 8;
-  return clamp(Math.ceil(Math.PI/Math.acos(1-IPC_FLECHE/r)),8,64);
+  return clamp(Math.ceil(Math.PI/Math.acos(1-IPC_FLECHE/r)),8,256);
 }
 /* Le cercle en polygone. Circonscrit (`ext`), il contient le cercle vrai :
    c'est la forme d'un dégagement. */

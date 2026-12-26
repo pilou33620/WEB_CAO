@@ -102,8 +102,8 @@ et ceux du dossier partagé, identiques aux autres outils :
 | `js/11-animation-3d.js` | 155 | Animation 3D : le modèle lu relevé dans la scène de `commun/animation-3d.js` (cuivre, pastilles, vias, plans en image, sérigraphie, composants présentés) |
 | `js/10-plans.js` | 238 | Plans du Draftsman (fabrication, assemblage dessus / dessous) refaits sur le modèle lu, et la seule fenêtre des plans : cases des feuilles, volets fiche de mesure et retrofit, aperçu et PDF |
 | `js/12-drc.js` | 248 | **DRC** : la carte traduite en document pcbedit-1, jugée par le `runDrc()` de l'éditeur PCB ouvert en iframe cachée (`?drc-externe`) — mêmes règles (isolations, bord, angles aigus, perçages…) ; liste des écarts et marques sur la carte |
-| `js/14-gerber.js` | 611 | Gerber + perçages + pose, ou ODB++ → le même modèle que l'IPC-2581, dans le navigateur. Les fichiers sont lus par `commun/vendor/visualgerber.js` (extrait de [VisualGerber](https://github.com/WeSpeakEnglish/VisualGerber), MIT) ; ce module-ci reconnaît les couches, soustrait vraiment la polarité négative et range pastilles, nets et composants |
-| `js/15-comparaison.js` | 399 | Comparaison de deux versions : recalage sur les perçages, image rouge / vert / gris, listes des écarts |
+| `js/14-gerber.js` | 613 | Gerber + perçages + pose, ou ODB++ → le même modèle que l'IPC-2581, dans le navigateur. Les fichiers sont lus par `commun/vendor/visualgerber.js` (extrait de [VisualGerber](https://github.com/WeSpeakEnglish/VisualGerber), MIT) ; ce module-ci reconnaît les couches, soustrait vraiment la polarité négative et range pastilles, nets et composants |
+| `js/15-comparaison.js` | 473 | Comparaison de deux versions : recalage sur les perçages, image rouge / vert / gris, listes des écarts |
 | `../rust/em/src/simulation_em` | | Pont vers `rust/ligne_mom` : empilage à plat → section droite, résolution par tronçon, **appariement des tronçons parallèles**, cascade ABCD → JSON |
 | `test/harness-sim.js` | 7350 | Banc d'essai de la masse coplanaire, de la chute continue, du voisinage et des trois mesures du crosstalk, sous Node : `node test/harness-sim.js` |
 

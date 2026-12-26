@@ -372,7 +372,8 @@ function grbModele(fichiers,nom,avert){
     const p=op.oa&&op.oa.P?op.oa.P.split(","):null;
     if(p&&p[0]&&cuivres.includes(c)){
       const cle=[p[0],p[1]||"",x,y,q.r].join("|"), e=portees.get(cle);
-      if(e){if(!e.parts.some(a=>a.c===part.c))e.parts.push(part);}
+      // deux formes au même centre sur la même face : une pastille thermique et le via qui la perce
+      if(e){if(!e.parts.some(a=>a.c===part.c&&a.f===part.f))e.parts.push(part);}
       else portees.set(cle,{ref:p[0],pin:p[1]||"",x,y,r:q.r,n,parts:[part]});
       return;
     }
@@ -470,8 +471,8 @@ function grbModele(fichiers,nom,avert){
   for(const e of L){
     if(e.type!=="drill"&&e.type!=="drill-npth")continue;
     const r=VG.parseExcellon(e.text,e.nom);
-    if(/^(G84|M02.*M[789]0|G3[2-5])|\dG84/m.test(e.text))
-      dit.add(e.nom+" : cercle fraisé (G84) ou motif retourné non lu, des perçages peuvent manquer ou être mal placés");
+    if(/^(G8[23]|P\d+[XY]|M26[XY]|M99,)/m.test(e.text))
+      dit.add(e.nom+" : motif de boîtier (G82, G83), motif enregistré (P, M99) ou format 1 (M26) non lu, des perçages peuvent manquer ou être mal placés");
     /* un Excellon sans format ni virgule : l'échelle est celle qui met les trous sur la carte */
     let k=1;
     if(r.scaleGuess&&bo&&r.holes.length){
@@ -607,5 +608,6 @@ async function grbOuvrir(fichiers){
   if(!m&&fichiers.length>1&&[...fichiers].some(apiEstIpc))return null;
   if(!m)throw new Error("Aucun Gerber (RS-274X) ni projet ODB++ reconnu dans « "+nom+" ».");
   m.origine=odb?"ODB++":"Gerber";
+  if(odb&&odb.kicad)m.anneaux_kicad=true;         // 15-comparaison.js
   return m;
 }

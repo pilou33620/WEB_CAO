@@ -77,8 +77,20 @@ verifier(!m.avertissements.length,"rien à redire : "+m.avertissements.join(" ; 
   verifier(ou(lire("G93X10.0Y20.0\nX1.0Y1.0"))==="11.00,21.00","origine déplacée (G93)");
   verifier(ou(lire("X50.0Y50.0\nM25\nX0.0Y0.0\nX1.0Y0.0\nM01\nM02X10.0\nR2M02Y5.0\nM08\nX9.0Y9.0"))===
     "50.00,50.00 0.00,0.00 1.00,0.00 10.00,0.00 11.00,0.00 10.00,5.00 11.00,5.00 10.00,10.00 11.00,10.00 9.00,9.00","motif répété, chaque fois un cran plus loin");
+  /* le programme d'exemple du manuel Excellon : un L, reposé 7 fois, tourné et retourné ; les 8 s'emboîtent */
+  {
+    bac.T="M48\nINCH,LZ\nT4C.03\n%\nT4\nM25\nX01Y018\nR8Y-001\nR4X001\nM01\nM02X002Y002M70\nM02X043M90M70\nM02X002Y-002M80\nM02X-002Y038M80M90M70\nM02X002Y002M80M90\nM02X-047M90\nM02X002Y-002M80M70\nM02\nM08\nM30\n";
+    const H=JSON.parse(js("JSON.stringify(VISUAL_GERBER.parseExcellon(T,'t.drl').holes)")).map(h=>[h.x/25.4,h.y/25.4]);
+    const coins=[0,1,2,3,4,5,6,7].map(k=>[0,8,12].map(i=>H[k*13+i].map(v=>v.toFixed(1)).join()).join(" "));
+    verifier(H.length===104&&coins.join(" | ")==="1.0,1.8 1.0,1.0 1.4,1.0 | 2.0,1.2 1.2,1.2 1.2,1.6 | 2.7,1.2 3.5,1.2 3.5,1.6 | 3.7,1.8 3.7,1.0 3.3,1.0 | "+
+      "2.7,2.8 3.5,2.8 3.5,2.4 | 3.7,2.2 3.7,3.0 3.3,3.0 | 1.0,2.2 1.0,3.0 1.4,3.0 | 2.0,2.8 1.2,2.8 1.2,2.4","les 104 coups de l'exemple d'Excellon : "+coins.join(" | "));
+  }
+  const rond=c=>lire(c).map(h=>[h.x,h.y,h.d,h.x2]+"").join(" ");
+  verifier(rond("X9.0Y46.0G84X5.0\nX1.0Y1.0")==="9,46,5, 1,1,0.5,","cercle G84 : un trou de 5, puis le foret reprend");
+  verifier(rond("G00X0.0Y0.0\nG32X4.0Y4.0A2.5\nG33X8.0Y4.0")==="4,4,5, 8,4,5,","cercles G32 et G33, le rayon gardé");
+  verifier(rond("G93X10.0Y0.0\nM25\nX1.0Y2.0G85X3.0Y2.0\nM01\nM02X0.0Y0.0M80\nM08")==="11,2,0.5,13 9,2,0.5,7","miroir autour de l'origine de travail, fente comprise");
   /* de (10 ; 0) à (0 ; 10), centre à l'origine : quart de tour direct par A comme par I J ; l'autre centre en horaire */
-  for(const [ligne,cx,cy] of [["G03X0.0Y10.0A10.0",0,0],["G03X0.0Y10.0I-10.0J0.0",0,0],["G02X0.0Y10.0A10.0",10,10]]){
+  for(const [ligne,cx,cy] of [["G03X0.0Y10.0A10.0",0,0],["G03X0.0Y10.0I-10.0J0.0",0,0],["G02X0.0Y10.0A10.0",10,10],["A10.0\nG03X0.0Y10.0",0,0],["G03X0.0Y10.0I10.0J0.0",0,0]]){
     const H=lire("G00X10.0Y0.0\nM15\n"+ligne+"\nM16\nG05"), z=H[H.length-1];
     const long=H.reduce((s,h)=>s+Math.hypot(h.x2-h.x,h.y2-h.y),0);
     verifier(H.every(h=>pres(Math.hypot(h.x-cx,h.y-cy),10,1e-6))&&pres(z.x2,0,1e-6)&&pres(z.y2,10,1e-6)&&pres(long,5*Math.PI,0.01),"fraisage courbe "+ligne+" : "+long);
@@ -274,15 +286,38 @@ const odb=tar([
   const deca=A.slice(0,4).map(f=>({name:f.name,text:f.text.split("\n").map(l=>l[0]==="%"?l:glisser(l)).join("\n")}));
   c=deux(A.slice(0,4),deca);
   verifier(pres(c.dx,-10)&&pres(c.dy,4)&&!c.liste.length&&c.couches.every(k=>!k.plus&&!k.moins),"origine décalée : recalée, et tout est commun "+JSON.stringify([c.dx,c.dy,c.couches]));
-  /* l'autre format, arrondi au centième (ODB++ de KiCad) : rien n'a bougé ; de 0,05 mm, si */
+  /* d'un format à l'autre : la tolérance suit l'arrondi du fichier, et ce qui est peint compte, pas l'écriture */
   {
-    const bouge=e=>A.slice(0,3).map(f=>({name:f.name,text:f.text.split("\n").map(l=>l[0]==="%"?l:l.replace(/X(-?\d+)Y/g,(_,x)=>"X"+(+x+Math.round(e*1e6))+"Y")).join("\n")}));
-    const autre=e=>{bac.F=A.slice(0,4);js("mdlCharger(grbModele(F,'a'),'a')");
-      bac.F=[...bouge(e),A[3]];return js("(()=>{const B=grbModele(F,'b');B.origine='ODB++';return CMP=cmpFaire(B,'b');})()");};
-    c=autre(0.008);
-    verifier(c.autre&&!c.liste.length&&!c.contour&&!c.taille&&c.couches.every(k=>!k.plus&&!k.moins),"0,008 mm entre deux formats : un arrondi "+JSON.stringify([c.contour,c.taille,c.couches]));
-    c=autre(0.05);
-    verifier(c.couches.filter(k=>k.plus&&k.moins).length===2,"0,05 mm : le cuivre a bougé "+JSON.stringify(c.couches));
+    const bouge=e=>A.slice(0,4).map(f=>({name:f.name,text:f.text.split("\n").map(l=>l[0]==="%"?l:l.replace(/X(-?[\d.]+)Y/g,(_,x)=>/\./.test(x)?"X"+(+x+e).toFixed(4)+"Y":"X"+(+x+Math.round(e*1e6))+"Y")).join("\n")}));
+    const autre=(X,Y)=>{bac.F=X;js("mdlCharger(grbModele(F,'a'),'a')");
+      bac.F=Y;return js("(()=>{const B=grbModele(F,'b');B.origine='ODB++';return CMP=cmpFaire(B,'b');})()");};
+    const change=()=>c.couches.reduce((n,k)=>n+k.plus+k.moins,0)+c.liste.length;
+    const cuivre=(e,f)=>[...bouge(e).slice(0,3),bouge(f)[3]];
+    c=autre(bouge(0.0037),bouge(0));
+    verifier(c.pas===0.01&&!change()&&!c.contour&&!c.taille,"arrondi au centième, vu dans le fichier : rien n'a bougé "+JSON.stringify([c.pas,c.contour,c.taille,c.couches,dit()]));
+    c=autre(bouge(0.0037),cuivre(0.0067,0.0037));
+    verifier(c.pas===0&&!change(),"3 µm entre deux fichiers précis : rien "+JSON.stringify([c.pas,c.couches]));
+    c=autre(bouge(0.0037),cuivre(0.0117,0.0037));
+    verifier(c.couches.filter(k=>k.plus&&k.moins).length===2,"8 µm entre deux fichiers précis : le cuivre a bougé "+JSON.stringify(c.couches));
+    /* le même rectangle : une surface, ou quatre traits et un remplissage ; un disque : une pastille, ou deux demi-arcs */
+    const seri=t=>[...bouge(0.0037),{name:"c.gto",text:tete+"%ADD10C,0.2*%\n%ADD11C,1.2X0.8*%\n%ADD12C,0.1*%\n"+t+"M02*\n"}];
+    const cadre="D10*\n"+xy(3,3,2)+xy(6,3,1)+xy(6,5,1)+xy(3,5,1)+xy(3,3,1), anneau="G75*\nD10*\n"+xy(9.5,4,2)+"G03*\nX8500000Y4000000I-500000J0D01*\nX9500000Y4000000I500000J0D01*\nG01*\n";
+    const plein=cadre+rect(3,3,6,5), traits=cadre+rect(3,3,4.5,5)+rect(4.5,3,6,5);
+    c=autre(seri(plein+"D11*\n"+xy(9,4,3)),seri(traits+anneau));
+    const s=c.couches.find(k=>k.nom==="SERIGRAPHIE_DESSUS");
+    verifier(!s.plus&&!s.moins,"le même dessin écrit autrement : "+JSON.stringify(s));
+    c=autre(seri(plein),seri(cadre+rect(3,3,4.5,5)+rect(4.6,3,6,5)));
+    verifier(c.couches.find(k=>k.nom==="SERIGRAPHIE_DESSUS").moins===1,"une fente de 0,1 mm laissée dans le remplissage se voit");
+    /* un dégagement déplacé dans un plan, à surface égale */
+    const troue=x=>[{name:"c.gtl",text:tete+"%ADD11C,1.0*%\n"+rect(0,0,20,10)+"%LPC*%\nD11*\n"+xy(x,5,3)+"M02*\n"},...bouge(0.0037).slice(2)];
+    c=autre(troue(5),troue(5.3));
+    verifier(c.couches.find(k=>k.nom==="TOP").moins===1,"un dégagement déplacé de 0,3 mm dans un plan : "+JSON.stringify(c.couches));
+  }
+  /* deux pastilles d'une même broche au même centre (via dans la pastille thermique) : aucune ne se perd */
+  {
+    bac.F=[{name:"c.gtl",text:"%TF.FileFunction,Copper,L1,Top*%\n"+tete+"%ADD10C,0.5*%\n%ADD11R,3.6X3.6*%\n%TO.P,U2,33*%\n%TO.N,GND*%\nD10*\n"+xy(5,5,3)+"D11*\n"+xy(5,5,3)+"M02*\n"},...jeu().slice(2)];
+    js("mdlCharger(grbModele(F,'a'),'a')");
+    verifier(js("V.couches[0].pads.map(p=>p.d).sort().join()")==="0.5,3.6","le via et sa pastille thermique : "+js("V.couches[0].pads.map(p=>p.d).join()"));
   }
   /* un arc et son complément ne sont pas le même */
   bac.A=[{pads:[],pistes:[],plans:[],textes:[],arcs:[{w:0.2,s:[1,0],e:[0,1],m:[0,0]}]},{pads:[],pistes:[],plans:[],textes:[],arcs:[{w:0.2,s:[1,0],e:[0,1],m:[0,0],h:1}]}];

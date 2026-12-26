@@ -10,8 +10,8 @@
    ajoutée) sont bornées par OBJETS_MAX ; une taille négative ne fait plus tourner
    sans fin la lecture d'un .tar ; la virgule décimale d'un fichier de pose est lue ; l'extension .gtl, .gko…
    et « F_Cu » l'emportent sur un mot du nom de la carte (« spinner » contient « inner ») ;
-   Excellon : cotes relatives (ICI, G91), origine (G93), motifs (M25…M08), arcs (G02, G03) ;
-   ODB++ : trous oblongs, et la portée des perçages borgnes ; messages en français ; convertOdb rend `warn`, la liste
+   Excellon : cotes relatives (ICI, G91), origine (G93), motifs (M25…M08, miroirs M80 M90, axes échangés M70), arcs (G02, G03), cercles (G84, G32, G33) ;
+   ODB++ : trous oblongs, la portée des perçages borgnes, anneaux rectangulaires arrondis ; messages en français ; convertOdb rend `warn`, la liste
    de ses avertissements, à la place d'un message unique.
 
    Tout sort en millimètres, Y vers le haut. L'appelant est
@@ -551,7 +551,7 @@ function parseExcellon(text, name) {
   let unit = 25.4, zeros = "LZ", fi = 2, fd = 4, fmtSet = false, zerosSet = false, plated = /npth|non.?plated|unplated/i.test(name) ? false : true;
   const tools = {}, toolPlated = {};
   let cur = null, x = 0, y = 0, route = false, down = false, inHeader = false;
-  let inc = false, zx = 0, zy = 0, debut = 0, motif = [], mx = 0, my = 0, sens = 0;   // relatif, origine G93, motif M25 et son décalage, dernier G01/02/03
+  let inc = false, zx = 0, zy = 0, debut = 0, motif = [], mx = 0, my = 0, sens = 0, ray = 0, ij = null;   // relatif, origine G93, motif M25 et son décalage, dernier G01/02/03, dernier A, dernier I J
   const holes = [];
   const pnum = (s) => {
     if (s.includes(".")) return parseFloat(s) * unit;
@@ -651,24 +651,33 @@ function parseExcellon(text, name) {
       zy = cote(line, "Y") || 0;
       continue;
     }
-    if (line === "M25") debut = holes.length;
+    if (line === "M25" || line === "%") debut = holes.length;
     if (line === "M01") {
       motif = holes.slice(debut);
       mx = my = 0;
     }
     const pas = line.match(/^(?:R(\d+))?M02(?=[XY])/);
     if (pas) {                                 // le motif, reposé n fois, chaque fois un cran plus loin
-      const n = +(pas[1] || 1);
+      const n = +(pas[1] || 1), [ech, mirX, mirY] = ["M70", "M80", "M90"].map((c) => line.includes(c));
+      /* autour de l'origine de travail, le miroir d'abord, l'échange des axes ensuite : l'ordre du
+         programme d'exemple d'Excellon */
+      const image = (a, b) => {
+        a = mirX ? zx - a : a - zx;
+        b = mirY ? zy - b : b - zy;
+        return ech ? [zx + b + mx, zy + a + my] : [zx + a + mx, zy + b + my];
+      };
       borner(holes.length + n * motif.length);
       if (motif.length) {
         for (let k = 0; k < n; k++) {
           mx += cote(line, "X") || 0;
           my += cote(line, "Y") || 0;
-          for (const h of motif) holes.push({ ...h, x: h.x + mx, y: h.y + my, ...(h.x2 == null ? {} : { x2: h.x2 + mx, y2: h.y2 + my }) });
+          for (const h of motif) {
+            const [hx, hy] = image(h.x, h.y);
+            holes.push({ ...h, x: hx, y: hy });
+            if (h.x2 != null) [holes[holes.length - 1].x2, holes[holes.length - 1].y2] = image(h.x2, h.y2);
+          }
         }
-        const z = holes[holes.length - 1];     // la suite, en relatif, repart du dernier trou
-        x = z.x2 ?? z.x;
-        y = z.y2 ?? z.y;
+        if (inc) [x, y] = [zx, zy];            // la suite, en relatif, repart de l'origine
       }
       continue;
     }
@@ -678,8 +687,20 @@ function parseExcellon(text, name) {
       if (line.startsWith("G05")) route = false;
       continue;
     }
-    if (line.includes("G85")) {
-      const [a, b] = line.split("G85");
+    if (/^G0?[0-3](?!\d)|^G3[23]|^[XYAIJ]/.test(line)) {   // le rayon et le centre valent jusqu'aux suivants
+      const a = cote(line, "A"), i = cote(line, "I"), j = cote(line, "J");
+      if (a != null) [ray, ij] = [Math.abs(a), null];
+      if (i != null || j != null) ij = [i || 0, j || 0];
+    }
+    const cercle = line.match(/^(.*)G84(.*)$/);
+    if (cercle || /^G3[23](?=[XY])/.test(line)) {   // un grand trou, à sa cote finie : G84 X diamètre (0,125 pouce d'office), G32 et G33 A rayon
+      [x, y] = xy(cercle ? cercle[1] : line);
+      const d = cercle ? cote(cercle[2], "X") || 3.175 : 2 * ray;
+      if (cur && d > 0) holes.push({ x, y, d, plated: toolPlated[cur] ?? plated });
+      continue;
+    }
+    if (/G8[57]/.test(line)) {
+      const [a, b] = line.split(/G8[57]/);
       const [x1, y1] = xy(a);
       x = x1;
       y = y1;
@@ -719,11 +740,17 @@ function parseExcellon(text, name) {
       const px2 = x, py2 = y;
       [x, y] = xy(line);
       if (!cur || !tools[cur]) continue;
-      if (route && down && sens > 1 && /[AIJ][+-]?[\d.]/.test(line)) {                             // des cordes ; A : le rayon, au plus un demi-tour ; I, J : le centre
-        const horaire = sens === 2, dx = x - px2, dy = y - py2, l = Math.hypot(dx, dy), ci = cote(line, "I"), cj = cote(line, "J");
-        let cx = px2 + (ci || 0), cy = py2 + (cj || 0);
-        if (ci == null && cj == null) {
-          const r = Math.max(Math.abs(cote(line, "A") || 0), l / 2), h = Math.sqrt(r * r - l * l / 4) * (horaire ? 1 : -1) / (l || 1);
+      if (route && down && sens > 1 && (ray || ij)) {                             // des cordes ; A : le rayon, au plus un demi-tour ; I, J : le centre
+        const horaire = sens === 2, dx = x - px2, dy = y - py2, l = Math.hypot(dx, dy);
+        if (!ij && l < 1e-6) continue;
+        let cx, cy;
+        if (ij) {                              // Excellon les compte depuis le centre, le G-code vers le centre : celui d'où l'arrivée est à portée
+          const ecart = (s) => Math.abs(Math.hypot(dx - s * ij[0], dy - s * ij[1]) - Math.hypot(...ij));
+          const s = ecart(-1) < ecart(1) - 1e-3 ? -1 : 1;
+          cx = px2 + s * ij[0];
+          cy = py2 + s * ij[1];
+        } else {
+          const r = Math.max(ray, l / 2), h = Math.sqrt(r * r - l * l / 4) * (horaire ? 1 : -1) / (l || 1);
           cx = (px2 + x) / 2 + dy * h;
           cy = (py2 + y) / 2 - dx * h;
         }
@@ -1424,6 +1451,11 @@ function odbSymbolShape(name, k) {
   if (m = name.match(/^donut_r([\d.]+)x-/)) return { std: `C,${f(N(m[1]))}`, round: N(m[1]) };   // trou négatif : un disque plein
   if (m = name.match(/^donut_r([\d.]+)x([\d.]+)$/)) return { std: `C,${f(N(m[1]))}X${f(N(m[2]))}` };
   if (m = name.match(/^donut_s([\d.]+)x([\d.]+)$/)) return { macro: [`21,1,${f(N(m[1]))},${f(N(m[1]))},0,0,0`, `21,0,${f(N(m[2]))},${f(N(m[2]))},0,0,0`] };
+  if (m = name.match(/^donut_rc([\d.]+)x([\d.]+)x([\d.]+)xr([\d.]+)$/)) {
+    const [w, h, l, r] = [1, 2, 3, 4].map((i) => +m[i]), trou = (a, b) => a > 0 && b > 0 ? odbSymbolShape(r > l ? `rect${a}x${b}xr${r - l}` : `rect${a}x${b}`, k) : { macro: [] };
+    const t = trou(+(w - 2 * l).toFixed(6), +(h - 2 * l).toFixed(6));
+    return { macro: [...odbSymbolShape(`rect${w}x${h}xr${r}`, k).macro, ...(t.macro || [`21,1,${f(t.rect[0])},${f(t.rect[1])},0,0,0`]).map((p) => p.replace(/^(\d+),1/, "$1,0"))] };
+  }
   if (m = name.match(/^donut_rc([\d.]+)x([\d.]+)x([\d.]+)/)) return { macro: [`21,1,${f(N(m[1]))},${f(N(m[2]))},0,0,0`, `21,0,${f(N(m[1]) - 2 * N(m[3]))},${f(N(m[2]) - 2 * N(m[3]))},0,0,0`] };
   if (m = name.match(/^hex_l([\d.]+)x([\d.]+)x([\d.]+)$/)) {
     const w = N(m[1]) / 2, h = N(m[2]) / 2, c = N(m[3]);
@@ -1476,6 +1508,7 @@ function odbFeaturesToGerber(parsed, ctx, invert) {
     const key = s.name + "@" + s.unitK;
     return ctx.ap(key, () => {
       const sh = odbSymbolShape(s.name, s.unitK);
+      if (/^donut_r\d/.test(s.name)) ctx.notes.anneaux.add(s.name);
       if (sh && sh.enorme) ctx.notes.enormes.add(s.name);
       if (sh) return sh;
       const u = ctx.userSym(s.name);
@@ -1705,7 +1738,7 @@ function convertOdb(entries, archiveName) {
   if (!step) return { files: [], warn: ["projet ODB++ sans « step » : rien à dessiner"] };
   const L2 = (n) => get(`steps/${step}/layers/${n}/features`);
   const job = (info.JOB_NAME && info.JOB_NAME !== "job" ? info.JOB_NAME : archiveName.replace(/\.(tgz|tar\.gz|tar|zip|gz)$/i, "")).replace(/[^\w.-]+/g, "_");
-  const notes = { unknown: /* @__PURE__ */ new Set(), enormes: /* @__PURE__ */ new Set(), skipped: 0, text: 0 }, warn = [];
+  const notes = { unknown: /* @__PURE__ */ new Set(), enormes: /* @__PURE__ */ new Set(), skipped: 0, text: 0, anneaux: /* @__PURE__ */ new Set() }, warn = [];
   const font = get("fonts/standard") ? odbParseFont(get("fonts/standard")) : null;
   const netOf = /* @__PURE__ */ new Map();
   const eda = get(`steps/${step}/eda/data`) || "";
@@ -1950,7 +1983,12 @@ function convertOdb(entries, archiveName) {
   if (notes.enormes.size) warn.push("traits ou pastilles de plus d'un mètre, laissés de côté : " + [...notes.enormes].slice(0, 5).join(", "));
   if (notes.text) warn.push(`${notes.text} texte(s) non dessiné(s) (police absente)`);
   if (notes.skipped) warn.push(`${notes.skipped} code(s)-barres ou enregistrement(s) illisible(s) ignoré(s)`);
-  return { files, warn };
+  /* KiCad jusqu'à 10.0.5 : le trou d'un cercle est trop grand d'une demi-largeur de trait (corrigé dans la
+     branche 10.0). Dessiné tel qu'écrit, puisque c'est ce qui se fabriquerait ; la comparaison le sait */
+  const v = (info.SAVE_APP || "").match(/^KiCad EDA (\d+)\.(\d+)\.(\d+)/);
+  const kicad = !!v && notes.anneaux.size > 0 && (+v[1] < 10 || +v[1] === 10 && +v[2] === 0 && +v[3] <= 5);
+  if (kicad) warn.push("KiCad " + v[1] + "." + v[2] + "." + v[3] + " écrit les cercles en ODB++ avec un trait trop fin d'un quart : dessinés tels qu'écrits");
+  return { files, warn, kicad };
 }
 function odbComponents(text, dfltUnit) {
   const k = odbUnitScale(text, dfltUnit), list = [], attrNames = [], attrTexts = [];
