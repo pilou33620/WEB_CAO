@@ -389,7 +389,7 @@ Disposition d'usine : Couches à gauche ; La carte et Sélection à droite ; Com
 
 ## Limites connues
 
-- **Gerber** : le format ne porte ni épaisseur, ni diélectrique, et souvent ni net ni composant. Les simulations demandent alors l'empilage à la main, et celles qui partent d'un net ne sont pas possibles. Le vieux RS-274D (ouvertures dans un fichier à part) n'est pas lu. Un bord de carte mal fermé reste dessiné en traits.
+- **Gerber** : le format ne porte ni épaisseur, ni diélectrique, et souvent ni net ni composant. Les simulations demandent alors l'empilage à la main, et celles qui partent d'un net ne sont pas possibles. Le vieux RS-274D (ouvertures dans un fichier à part) n'est pas lu. Un bord de carte dont les traits s'arrêtent à moins de 0,5 mm l'un de l'autre est refermé, et c'est dit dans « À savoir » ; au-delà, il reste dessiné en traits.
 - **ODB++** : première étape (« step ») du projet seulement ; un perçage borgne ou enterré est montré traversant, et c'est dit.
 - **Composants d'un fichier de pose** : leur cadre est estimé d'après le nom du boîtier.
 - **Une archive qui contient à la fois un IPC-2581 et des Gerber** ouvre l'IPC-2581.

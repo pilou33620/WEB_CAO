@@ -190,6 +190,26 @@ function grbSurface(op){
   return op._s=[gel(op.x1,op.y1,op.x2,op.y2)];
 }
 
+/* Les traits d'un bord, prêts à être suivis : un trait dessiné deux fois ne compte
+   qu'une fois (le suivi repartirait en arrière), et deux bouts libres presque
+   joints sont reliés. Rend {S (traits), jours (raccords ajoutés)}. */
+const GRB_JOUR=0.5;                            // mm : au-delà, un jour est un vrai manque
+function grbRaccorder(traits){
+  const loin=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]), fin=s=>s[s.length-1], S=[];
+  // le milieu compte : deux demi-cercles ont les mêmes bouts
+  const mil=s=>{const n=s.length-1, a=s[n>>1], b=s[(n+1)>>1];return [(a[0]+b[0])/2,(a[1]+b[1])/2];};
+  const meme=(s,t)=>(loin(s[0],t[0])<0.01&&loin(fin(s),fin(t))<0.01||loin(s[0],fin(t))<0.01&&loin(fin(s),t[0])<0.01)&&loin(mil(s),mil(t))<0.01;
+  for(const s of traits)if(!S.some(t=>meme(s,t)))S.push(s);
+  const bouts=S.flatMap((s,i)=>[{p:s[0],i},{p:fin(s),i}]);
+  // 0,05 : la tolérance de chainLoops, un bout plus proche que cela est déjà joint
+  const libres=bouts.filter(b=>!bouts.some(q=>q.i!==b.i&&loin(q.p,b.p)<0.05)), paires=[];
+  libres.forEach((a,k)=>{for(const b of libres.slice(k+1)){const d=loin(a.p,b.p);if(a.i!==b.i&&d<GRB_JOUR)paires.push({a,b,d});}});
+  let jours=0;
+  for(const {a,b} of paires.sort((p,q)=>p.d-q.d))
+    if(!a.pris&&!b.pris){a.pris=b.pris=true;S.push([a.p,b.p]);jours++;}
+  return {S,jours};
+}
+
 /* ==========================================================================
    Le modèle
    ========================================================================== */
@@ -339,7 +359,8 @@ function grbModele(fichiers,nom,avert){
   }
 
   /* --- le contour --- */
-  const boucles=VG.chainLoops(VG.outlineSegments(de("outline").flatMap(e=>e.ops)))
+  const trace=grbRaccorder(VG.outlineSegments(de("outline").flatMap(e=>e.ops)));
+  const boucles=VG.chainLoops(trace.S)
     .map(p=>({p,a:Math.abs(VG.polyArea(p))})).filter(b=>b.a>0.01).sort((a,b)=>b.a-a.a)
     .filter((b,i,T)=>!T.slice(0,i).some(q=>Math.abs(q.a-b.a)<0.01*q.a&&Math.hypot(q.p[0][0]-b.p[0][0],q.p[0][1]-b.p[0][1])<0.5));
   /* La plus grande boucle n'est la carte que si elle entoure la moitié au moins des objets de cuivre :
@@ -355,6 +376,7 @@ function grbModele(fichiers,nom,avert){
       const dedans=boucles.slice(1).filter(b=>VG.pip(b.p[0],B));
       m.contour={o:grbPlat(grbPts(B)),
                  t:dedans.filter(b=>!dedans.some(q=>q.a>b.a&&VG.pip(b.p[0],q.p))).map(b=>grbPlat(grbPts(b.p)))};
+      if(trace.jours)dit.add("contour refermé : "+trace.jours+" jour(s) de moins de "+String(GRB_JOUR).replace(".",",")+" mm entre ses traits");
     }
   }else dit.add(de("outline").length?"contour ouvert : la carte n'a pas de bord fermé":"aucun fichier de contour");
   let bo=m.contour?polyBBox(boucles[0].p.map(p=>({x:p[0],y:p[1]}))):null;

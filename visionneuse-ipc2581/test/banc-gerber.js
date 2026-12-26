@@ -90,6 +90,16 @@ bac.F=[{name:"c.gtl",text:haut},{name:"c.gko",text:bord.replace(xy(0,10,1),"")
 g=charger(js("grbModele(F,'x')"));
 verifier(!g.contour&&g.avertissements.some(a=>/contour mal fermé/.test(a)),"un trou n'est pas pris pour la carte : "+JSON.stringify(g.contour));
 
+/* un bord dont un coin est tracé deux fois (à 2,5 µm près) et dont deux traits s'arrêtent à 0,2 mm,
+   avec un trou en deux demi-cercles : mêmes bouts, et pourtant pas un doublon */
+const mal=j=>tete+"%ADD10C,0.1*%\nD10*\n"+xy(0,0,2)+xy(19,0,1)+xy(20,1,1)+xy(19.0025,0,2)+xy(20,1.0025,1)+xy(20,1,2)+xy(20,10,1)+xy(0,10,1)+xy(0,j,1)+
+  xy(4,5,2)+"G03X"+mm(2)+"Y"+mm(5)+"I"+mm(-1)+"J0D01*\nX"+mm(4)+"Y"+mm(5)+"I"+mm(1)+"J0D01*\nM02*\n";
+const ferme=j=>{bac.F=[{name:"c.gtl",text:haut},{name:"c.gko",text:mal(j)}];return charger(js("grbModele(F,'x')"));};
+g=ferme(0.2);
+verifier(g.contour&&g.contour.t.length===1&&g.avertissements.some(a=>/refermé : 1 jour/.test(a)),"coin doublé et jour de 0,2 mm : le bord se ferme, et c'est dit : "+JSON.stringify(g.contour&&g.contour.o)+g.avertissements);
+g=ferme(3);
+verifier(!g.contour,"un jour de 3 mm n'est pas comblé");
+
 /* une pastille de composant du dessous, tournée, revient où le Gerber la pose */
 bac.F=[{name:"c.gbl",text:"%TF.FileFunction,Copper,L2,Bot*%\n"+tete+"%ADD10R,2X1*%\n%LR30*%\n%TO.P,U9,1*%\nD10*\n"+xy(7,3,3)+"M02*\n"},{name:"c.gtl",text:haut},
   {name:"p.csv",text:"Designator,Mid X,Mid Y,Layer,Rotation\nU9,5mm,5mm,Bottom,20\n"}];
