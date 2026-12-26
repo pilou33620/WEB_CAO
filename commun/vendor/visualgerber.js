@@ -1005,59 +1005,6 @@ function outlineSegments(ops) {
   }
   return segs;
 }
-var d2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-function chainLoops(segs) {
-  const tol = 0.05, closeTol = 0.25, used = new Array(segs.length).fill(false), loops = [];
-  for (let k = 0; k < segs.length; k++) {
-    if (used[k]) continue;
-    used[k] = true;
-    let pts = segs[k].slice(), flipped = false, w = segs[k].w || 0;
-    for (; ; ) {
-      if (pts.length > 2 && d2(pts[0], pts[pts.length - 1]) < tol) break;
-      const end = pts[pts.length - 1];
-      let found = false, bm = -1, bRev = false, bd = tol;
-      for (let m = 0; m < segs.length; m++) {
-        if (used[m]) continue;
-        const s = segs[m];
-        const da = d2(s[0], end), db = d2(s[s.length - 1], end);
-        if (da < bd) {
-          bd = da;
-          bm = m;
-          bRev = false;
-        }
-        if (db < bd) {
-          bd = db;
-          bm = m;
-          bRev = true;
-        }
-        if (bd < 1e-7) break;
-      }
-      if (bm >= 0) {
-        const s = segs[bm];
-        pts.push(...(bRev ? s.slice().reverse() : s).slice(1));
-        w = Math.max(w, s.w || 0);
-        used[bm] = true;
-        found = true;
-      }
-      if (!found) {
-        if (flipped) break;
-        pts.reverse();
-        flipped = true;
-      }
-    }
-    if (pts.length > 2 && d2(pts[0], pts[pts.length - 1]) < closeTol) {
-      pts.pop();
-      const clean = [pts[0]];
-      for (const p of pts) if (d2(p, clean[clean.length - 1]) > 1e-4) clean.push(p);
-      if (clean.length > 2 && d2(clean[0], clean[clean.length - 1]) < 1e-4) clean.pop();
-      if (clean.length > 2) {
-        clean.w = w;
-        loops.push(clean);
-      }
-    }
-  }
-  return loops;
-}
 function polyArea(p) {
   let a = 0;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += (p[j][0] + p[i][0]) * (p[j][1] - p[i][1]);
@@ -2009,5 +1956,5 @@ function odbPackages(eda, dfltUnit) {
   });
 }
 return { parseGerber, parseExcellon, parsePnP, fitComps, pkgSize, detectType, apSize, opScale, opsBounds, arcPoints,
-         outlineSegments, chainLoops, polyArea, pip, gerberDrillNP, odbUntar, odbText, odbRoot, convertOdb };
+         outlineSegments, polyArea, pip, gerberDrillNP, odbUntar, odbText, odbRoot, convertOdb };
 })();

@@ -190,24 +190,61 @@ function grbSurface(op){
   return op._s=[gel(op.x1,op.y1,op.x2,op.y2)];
 }
 
-/* Les traits d'un bord, prêts à être suivis : un trait dessiné deux fois ne compte
-   qu'une fois (le suivi repartirait en arrière), et deux bouts libres presque
-   joints sont reliés. Rend {S (traits), jours (raccords ajoutés)}. */
-const GRB_JOUR=0.5;                            // mm : au-delà, un jour est un vrai manque
-function grbRaccorder(traits){
-  const loin=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]), fin=s=>s[s.length-1], S=[];
-  // le milieu compte : deux demi-cercles ont les mêmes bouts
-  const mil=s=>{const n=s.length-1, a=s[n>>1], b=s[(n+1)>>1];return [(a[0]+b[0])/2,(a[1]+b[1])/2];};
-  const meme=(s,t)=>(loin(s[0],t[0])<0.01&&loin(fin(s),fin(t))<0.01||loin(s[0],fin(t))<0.01&&loin(fin(s),t[0])<0.01)&&loin(mil(s),mil(t))<0.01;
-  for(const s of traits)if(!S.some(t=>meme(s,t)))S.push(s);
-  const bouts=S.flatMap((s,i)=>[{p:s[0],i},{p:fin(s),i}]);
-  // 0,05 : la tolérance de chainLoops, un bout plus proche que cela est déjà joint
-  const libres=bouts.filter(b=>!bouts.some(q=>q.i!==b.i&&loin(q.p,b.p)<0.05)), paires=[];
-  libres.forEach((a,k)=>{for(const b of libres.slice(k+1)){const d=loin(a.p,b.p);if(a.i!==b.i&&d<GRB_JOUR)paires.push({a,b,d});}});
-  let jours=0;
-  for(const {a,b} of paires.sort((p,q)=>p.d-q.d))
-    if(!a.pris&&!b.pris){a.pris=b.pris=true;S.push([a.p,b.p]);jours++;}
-  return {S,jours};
+/* Les pourtours fermés que dessinent les traits d'un bord : [{p:[[x,y]…], jours}].
+   Les traits font un réseau de points reliés ; on part du point le plus à gauche et
+   on suit l'extérieur, en prenant à chaque point la branche la plus dehors. Un trait
+   parcouru dans les deux sens ne borde rien (un repère accroché au bord) : il est ôté
+   et on recommence. Un pourtour trouvé, ses traits sont ôtés, et le suivant se cherche
+   dans ce qui reste : une ligne en travers de la carte tombe ainsi d'elle-même.
+   shortcut: deux traits qui se croisent sans y avoir de bout, ou se recouvrent en
+   partie, ne se joignent pas ; les couper là si un vrai fichier est dessiné ainsi. */
+const GRB_JOINT=0.05, GRB_JOUR=0.5;            // mm : points confondus ; bout libre relié, et c'est dit
+function grbPourtours(traits){
+  const N=[], cases=new Map();
+  const noeud=([x,y])=>{
+    const a=Math.floor(x/GRB_JOINT), b=Math.floor(y/GRB_JOINT);
+    for(let i=a-1;i<=a+1;i++)for(let j=b-1;j<=b+1;j++)
+      for(const n of cases.get(i+","+j)||[])if(Math.hypot(n.x-x,n.y-y)<GRB_JOINT)return n;
+    const n={x,y,v:[]}, c=a+","+b;
+    N.push(n);
+    if(cases.has(c))cases.get(c).push(n);else cases.set(c,[n]);
+    return n;
+  };
+  const lie=(a,b)=>a.v.some(l=>l.n===b);       // un trait dessiné deux fois ne compte qu'une fois
+  const lier=(a,b,jour)=>{if(a!==b&&!lie(a,b)){a.v.push({n:b,jour});b.v.push({n:a,jour});}};
+  const oter=(a,b)=>{a.v=a.v.filter(l=>l.n!==b);b.v=b.v.filter(l=>l.n!==a);};
+  for(const s of traits){const P=s.map(noeud);for(let i=1;i<P.length;i++)lier(P[i-1],P[i],0);}
+
+  /* un jour sépare un bout libre d'un point voisin auquel rien ne le relie sur place */
+  const paires=[], loin=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  for(const a of N)if(a.v.length===1){
+    const ici=new Set([a]);
+    for(const n of ici)for(const l of n.v)if(loin(a,l.n)<GRB_JOUR)ici.add(l.n);
+    for(const b of N)if(!ici.has(b)&&loin(a,b)<GRB_JOUR)paires.push({a,b,d:loin(a,b)});
+  }
+  for(const {a,b} of paires.sort((p,q)=>p.d-q.d))if(a.v.length===1)lier(a,b,1);
+
+  for(const n of N){                           // les branches, dans le sens trigonométrique depuis l'ouest
+    for(const l of n.v)l.a=Math.atan2(l.n.y-n.y,l.n.x-n.x);
+    n.v.sort((p,q)=>p.a-q.a);
+  }
+  const out=[];
+  for(const n0 of N.slice().sort((a,b)=>a.x-b.x||a.y-b.y))while(n0.v.length){
+    const pas=[], allers=new Map();            // allers : point → points vers lesquels on en est parti
+    let n=n0, l=n0.v[0];
+    do{
+      pas.push([n,l]);
+      if(!allers.has(n))allers.set(n,new Set());
+      allers.get(n).add(l.n);
+      const de=n;
+      n=l.n;
+      l=n.v[(n.v.findIndex(q=>q.n===de)+1)%n.v.length];
+    }while(n!==n0||l!==n0.v[0]);
+    const inutiles=pas.filter(([a,q])=>allers.get(q.n).has(a));
+    if(!inutiles.length)out.push({p:pas.map(([a])=>[a.x,a.y]),jours:pas.reduce((t,[,q])=>t+q.jour,0)});
+    for(const [a,q] of inutiles.length?inutiles:pas)oter(a,q.n);
+  }
+  return out;
 }
 
 /* ==========================================================================
@@ -359,9 +396,8 @@ function grbModele(fichiers,nom,avert){
   }
 
   /* --- le contour --- */
-  const trace=grbRaccorder(VG.outlineSegments(de("outline").flatMap(e=>e.ops)));
-  const boucles=VG.chainLoops(trace.S)
-    .map(p=>({p,a:Math.abs(VG.polyArea(p))})).filter(b=>b.a>0.01).sort((a,b)=>b.a-a.a)
+  const boucles=grbPourtours(VG.outlineSegments(de("outline").flatMap(e=>e.ops)))
+    .map(b=>Object.assign(b,{a:Math.abs(VG.polyArea(b.p))})).filter(b=>b.a>0.01).sort((a,b)=>b.a-a.a)
     .filter((b,i,T)=>!T.slice(0,i).some(q=>Math.abs(q.a-b.a)<0.01*q.a&&Math.hypot(q.p[0][0]-b.p[0][0],q.p[0][1]-b.p[0][1])<0.5));
   /* La plus grande boucle n'est la carte que si elle entoure la moitié au moins des objets de cuivre :
      quand le bord ne se referme pas, il ne reste que les trous de fixation. */
@@ -374,9 +410,10 @@ function grbModele(fichiers,nom,avert){
       dit.add("contour mal fermé, ou de plusieurs cartes : laissé en traits, la carte n'a pas de bord utilisable");
     else{
       const dedans=boucles.slice(1).filter(b=>VG.pip(b.p[0],B));
-      m.contour={o:grbPlat(grbPts(B)),
-                 t:dedans.filter(b=>!dedans.some(q=>q.a>b.a&&VG.pip(b.p[0],q.p))).map(b=>grbPlat(grbPts(b.p)))};
-      if(trace.jours)dit.add("contour refermé : "+trace.jours+" jour(s) de moins de "+String(GRB_JOUR).replace(".",",")+" mm entre ses traits");
+      const trous=dedans.filter(b=>!dedans.some(q=>q.a>b.a&&VG.pip(b.p[0],q.p)));
+      m.contour={o:grbPlat(grbPts(B)),t:trous.map(b=>grbPlat(grbPts(b.p)))};
+      const jours=trous.reduce((t,b)=>t+b.jours,boucles[0].jours);
+      if(jours)dit.add("contour refermé : "+jours+" jour(s) de moins de "+String(GRB_JOUR).replace(".",",")+" mm entre ses traits");
     }
   }else dit.add(de("outline").length?"contour ouvert : la carte n'a pas de bord fermé":"aucun fichier de contour");
   let bo=m.contour?polyBBox(boucles[0].p.map(p=>({x:p[0],y:p[1]}))):null;

@@ -128,7 +128,7 @@ async function charger(fichiers){
     const av=(modele.avertissements||[]).length;
     if(av)dit+=" "+av+" remarque(s) de lecture dans « La carte ».";
     hint(dit);
-    fit();                    // un message sur deux lignes rétrécit la vue : la carte s'y recadre
+    resize(); fit();          // un message sur deux lignes rétrécit la vue : la carte s'y recadre
     if(typeof profNoterDocument==="function")profNoterDocument(PREF,fichier.name);
     if(V.modele&&V.modele.nets&&V.modele.nets.length>0&&typeof ouvrirModalNets==="function"){
       ouvrirModalNets();

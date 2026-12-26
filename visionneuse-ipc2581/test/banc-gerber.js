@@ -100,6 +100,22 @@ verifier(g.contour&&g.contour.t.length===1&&g.avertissements.some(a=>/refermé :
 g=ferme(3);
 verifier(!g.contour,"un jour de 3 mm n'est pas comblé");
 
+/* repères accrochés au bord, dehors et dedans, dessinés AVANT lui et en plusieurs traits ; une ligne
+   en travers de la carte ; un trou relié au bord par un trait : le contour reste la carte et son trou */
+const L2=(...p)=>xy(p[0],p[1],2)+p.slice(2).reduce((t,_,i,q)=>i%2?t:t+xy(q[i],q[i+1],1),"");
+const repere=tete+"%ADD10C,0.1*%\nD10*\n"+L2(8,0,8,-1,8,-2)+L2(8,0,8,1)+L2(20,4,22,4,23,5,23,3)+L2(12,0,12,10)+L2(0,6,3,6)+
+  L2(0,0,8,0)+L2(8,0,12,0,20,0,20,4)+L2(20,4,20,10,12,10,0,10,0,6,0,0)+L2(3,6,4,6,4,7,3,7,3,6)+"M02*\n";
+bac.F=[{name:"c.gtl",text:haut},{name:"c.gko",text:repere}];
+g=charger(js("grbModele(F,'x')"));
+const aire=o=>{let a=0;for(let i=0,j=o.length-2;i<o.length;j=i,i+=2)a+=o[j]*o[i+1]-o[i]*o[j+1];return Math.abs(a/2);};
+verifier(g.contour&&pres(aire(g.contour.o),200)&&g.contour.t.length===1&&pres(aire(g.contour.t[0]),1)&&!g.avertissements.some(a=>/contour/.test(a)),
+  "repères et ligne en travers : la carte 20 × 10 et son trou 1 × 1, "+JSON.stringify(g.contour)+g.avertissements);
+
+/* un repère au coin même où un trait s'arrête trop court */
+bac.F=[{name:"c.gtl",text:haut},{name:"c.gko",text:tete+"%ADD10C,0.1*%\nD10*\n"+L2(0,0,19.8,0)+L2(20,0,20,10,0,10,0,0)+L2(20,0,22,-2)+"M02*\n"}];
+g=charger(js("grbModele(F,'x')"));
+verifier(g.contour&&pres(aire(g.contour.o),200)&&g.avertissements.some(a=>/refermé : 1 jour/.test(a)),"jour et repère au même coin : "+JSON.stringify(g.contour));
+
 /* une pastille de composant du dessous, tournée, revient où le Gerber la pose */
 bac.F=[{name:"c.gbl",text:"%TF.FileFunction,Copper,L2,Bot*%\n"+tete+"%ADD10R,2X1*%\n%LR30*%\n%TO.P,U9,1*%\nD10*\n"+xy(7,3,3)+"M02*\n"},{name:"c.gtl",text:haut},
   {name:"p.csv",text:"Designator,Mid X,Mid Y,Layer,Rotation\nU9,5mm,5mm,Bottom,20\n"}];
