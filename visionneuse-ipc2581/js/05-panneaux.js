@@ -238,6 +238,11 @@ function pnlEmpilageForm(){
   if(pnlSurcharges())
     h+='<div class="note"><span class="lien" id="ltRaz">Oublier les valeurs '
       +"que j'ai saisies</span> et revenir à ce que dit le fichier.</div>";
+  const autres=!pnlSurcharges()&&typeof prefReprises==="function"?prefReprises():[];
+  if(autres.length)
+    h+='<div class="note">Carte renommée ou nouvelle version ? <select class="ltRoleSelect" id="ltReprendre" aria-label="Reprendre l\'empilage saisi pour une autre carte">'
+      +'<option value="">Reprendre l\'empilage saisi pour…</option>'
+      +autres.map(n=>"<option>"+esc(n)+"</option>").join("")+"</select></div>";
   /* Les options de modèle de la carte — diélectrique causal, modèle de via,
      portée des vias —, comme le panneau d'empilage de l'éditeur
      (07-simulation.js, `simModelesIpcForm`). */
@@ -274,6 +279,13 @@ function pnlEmpilageCabler(box){
     };
   });
   if(typeof simModelesIpcCabler==="function")simModelesIpcCabler(box);
+  const rep=$("ltReprendre");
+  if(rep)rep.onchange=function(){
+    if(!rep.value)return;
+    prefSurcharges(V.modele,rep.value);
+    ltPreparer(); prefEcrire(); pnlInfos(); pnlDetail(); dessiner();
+    hint("Empilage repris de « "+rep.value+" ».");
+  };
   const raz=$("ltRaz");
   if(raz)raz.onclick=function(){
     /* Les options de modèle ne viennent pas du fichier : elles restent. */

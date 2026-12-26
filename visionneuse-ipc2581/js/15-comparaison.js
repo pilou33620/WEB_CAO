@@ -17,7 +17,7 @@
    ============================================================================= */
 
 /* mm : en dessous, deux positions sont la même (l'arrondi d'un Excellon à 3 décimales) */
-const CMP_TOL=0.005;
+const CMP_TOL=0.005, CMP_TOL_AUTRE=0.015;   // la seconde entre deux formats : l'ODB++ de KiCad est arrondi au centième
 const CMP_COUL={moins:"#ff4d4d",plus:"#3ddc84",egal:"#7d838c"};
 let CMP=null;       // null, ou {b (état de la seconde carte), k, dx, dy, paires, liste, choisi}
 
@@ -60,7 +60,7 @@ function cmpGrille(L){
 }
 /* Le décalage (mm) qui amène la seconde carte sur la première : celui qui fait
    coïncider le plus de perçages. Zéro d'abord : à égalité, on ne décale pas. */
-function cmpDecalage(A,B,boA,boB){
+function cmpDecalage(A,B,boA,boB,tol){
   const essais=[[0,0],[boA.x1-boB.x1,boA.y1-boB.y1]];
   /* Un échantillon de B contre TOUS les trous de A : échantillonner les deux, c'est
      tomber sur des trous sans rapport dès qu'un seul s'ajoute en tête */
@@ -74,7 +74,7 @@ function cmpDecalage(A,B,boA,boB){
   const pres=cmpGrille(A);
   let mieux=[0,0], n=-1;
   for(const [dx,dy] of essais){
-    const q=B.filter(b=>pres(b.x+dx,b.y+dy,CMP_TOL).length).length;
+    const q=B.filter(b=>pres(b.x+dx,b.y+dy,tol||CMP_TOL).length).length;
     if(q>n){n=q;mieux=[dx,dy];}
   }
   // sans perçage commun, rien ne prouve un décalage : les fichiers gardent leur origine
@@ -82,17 +82,18 @@ function cmpDecalage(A,B,boA,boB){
 }
 
 /* --- les perçages : retirés, ajoutés, déplacés, changés --- */
-function cmpListeTrous(A,B){
+function cmpListeTrous(A,B,tol){
+  tol=tol||CMP_TOL;
   const out=[], libres=new Set(B), pres=cmpGrille(B), reste=[], f=v=>cmpNb(v);
   const nom=t=>"⌀"+f(t.d)+(t.l?" × "+f(t.l):"")+(t.pth?"":" non métallisé")+(t.portee?" "+t.portee:"");
-  const pareil=(a,b)=>Math.abs(a.d-b.d)<=CMP_TOL&&Math.abs(a.l-b.l)<=CMP_TOL&&a.pth===b.pth&&a.portee===b.portee;
+  const pareil=(a,b)=>Math.abs(a.d-b.d)<=tol&&Math.abs(a.l-b.l)<=tol&&a.pth===b.pth&&a.portee===b.portee;
   // les identiques d'abord : deux microvias empilés sont au même endroit
   const autres=A.filter(a=>{
-    const b=pres(a.x,a.y,CMP_TOL).find(q=>libres.has(q)&&pareil(a,q));
+    const b=pres(a.x,a.y,tol).find(q=>libres.has(q)&&pareil(a,q));
     return !(b&&libres.delete(b));
   });
   for(const a of autres){
-    const b=pres(a.x,a.y,CMP_TOL).find(q=>libres.has(q));
+    const b=pres(a.x,a.y,tol).find(q=>libres.has(q));
     if(!b){reste.push(a);continue;}
     libres.delete(b);
     out.push({cat:"Perçages",genre:"change",x:a.x,y:a.y,msg:"changé : "+nom(a)+" → "+nom(b)});
@@ -110,20 +111,23 @@ function cmpListeTrous(A,B){
   return out;
 }
 /* --- les composants, par repère. `T` ramène un point de B en mm dans le repère de A --- */
-function cmpListeComps(A,B,kA,T){
+function cmpListeComps(A,B,kA,T,autre){
+  // d'un format à l'autre, un nom de boîtier perd ses espaces, et un champ vide n'est pas un changement
+  const diff=(a,b)=>autre?!!a&&!!b&&a.replace(/[\W_]/g,"")!==b.replace(/[\W_]/g,""):(a||"")!==(b||"");
   const out=[], b=new Map(B.map(c=>[c.ref,c])), f=v=>cmpNb(v);
   const ligne=(genre,p,msg)=>out.push({cat:"Composants",genre,x:p.x,y:p.y,msg});
   for(const a of A){
     const p={x:a.x*kA,y:a.y*kA}, c=b.get(a.ref);
     if(!c){ligne("moins",p,a.ref+" retiré"+(a.val?" ("+a.val+")":""));continue;}
     b.delete(a.ref);
+    if((a.pose===false)!==(c.pose===false))continue;   // d'un côté, connu par ses seules pastilles : ni place, ni angle, ni valeur
     const q=T(c.x,c.y), d=Math.hypot(q.x-p.x,q.y-p.y), dit=[];
     if(!!a.m!==!!c.m)dit.push("changé de face");
-    if(d>0.01)dit.push("déplacé de "+f(d)+" mm");
+    if(d>(autre?CMP_TOL_AUTRE:0.01))dit.push("déplacé de "+f(d)+" mm");
     const r=((((c.r||0)-(a.r||0))%360)+540)%360-180;
     if(Math.abs(r)>0.05)dit.push("tourné de "+f(r)+"°");
-    if((a.val||"")!==(c.val||""))dit.push("valeur "+(a.val||"—")+" → "+(c.val||"—"));
-    if((a.pkg||"")!==(c.pkg||""))dit.push("boîtier "+(a.pkg||"—")+" → "+(c.pkg||"—"));
+    if(diff(a.val,c.val))dit.push("valeur "+(a.val||"—")+" → "+(c.val||"—"));
+    if(diff(a.pkg,c.pkg))dit.push("boîtier "+(a.pkg||"—")+" → "+(c.pkg||"—"));
     if(dit.length)ligne("change",q,a.ref+" "+dit.join(", "));
   }
   for(const c of b.values())ligne("plus",T(c.x,c.y),c.ref+" ajouté"+(c.val?" ("+c.val+")":""));
@@ -144,29 +148,71 @@ function cmpPaires(A,B){
   for(const b of libres)out.push([null,b]);
   return out;
 }
+// le point à mi-parcours d'un arc : lui seul distingue l'arc de son complément
+const cmpFaite=a=>{const q=mdlArc(a),t=q.d+(q.h?-1:1)*mdlArcAngle(q)/2;return [q.cx+q.r*Math.cos(t),q.cy+q.r*Math.sin(t)];};
+const cmpAire=o=>{const T=[];for(let i=0;i+1<o.length;i+=2)T.push({x:o[i],y:o[i+1]});return signedArea(T);};
 /* Les objets d'une couche en clés comparables : cotes au micron, en mm dans le
    repère de la première carte, un trait et le même tiré à l'envers étant égaux. */
-function cmpCles(c,modele,k,dx,dy,autre){
+function cmpCles(c,modele,k,dx,dy){
   const r=v=>Math.round(v*1000+1e-4), P=(x,y)=>r(x*k+dx)+","+r(y*k+dy), L=[];
-  /* entre un Gerber et un IPC-2581, la même pastille s'écrit autrement (macro, rotation) :
-     c'est son encombrement sur la carte qui compte, au centième, l'arrondi loin des cotes usuelles */
-  const cadre=q=>{
-    const b=padBord(q,modele), X=[], Y=[], c100=v=>Math.round(v*100+0.137);
-    for(const p of b.polys)for(let i=0;i+1<p.length;i+=2){X.push(p[i]);Y.push(p[i+1]);}
-    const bo=X.length?polyBBox(X.map((x,i)=>({x,y:Y[i]}))):{x1:q.x-b.rayon,x2:q.x+b.rayon,y1:q.y-b.rayon,y2:q.y+b.rayon};
-    return "P"+[bo.x1*k+dx,bo.y1*k+dy,bo.x2*k+dx,bo.y2*k+dy].map(c100).join();
-  };
   const forme=q=>{const f=modele.formes[q.forme]||modele.formesuser[q.forme];
     return f?JSON.stringify(f,(_,v)=>typeof v==="number"?r(v*k):v):"D"+r((q.d||0)*k);};
   const anneau=o=>{const T=[];for(let i=0;i+1<o.length;i+=2)T.push(P(o[i],o[i+1]));return T.sort().join(" ");};
-  for(const q of c.pads)L.push(autre?cadre(q):"P"+P(q.x,q.y)+"|"+Math.round(((q.rot%360)+360)%360*10)+"|"+(q.mir?1:0)+"|"+forme(q));
+  for(const q of c.pads)L.push("P"+P(q.x,q.y)+"|"+Math.round(((q.rot%360)+360)%360*10)+"|"+(q.mir?1:0)+"|"+forme(q));
   for(const t of c.pistes)for(let i=0;i+3<t.p.length;i+=2)
     L.push("L"+[P(t.p[i],t.p[i+1]),P(t.p[i+2],t.p[i+3])].sort().join("|")+"|"+r(t.w*k));
-  for(const a of c.arcs)if(a.s&&a.e&&a.m)L.push("A"+[P(a.s[0],a.s[1]),P(a.e[0],a.e[1])].sort().join("|")+"|"+P(a.m[0],a.m[1])+"|"+r(a.w*k));
+  for(const a of c.arcs)if(a.s&&a.e&&a.m)L.push("A"+[P(a.s[0],a.s[1]),P(a.e[0],a.e[1])].sort().join("|")+"|"+P(...cmpFaite(a))+"|"+r(a.w*k));
   for(const g of c.plans)for(const ct of g.g)L.push("Z"+anneau(ct.o)+"/"+(ct.t||[]).map(anneau).sort().join("/"));
-  // d'un format à l'autre, un texte est un texte ou des traits : pas comparable
-  if(!autre)for(const t of c.textes)L.push("T"+t.t+"|"+P(t.x,t.y)+"|"+r((t.h||0)*k)+"|"+Math.round((t.r||0)*10)+"|"+(t.m?1:0));
+  for(const t of c.textes)L.push("T"+t.t+"|"+P(t.x,t.y)+"|"+r((t.h||0)*k)+"|"+Math.round((t.r||0)*10)+"|"+(t.m?1:0));
   return L;
+}
+/* D'un format à l'autre, la même pastille s'écrit autrement (macro, rotation) et les cotes
+   sont arrondies autrement (au centième dans l'ODB++ de KiCad) : chaque objet devient son
+   milieu {x,y} et des mesures `v` en mm qui varient peu quand ses points bougent peu. Un
+   texte est ici un texte, là des traits : pas comparable. */
+function cmpMesures(c,modele,k,dx,dy){
+  const L=[];
+  const boite=(P,aire,pente)=>{                        // P : [x,y,x,y…]
+    let x1=Infinity,y1=Infinity,x2=-Infinity,y2=-Infinity;
+    for(let i=0;i+1<P.length;i+=2){x1=Math.min(x1,P[i]);x2=Math.max(x2,P[i]);y1=Math.min(y1,P[i+1]);y2=Math.max(y2,P[i+1]);}
+    const w=(x2-x1)*k, h=(y2-y1)*k;
+    L.push({t:"S",x:(x1+x2)/2*k+dx,y:(y1+y2)/2*k+dy,v:[w,h,(aire==null?Math.abs(cmpAire(P)):aire)*k*k/(Math.max(w,h)||1),pente||0]});
+  };
+  const pente=(a,b)=>a*b/(Math.hypot(a,b)||1)*k;   // le sens d'un trait, en grandeur continue
+  /* un trait compte comme une pastille à bouts ronds : très court, l'autre format le pose en point */
+  const trait=(x1,y1,x2,y2,w)=>{
+    const X=Math.abs(x2-x1)+w, Y=Math.abs(y2-y1)+w, x=(x1+x2)/2, y=(y1+y2)/2;
+    boite([x-X/2,y-Y/2,x+X/2,y+Y/2],w*Math.hypot(x2-x1,y2-y1)+Math.PI*w*w/4,pente(x2-x1,y2-y1));
+  };
+  for(const q of c.pads){
+    const b=padBord(q,modele), r=b.rayon;
+    if(r)boite([q.x-r,q.y-r,q.x+r,q.y+r],Math.PI*r*r);
+    else{                                      // ses trous retirés, dans quelque sens qu'ils tournent
+      const u=!modele.formes[q.forme]&&modele.formesuser[q.forme], a=o=>Math.abs(cmpAire(o));
+      boite(b.polys.flat(),u?u.plans.reduce((s,g)=>(g.t||[]).reduce((s,t)=>s-a(t),s+a(g.o)),0):a(b.polys[0]||[]));
+    }
+  }
+  for(const t of c.pistes)for(let i=0;i+3<t.p.length;i+=2)trait(t.p[i],t.p[i+1],t.p[i+2],t.p[i+3],t.w);
+  const A=c.arcs.filter(a=>a.s&&a.e&&a.m), loin=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])*k;
+  for(let i=0;i<A.length;i++){
+    const a=A[i], z=A[i+1];
+    if(z&&loin(a.s,z.e)<1e-3&&loin(a.e,z.s)<1e-3&&Math.abs(loin(cmpFaite(a),cmpFaite(z))-loin(a.s,a.e))<1e-3){   // deux moitiés : un anneau
+      const R=loin(a.s,a.e)/k/2, w=a.w, x=(a.s[0]+a.e[0])/2, y=(a.s[1]+a.e[1])/2, g=R+w/2, t=Math.max(0,R-w/2);
+      boite([x-g,y-g,x+g,y+g],Math.PI*(g*g-t*t)); i++; continue;
+    }
+    const x=(a.s[0]+a.e[0])/2, y=(a.s[1]+a.e[1])/2, u=a.e[0]-a.s[0], v=a.e[1]-a.s[1], f=cmpFaite(a);
+    L.push({t:"A",x:x*k+dx,y:y*k+dy,v:[Math.abs(u)*k,Math.abs(v)*k,pente(u,v),a.w*k,(f[0]-x)*k,(f[1]-y)*k]});
+  }
+  for(const g of c.plans)for(const ct of g.g)boite(ct.o);
+  return L;
+}
+function cmpApparier(A,B){
+  const pres=cmpGrille(B), libres=new Set(B);
+  for(const a of A){
+    const b=pres(a.x,a.y,CMP_TOL_AUTRE).find(q=>libres.has(q)&&q.t===a.t&&q.v.every((v,i)=>Math.abs(v-a.v[i])<=2*CMP_TOL_AUTRE));
+    if(b)libres.delete(b);
+  }
+  return {plus:libres.size,moins:A.length-(B.length-libres.size)};
 }
 function cmpCompter(a,b){
   const n=new Map();
@@ -181,7 +227,7 @@ function cmpCompter(a,b){
 /* La surface d'une carte (mm²) et son nombre de découpes ; null sans contour */
 function cmpContour(ct,k){
   if(!ct||!ct.o)return null;
-  const P=o=>{const T=[];for(let i=0;i+1<o.length;i+=2)T.push({x:o[i]*k,y:o[i+1]*k});return Math.abs(signedArea(T));};
+  const P=o=>Math.abs(cmpAire(o))*k*k;
   return {s:(ct.t||[]).reduce((s,t)=>s-P(t),P(ct.o)),n:(ct.t||[]).length};
 }
 /* Des millimètres lisibles, quelle que soit l'unité de la carte ouverte */
@@ -191,24 +237,25 @@ function cmpNb(v){return String(Math.round(v*1000)/1000).replace(".",",");}
 function cmpFaire(modele,nom){
   const b=cmpEtat(modele,nom), kA=mdlK(), kB=b.unite==="in"?25.4:b.unite==="µm"?0.001:1;
   const bo=(q,k)=>({x1:q.x1*k,y1:q.y1*k,x2:q.x2*k,y2:q.y2*k}), boA=bo(V.bbox,kA), boB=bo(b.bbox,kB);
-  const tA=cmpTrous(V), tB=cmpTrous(b), rec=cmpDecalage(tA,tB,boA,boB), {dx,dy}=rec;
+  const autre=(V.modele.origine||"")!==(b.modele.origine||""), tol=autre?CMP_TOL_AUTRE:CMP_TOL;
+  const tA=cmpTrous(V), tB=cmpTrous(b), rec=cmpDecalage(tA,tB,boA,boB,tol), {dx,dy}=rec;
   const T=(x,y)=>({x:x*kB+dx,y:y*kB+dy});
-  const liste=cmpListeTrous(tA,tB.map(t=>Object.assign({},t,{x:t.x+dx,y:t.y+dy})));
+  const liste=cmpListeTrous(tA,tB.map(t=>Object.assign({},t,{x:t.x+dx,y:t.y+dy})),tol);
   /* un fichier qui ne nomme aucun composant (un Gerber, souvent) ne dit pas qu'ils ont été retirés */
   const comps=V.modele.composants.length&&b.modele.composants.length;
-  if(comps)liste.push(...cmpListeComps(V.modele.composants,b.modele.composants,kA,T));
-  const autre=(V.modele.origine||"")!==(b.modele.origine||"");
+  if(comps)liste.push(...cmpListeComps(V.modele.composants,b.modele.composants,kA,T,autre));
   const cA=cmpContour(V.modele.contour,kA), cB=cmpContour(b.modele.contour,kB), f2=v=>String(Math.round(v*100)/100).replace(".",",");
   const contour=!cA&&!cB?"":!cA?"absent de la première":!cB?"absent de la seconde"
-    :Math.abs(cA.s-cB.s)>0.02+1e-4*cA.s||cA.n!==cB.n?"surface "+f2(cA.s)+" → "+f2(cB.s)+" mm², découpes "+cA.n+" → "+cB.n:"";
+    :Math.abs(cA.s-cB.s)>(autre?0.02*Math.sqrt(cA.s):0)+0.02+1e-4*cA.s||cA.n!==cB.n?"surface "+f2(cA.s)+" → "+f2(cB.s)+" mm², découpes "+cA.n+" → "+cB.n:"";
   const paires=cmpPaires(V.couches,b.couches);
   // d'un format à l'autre, le bord est une couche ou ne l'est pas : `contour` en juge
+  const lire=autre?cmpMesures:cmpCles;
   const couches=paires.filter(([p,q])=>((p&&p.cpt)||(q&&q.cpt))&&!(autre&&(p||q).genre==="contour")).map(([p,q])=>Object.assign({nom:p?p.nom:q.nom,avec:p&&q?q.nom:"",a:!!p,b:!!q},
-    cmpCompter(p?cmpCles(p,V.modele,kA,0,0,autre):[],q?cmpCles(q,b.modele,kB,dx,dy,autre):[])));
+    (autre?cmpApparier:cmpCompter)(p?lire(p,V.modele,kA,0,0):[],q?lire(q,b.modele,kB,dx,dy):[])));
   const dim=q=>cmpNb(q.x2-q.x1)+" × "+cmpNb(q.y2-q.y1)+" mm";
-  return {b,k:kB/kA,dx:dx/kA,dy:dy/kA,paires,couches,liste,contour,comps,choisi:-1,communs:rec.communs,
+  return {b,k:kB/kA,dx:dx/kA,dy:dy/kA,paires,couches,liste,contour,comps,autre,choisi:-1,communs:rec.communs,
           nTrous:[tA.length,tB.length],
-          taille:Math.abs((boA.x2-boA.x1)-(boB.x2-boB.x1))>0.01||Math.abs((boA.y2-boA.y1)-(boB.y2-boB.y1))>0.01?dim(boA)+" → "+dim(boB):""};
+          taille:Math.abs((boA.x2-boA.x1)-(boB.x2-boB.x1))>2*tol||Math.abs((boA.y2-boA.y1)-(boB.y2-boB.y1))>2*tol?dim(boA)+" → "+dim(boB):""};
 }
 
 /* ==========================================================================
@@ -303,6 +350,7 @@ function cmpAfficher(){
     if(L.length>CMP_LIGNES)h+='<div class="drc-vide">… et '+(L.length-CMP_LIGNES)+" autre(s).</div>";
   }
   h+=cat("Couches (objets du fichier)",CMP.couches.filter(c=>c.plus||c.moins).length);
+  if(CMP.autre)h+='<div class="drc-vide">Deux formats différents : une même forme peut y être écrite autrement. En cas de doute, l\'image tranche.</div>';
   for(const c of CMP.couches)
     h+='<div class="drc-vide" style="padding:4px 18px 4px 26px'+(c.plus||c.moins?";color:#f2c744":"")+'">'+esc(c.nom)+(c.avec&&c.avec!==c.nom?" ↔ "+esc(c.avec):"")+" : "+
       (!c.b?"absente de la seconde":!c.a?"nouvelle":c.plus||c.moins?c.moins+" retiré(s), "+c.plus+" ajouté(s)":"identique")+'</div>';

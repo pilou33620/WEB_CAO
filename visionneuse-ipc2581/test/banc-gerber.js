@@ -68,6 +68,23 @@ verifier(m.percages.length===2&&m.percages.every(t=>t.p==="PLATED"),"deux perça
 verifier(pres(m.percages[1].l,3)&&pres(m.percages[1].x,9),"la fente : 2 mm d'axe + 1 mm de foret, centrée en 9");
 verifier(!m.avertissements.length,"rien à redire : "+m.avertissements.join(" ; "));
 
+/* --- 1 bis. Excellon : relatif, motif répété, fraisage courbe --- */
+{
+  const lire=corps=>{bac.T="M48\nMETRIC,TZ\nT1C0.5\n%\nT1\n"+corps+"\nM30\n";
+    return JSON.parse(js("JSON.stringify(VISUAL_GERBER.parseExcellon(T,'t.drl').holes)"));};
+  const ou=H=>H.map(h=>h.x.toFixed(2)+","+h.y.toFixed(2)).join(" ");
+  verifier(ou(lire("X1.0Y1.0\nICI,ON\nX2.0\nY3.0\nG90\nX9.0Y9.0"))==="1.00,1.00 3.00,1.00 3.00,4.00 9.00,9.00","cotes relatives, puis retour à l'absolu");
+  verifier(ou(lire("G93X10.0Y20.0\nX1.0Y1.0"))==="11.00,21.00","origine déplacée (G93)");
+  verifier(ou(lire("X50.0Y50.0\nM25\nX0.0Y0.0\nX1.0Y0.0\nM01\nM02X10.0\nR2M02Y5.0\nM08\nX9.0Y9.0"))===
+    "50.00,50.00 0.00,0.00 1.00,0.00 10.00,0.00 11.00,0.00 10.00,5.00 11.00,5.00 10.00,10.00 11.00,10.00 9.00,9.00","motif répété, chaque fois un cran plus loin");
+  /* de (10 ; 0) à (0 ; 10), centre à l'origine : quart de tour direct par A comme par I J ; l'autre centre en horaire */
+  for(const [ligne,cx,cy] of [["G03X0.0Y10.0A10.0",0,0],["G03X0.0Y10.0I-10.0J0.0",0,0],["G02X0.0Y10.0A10.0",10,10]]){
+    const H=lire("G00X10.0Y0.0\nM15\n"+ligne+"\nM16\nG05"), z=H[H.length-1];
+    const long=H.reduce((s,h)=>s+Math.hypot(h.x2-h.x,h.y2-h.y),0);
+    verifier(H.every(h=>pres(Math.hypot(h.x-cx,h.y-cy),10,1e-6))&&pres(z.x2,0,1e-6)&&pres(z.y2,10,1e-6)&&pres(long,5*Math.PI,0.01),"fraisage courbe "+ligne+" : "+long);
+  }
+}
+
 /* --- 2. les noms de fichiers seuls, l'échelle déduite, un rôle inconnu --- */
 const nu=t=>t.replace(/%TF[^\n]*\n/g,"");
 bac.F=[{name:"x.GTL",text:nu(haut)},{name:"x.GBL",text:nu(haut)},{name:"x.G2",text:nu(haut)},{name:"x.G1",text:nu(haut)},{name:"x.GKO",text:nu(bord)},
@@ -190,18 +207,24 @@ const fichier=(name,data)=>({name,size:data.length,arrayBuffer:async()=>new Uint
 const carre=(a,b,c,d)=>`OB ${a} ${b} I\nOS ${c} ${b}\nOS ${c} ${d}\nOS ${a} ${d}\nOS ${a} ${b}\nOE\n`;
 const odb=tar([
   ["job/misc/info","UNITS=MM\nJOB_NAME=essai\n"],
-  ["job/matrix/matrix","STEP {\n COL=1\n NAME=PCB\n}\n"+[["TOP","SIGNAL"],["BOT","SIGNAL"],["DRL","DRILL"]].map(([a,t],i)=>`LAYER {\n ROW=${i+1}\n CONTEXT=BOARD\n TYPE=${t}\n NAME=${a}\n POLARITY=POSITIVE\n}\n`).join("")],
+  ["job/matrix/matrix","STEP {\n COL=1\n NAME=PCB\n}\n"+[["TOP","SIGNAL"],["L2","SIGNAL"],["BOT","SIGNAL"],["DRL","DRILL"],["BORGNE","DRILL"," START_NAME=TOP\n END_NAME=L2\n"]].map(([a,t,p],i)=>`LAYER {\n ROW=${i+1}\n CONTEXT=BOARD\n TYPE=${t}\n NAME=${a}\n${p||""} POLARITY=POSITIVE\n}\n`).join("")],
   ["job/steps/pcb/profile","UNITS=MM\nS P 0\n"+carre(0,0,30,20)+"SE\n"],
   ["job/steps/pcb/layers/top/features","UNITS=MM\n$0 r1000\n$1 rect2000x1000\n$2 r200\nP 5 5 0 P 0 0\nP 12 8 1 P 0 1\nL 5 5 12 8 2 P 0\nS P 0\n"+carre(20,2,28,18)+carre(22,4,24,6).replace(" I\n"," H\n")+"SE\n"],
   ["job/steps/pcb/layers/bot/features","UNITS=MM\n$0 r1000\nP 5 5 0 P 0 0\n"],
-  ["job/steps/pcb/layers/drl/features","UNITS=MM\n$0 r300\nP 5 5 0 P 0 0\n"],
+  ["job/steps/pcb/layers/drl/features","UNITS=MM\n$0 r300\n$1 oval3000x1000\nP 5 5 0 P 0 0\nP 15 10 1 P 0 1\n"],
+  ["job/steps/pcb/layers/borgne/features","UNITS=MM\n$0 r100\nP 7 7 0 P 0 0\n"],
+  ["job/steps/pcb/layers/l2/features","UNITS=MM\n$0 r1000\n$1 r18446744073709551.615\nP 7 7 0 P 0 0\nL 1 1 9 9 1 P 0\n"],
   ["job/steps/pcb/layers/comp_+_top/components","UNITS=MM\nCMP 0 12 8 0 N R7 10K ;\nPRP VALUE '10k'\nTOP 0 12 8 0 N 0 0 1\n"],
   ["job/steps/pcb/eda/data","HDR x\nUNITS=MM\nLYR top bot drl\nNET VCC ;\nSNT TOP T 0 0\nFID C 0 1\nFID C 0 2\nPKG R0805 1 -1 -0.5 1 0.5 ;\n"]]);
 (async()=>{
   const ouvrir=async L=>{bac.L=L;return charger(await js("grbOuvrir(L)"));};
   const o=await ouvrir([fichier("essai.tgz",zlib.gzipSync(odb))]);
-  verifier(o.origine==="ODB++"&&o.couches.join()==="TOP,BOTTOM,CONTOUR","ODB++ .tgz : "+o.couches);
-  verifier(o.percages.length===1&&pres(o.percages[0].d,0.3)&&pres(o.contour.o.length,8),"ODB++ : perçage et contour");
+  verifier(o.origine==="ODB++"&&o.couches.join()==="TOP,L2,BOTTOM,CONTOUR","ODB++ .tgz : "+o.couches);
+  const [rond,oblong,borgne]=[0.3,1,0.1].map(d=>o.percages.find(t=>pres(t.d,d)));
+  verifier(o.percages.length===3&&rond&&pres(o.contour.o.length,8),"ODB++ : perçage et contour");
+  verifier(pres(oblong.x,15)&&pres(oblong.y,10)&&pres(oblong.l,3)&&pres(Math.abs(Math.sin(oblong.r*Math.PI/180)),1),"ODB++ : trou oblong 3 × 1 tourné de 90° : "+JSON.stringify(oblong));
+  verifier(borgne.sa===0&&borgne.sb===1,"ODB++ : le borgne s'arrête en L2 : "+JSON.stringify(borgne));
+  verifier(o.avertissements.some(a=>/plus d'un mètre/.test(a))&&!o.pistes.some(t=>t.c===1),"ODB++ : un trait plus large qu'un mètre est écarté, et c'est dit");
   verifier(plan(o,0,21,10)&&!plan(o,0,23,5),"ODB++ : la surface et son trou");
   const r7=o.composants.find(c=>c.ref==="R7");
   verifier(r7&&r7.val==="10k"&&r7.pads.length===1&&o.nets[r7.pads[0].n]==="VCC","ODB++ : R7, sa pastille et son net");
@@ -241,6 +264,9 @@ const odb=tar([
   verifier(top.plus===1&&top.moins===0&&c.couches.filter(k=>k.plus||k.moins).length===1,"une piste de plus sur TOP, et rien ailleurs : "+JSON.stringify(c.couches));
   c=deux(A,A.slice(0,4).map(f=>({name:f.name,text:f.text.replace("%TO.P,U1,3*%\n","")})));
   verifier(!c.liste.length&&!c.comps,"un Gerber sans composant ne dit pas qu'ils ont été retirés");
+  /* un composant connu par ses seules pastilles (X2, sans fichier de pose) : son déplacement se voit entre deux Gerber */
+  c=deux(jeu(),jeu().map(f=>({name:f.name,text:f.text.replace(xy(15,5,3),xy(16,5,3))})));
+  verifier(/U1 déplacé de 1 mm/.test(dit()),"U1 sans pose, déplacé : "+dit());
   c=deux(A,[A[0],A[1],{name:"c.gko",text:bord.replace("M02*",xy(5,1,2)+xy(6,1,1)+xy(6,2,1)+xy(5,2,1)+xy(5,1,1)+"M02*")},A[3],A[4]]);
   verifier(c.contour==="surface 199 → 198 mm², découpes 1 → 2","une découpe de plus : "+c.contour);
   /* la même carte, origine décalée de (10 ; -4) */
@@ -248,6 +274,19 @@ const odb=tar([
   const deca=A.slice(0,4).map(f=>({name:f.name,text:f.text.split("\n").map(l=>l[0]==="%"?l:glisser(l)).join("\n")}));
   c=deux(A.slice(0,4),deca);
   verifier(pres(c.dx,-10)&&pres(c.dy,4)&&!c.liste.length&&c.couches.every(k=>!k.plus&&!k.moins),"origine décalée : recalée, et tout est commun "+JSON.stringify([c.dx,c.dy,c.couches]));
+  /* l'autre format, arrondi au centième (ODB++ de KiCad) : rien n'a bougé ; de 0,05 mm, si */
+  {
+    const bouge=e=>A.slice(0,3).map(f=>({name:f.name,text:f.text.split("\n").map(l=>l[0]==="%"?l:l.replace(/X(-?\d+)Y/g,(_,x)=>"X"+(+x+Math.round(e*1e6))+"Y")).join("\n")}));
+    const autre=e=>{bac.F=A.slice(0,4);js("mdlCharger(grbModele(F,'a'),'a')");
+      bac.F=[...bouge(e),A[3]];return js("(()=>{const B=grbModele(F,'b');B.origine='ODB++';return CMP=cmpFaire(B,'b');})()");};
+    c=autre(0.008);
+    verifier(c.autre&&!c.liste.length&&!c.contour&&!c.taille&&c.couches.every(k=>!k.plus&&!k.moins),"0,008 mm entre deux formats : un arrondi "+JSON.stringify([c.contour,c.taille,c.couches]));
+    c=autre(0.05);
+    verifier(c.couches.filter(k=>k.plus&&k.moins).length===2,"0,05 mm : le cuivre a bougé "+JSON.stringify(c.couches));
+  }
+  /* un arc et son complément ne sont pas le même */
+  bac.A=[{pads:[],pistes:[],plans:[],textes:[],arcs:[{w:0.2,s:[1,0],e:[0,1],m:[0,0]}]},{pads:[],pistes:[],plans:[],textes:[],arcs:[{w:0.2,s:[1,0],e:[0,1],m:[0,0],h:1}]}];
+  verifier(js("cmpCles(A[0],{},1,0,0)[0]!==cmpCles(A[1],{},1,0,0)[0]"),"un arc et son complément se distinguent");
   /* beaucoup de trous, un de plus en tête, et rien d'autre pour se repérer */
   {
     const T=Array.from({length:990},(_,i)=>({x:(i*7919%1000)/10,y:(i*104729%997)/10,d:0.3,l:0,pth:true,portee:""}));
@@ -273,6 +312,14 @@ const odb=tar([
     const [p,r]=js("(()=>{const p=w2s(5,3);let r;cmpVueB(()=>{r=w2s((5-CMP.dx)/CMP.k,(3-CMP.dy)/CMP.k);});return [p,r];})()");
     verifier(pres(p.x,r.x,1e-6)&&pres(p.y,r.y,1e-6),"recalage à l'écran, dessous="+flip);
   }
+
+  /* --- 4 bis. reprendre l'empilage saisi pour un fichier renommé --- */
+  bac.F=jeu();js("mdlCharger(Object.assign(grbModele(F,'v2.zip'),{origine:'Gerber'}),'v2.zip')");
+  bac.S={"v1.zip":{gap_er:{[js("LT.gap[0].cle")]:4.2}},"autre.zip":{gap_er:{"TOP|L7":4.2}},"v2.zip":{gap_t:{}}};
+  js("var profLire=()=>({surFichier:S})");
+  const prefs=fs.readFileSync(path.join(RACINE,"visionneuse-ipc2581/js/06-demarrage.js"),"utf8");
+  js(["prefLire","prefReprises"].map(f=>prefs.match(new RegExp("^function "+f+"\\([^]*?^}","m"))[0]).join("\n"));
+  verifier(js("prefReprises().join()")==="v1.zip","seules les cartes aux mêmes couches se proposent : "+js("prefReprises().join()"));
 
   /* --- 5. mesurer bord à bord --- */
   js("CMP=null");

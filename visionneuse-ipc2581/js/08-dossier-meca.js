@@ -143,8 +143,15 @@ function mecaIpcRendre(){
     }).join("");
   mecaIpcApercu();
 }
+/* Sans contour, tout ce qui part de la carte en volume sortirait une carte de 0 × 0 mm */
+function mecaSansContour(refus){
+  if(((V.modele.contour||{}).o||[]).length>=6)return false;
+  hint("Cette carte n'a pas de contour fermé : "+refus+". Ouvrez-la avec son fichier de contour.");
+  return true;
+}
 function mecaOuvrir(){
   if(!V.modele){hint("Aucune carte ouverte : pas de dossier méca.");return;}
+  if(mecaSansContour("pas de dossier méca"))return;
   let m=document.getElementById("modaleMeca");
   if(!m){
     m=document.createElement("div");
@@ -219,6 +226,7 @@ function stepSceneIpc(){
 }
 function stepIpcOuvrir(){
   if(!V.modele){hint("Aucune carte ouverte : rien à exporter en STEP.");return;}
+  if(mecaSansContour("pas d'export STEP"))return;
   stepFenetre(o=>{
     hint("Export STEP : chargement des modèles 3D de la LIB…");
     mecaIpcLib().then(()=>stepFabriquer(stepSceneIpc(),o)).then(r=>{

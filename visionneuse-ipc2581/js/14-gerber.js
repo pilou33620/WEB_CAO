@@ -78,11 +78,25 @@ function grbTest(S){
   const L=S.map(c=>({b:polyBBox(c.o),o:grbDedans(c.o),t:c.t.map(grbDedans)}));
   return (x,y)=>L.some(c=>x>=c.b.x1&&x<=c.b.x2&&y>=c.b.y1&&y<=c.b.y2&&c.o(x,y)&&!c.t.some(t=>t(x,y)));
 }
+/* Des objets à boîte `b`, rangés par cases : `pres(b)` rend, dans leur ordre, ceux des
+   cases que touche b — à trier ensuite */
+function grbRanger(L){
+  if(L.length<64)return ()=>L;
+  const B=polyBBox(L.flatMap(o=>[{x:o.b.x1,y:o.b.y1},{x:o.b.x2,y:o.b.y2}])), n=64, G=new Map();
+  const cx=x=>Math.max(0,Math.min(n-1,Math.floor((x-B.x1)/((B.x2-B.x1)/n||1)))), cy=y=>Math.max(0,Math.min(n-1,Math.floor((y-B.y1)/((B.y2-B.y1)/n||1))));
+  const cases=(b,f)=>{for(let i=cx(b.x1);i<=cx(b.x2);i++)for(let j=cy(b.y1);j<=cy(b.y2);j++)f(i*n+j);};
+  L.forEach((o,k)=>cases(o.b,c=>{if(G.has(c))G.get(c).push(k);else G.set(c,[k]);}));
+  return b=>{
+    const S=new Set();
+    cases(b,c=>{for(const k of G.get(c)||[])S.add(k);});
+    return [...S].sort((p,q)=>p-q).map(k=>L[k]);
+  };
+}
 function grbPolys(S){return S.flatMap(c=>[c.o].concat(c.t));}
 function grbBoite(S){return polyBBox(S.flatMap(c=>c.o));}
-/* Deux surfaces ont-elles une partie commune ? */
-function grbTouche(A,B){
-  const P=grbPolys(A), Q=grbPolys(B), dA=grbTest(A), dB=grbTest(B);
+/* Deux surfaces ont-elles une partie commune ? dA, dB : leurs `grbTest` */
+function grbTouche(A,B,dA,dB){
+  const P=grbPolys(A), Q=grbPolys(B);
   if(P.some(p=>dB(p[0].x,p[0].y))||Q.some(q=>dA(q[0].x,q[0].y)))return true;
   const cote=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
   for(const p of P)for(let i=0;i<p.length;i++){
@@ -127,12 +141,19 @@ function grbForme(ap,ech,mir){
 }
 /* Une macro : ses primitives se posent ou s'effacent dans l'ordre, et la dernière
    qui couvre un point décide. */
-function grbMacro(ap,k,mir){
+function grbMacro(ap,k,mir,pas){
+  pas=pas||1e4;
   const u=ap.u*k, L=[], sx=mir?-1:1;
   const rot=(x,y,deg)=>{const a=deg*Math.PI/180;return [x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];};
   const pose=(P,exp)=>{
-    const Q=P.map(p=>({x:sx*p.x*u,y:p.y*u}));
-    if(Q.length>=3&&Math.abs(signedArea(Q))>1e-9)L.push({P:signedArea(Q)<0?Q.reverse():Q,exp});
+    /* Au dixième de micron, et une seule fois la même forme : KiCad écrit une gélule en
+       rectangle arrondi dont le cœur fait 20 nm, et ses pièces presque confondues
+       faisaient échouer la fusion ; si elle échoue encore, au micron */
+    const r=v=>Math.round(v*pas)/pas, Q=P.map(p=>({x:r(sx*p.x*u),y:r(p.y*u)})), z=L[L.length-1];
+    if(Q.length<3||Math.abs(signedArea(Q))<1e-7)return;
+    if(signedArea(Q)<0)Q.reverse();
+    const cle=exp+JSON.stringify(Q);
+    if(!L.some(q=>q.cle===cle)||z.exp!==exp)L.push({P:Q,exp,cle});
   };
   for(const p of ap.prims){
     if(p.k==="c")pose(ipcCercle(p.x,p.y,p.r),p.exp!==0);
@@ -150,6 +171,7 @@ function grbMacro(ap,k,mir){
     for(let i=L.length-1;i>=0;i--)if(inPoly(x,y,L[i].P))return L[i].exp;
     return false;
   });
+  if(!S&&pas>1e3)return grbMacro(ap,k,mir,1e3);
   return S||L.filter(q=>q.exp).map(q=>({o:q.P,t:[]}));
 }
 
@@ -363,23 +385,24 @@ function grbModele(fichiers,nom,avert){
   /* --- le dessin de chaque couche --- */
   for(const [c,fs] of poses)for(const e of fs){
     const vides=[];                            // les effacements : [rang, surface, boîte]
-    e.ops.forEach((op,i)=>{if(!op.dark){const s=grbSurface(op);if(s.length)vides.push({i,s,b:grbBoite(s)});}});
+    e.ops.forEach((op,i)=>{if(!op.dark){const s=grbSurface(op);if(s.length)vides.push({i,s,b:grbBoite(s),P:s.map(k=>({P:k.o,b:polyBBox(k.o)})),dans:grbTest(s)});}});
+    const pres=grbRanger(vides);
     let rate=0;
     e.ops.forEach((op,i)=>{
       if(!op.dark)return;
       if(vides.length&&vides[vides.length-1].i>i){
         const s=grbSurface(op);
         if(!s.length)return;
-        const b=grbBoite(s);
-        const V2=vides.filter(v=>v.i>i&&ipcSeRecoupent(v.b,b)&&(op.t==="region"||grbTouche(s,v.s)));
+        const b=grbBoite(s), dans=grbTest(s);
+        const V2=pres(b).filter(v=>v.i>i&&ipcSeRecoupent(v.b,b)&&(op.t==="region"||grbTouche(s,v.s,dans,v.dans)));
         if(V2.length){
-          const P=V2.flatMap(v=>grbPolys(v.s)), dans=grbTest(s);
+          const P=V2.flatMap(v=>grbPolys(v.s));
           // un effacement troué (ouverture creuse) n'efface pas son trou : test exact, à part
           const troue=v=>v.s.some(k=>k.t.length);
-          const creux=V2.filter(troue).map(v=>grbTest(v.s));
-          const plein=ipcGrille(V2.filter(v=>!troue(v)).flatMap(v=>v.s.map(k=>({P:k.o,b:polyBBox(k.o)}))));
+          const creux=V2.filter(troue).map(v=>v.dans);
+          const plein=ipcGrille(V2.filter(v=>!troue(v)).flatMap(v=>v.P));
           let R=null;
-          try{R=ipcBooleen(grbPolys(s).concat(P),(x,y)=>dans(x,y)&&!plein(x,y)&&!creux.some(f=>f(x,y)));}catch(_){R=null;}
+          try{R=ipcBooleen(grbPolys(s).concat(P),(x,y)=>dans(x,y)&&!plein(x,y)&&!creux.some(f=>f(x,y)),b);}catch(_){R=null;}
           if(R){
             if(R.length)m.plans.push({c,n:net(op),g:R.map(r=>({o:grbPlat(r.o),t:r.t.map(grbPlat)}))});
             return;
@@ -447,8 +470,8 @@ function grbModele(fichiers,nom,avert){
   for(const e of L){
     if(e.type!=="drill"&&e.type!=="drill-npth")continue;
     const r=VG.parseExcellon(e.text,e.nom);
-    if(/^(ICI,?ON|G91|M25|M02[XY]|G0[23][XYA])/m.test(e.text))
-      dit.add(e.nom+" : cotes relatives, motif répété ou fraisage courbe non lus, des perçages peuvent manquer ou être mal placés");
+    if(/^(G84|M02.*M[789]0|G3[2-5])|\dG84/m.test(e.text))
+      dit.add(e.nom+" : cercle fraisé (G84) ou motif retourné non lu, des perçages peuvent manquer ou être mal placés");
     /* un Excellon sans format ni virgule : l'échelle est celle qui met les trous sur la carte */
     let k=1;
     if(r.scaleGuess&&bo&&r.holes.length){
@@ -500,7 +523,7 @@ function grbModele(fichiers,nom,avert){
   }
   for(const [ref,l] of seuls){
     const b=polyBBox(l), dessous=l.every(p=>p.parts.length===1&&p.parts[0].c==="BOTTOM");
-    const o={ref,val:"",pkg:"",x:grbR((b.x1+b.x2)/2),y:grbR((b.y1+b.y2)/2),r:0,m:false,c:dessous?bas:haut,pads:[]};
+    const o={ref,val:"",pkg:"",pose:false,x:grbR((b.x1+b.x2)/2),y:grbR((b.y1+b.y2)/2),r:0,m:false,c:dessous?bas:haut,pads:[]};
     parRef.set(ref,o);m.composants.push(o);
   }
   for(const p of portees.values()){

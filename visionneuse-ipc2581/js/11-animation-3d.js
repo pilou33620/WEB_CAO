@@ -132,6 +132,7 @@ function ipcAnimVedettes(J,choisis){
 }
 function ipcAnimOuvrir(){
   if(!V.modele){hint("Aucune carte ouverte : rien à animer.");return;}
+  if(mecaSansContour("pas d'animation 3D"))return;
   if(ANIM3D_EN_COURS){hint("Animation 3D : un enregistrement est déjà en cours.");return;}
   if(IPC_ANIM.fichier!==V.fichier){IPC_ANIM.fichier=V.fichier;IPC_ANIM.etiq=null;}
   hint("Animation 3D : chargement de la LIB…");

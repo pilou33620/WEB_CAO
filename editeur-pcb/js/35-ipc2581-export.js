@@ -239,14 +239,17 @@ function ipcSeRecoupent(a,b){return a.x1<=b.x2&&b.x1<=a.x2&&a.y1<=b.y2&&b.y1<=a.
    pas de tolérance de pixel : le résultat a la précision des polygones.
    Rend [{o:[pts], t:[[pts]…]}], ou null si les boucles ne se ferment pas
    (géométrie dégénérée) — l'appelant se replie alors.
+   `cadre` (facultatif) : une boîte hors de laquelle rien n'est dedans ; les
+   arêtes qui n'y entrent pas ne bordent rien et ne sont pas comparées.
    ========================================================================== */
-function ipcBooleen(polys,dedans){
+function ipcBooleen(polys,dedans,cadre){
   const E=[];
   for(const P of polys){
     const n=P.length;
     for(let i=0;i<n;i++){
       const a=P[i], b=P[(i+1)%n];
       if(a.x===b.x&&a.y===b.y)continue;
+      if(cadre&&(Math.min(a.x,b.x)>cadre.x2||Math.max(a.x,b.x)<cadre.x1||Math.min(a.y,b.y)>cadre.y2||Math.max(a.y,b.y)<cadre.y1))continue;
       E.push({ax:a.x,ay:a.y,bx:b.x,by:b.y,t:[]});
     }
   }
@@ -289,15 +292,18 @@ function ipcBooleen(polys,dedans){
   for(const L of cases.values())
     for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++)coupe(E[L[i]],E[L[j]]);
   /* les sommets, fondus au micromètre près : deux calculs du même point
-     doivent donner le même sommet */
-  const V=[], pool=new Map(), PAS=2e-6;
+     doivent donner le même sommet. La clé est un hachage : deux cases qui
+     tombent sur la même se départagent à la distance. */
+  const V=[], pool=new Map(), PAS=2e-6, hache=(a,b)=>Math.imul(a|0,73856093)^Math.imul(b|0,19349663);
   const som=(x,y)=>{
     const gx=Math.round(x/PAS), gy=Math.round(y/PAS);
-    for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
-      const L=pool.get((gx+dx)+","+(gy+dy));
+    /* la tolérance est la demi-case : seul le voisin du côté du point compte */
+    const vx=x<gx*PAS?-1:1, vy=y<gy*PAS?-1:1;
+    for(let i=0;i<4;i++){
+      const L=pool.get(hache(gx+(i&1?vx:0),gy+(i&2?vy:0)));
       if(L)for(const i of L)if(Math.abs(V[i].x-x)<=1e-6&&Math.abs(V[i].y-y)<=1e-6)return i;
     }
-    const k=gx+","+gy;
+    const k=hache(gx,gy);
     let L=pool.get(k);if(!L)pool.set(k,L=[]);
     L.push(V.length);V.push({x,y});
     return V.length-1;
@@ -403,11 +409,11 @@ function ipcGrille(L){
   L.forEach((o,k)=>{
     for(let x=Math.floor(o.b.x1/pas);x<=Math.floor(o.b.x2/pas);x++)
       for(let y=Math.floor(o.b.y1/pas);y<=Math.floor(o.b.y2/pas);y++){
-        const c=x+","+y;let A=G.get(c);if(!A)G.set(c,A=[]);A.push(k);
+        const c=x*67108864+y;let A=G.get(c);if(!A)G.set(c,A=[]);A.push(k);
       }
   });
   return (x,y)=>{
-    for(const k of (G.get(Math.floor(x/pas)+","+Math.floor(y/pas))||[])){
+    for(const k of (G.get(Math.floor(x/pas)*67108864+Math.floor(y/pas))||[])){
       const o=L[k];
       if(x>=o.b.x1&&x<=o.b.x2&&y>=o.b.y1&&y<=o.b.y2&&inPoly(x,y,o.P))return true;
     }

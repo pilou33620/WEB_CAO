@@ -83,6 +83,14 @@ function prefSurcharges(modele,nom){
     if(sim)V.sur.sim=sim;
   }
 }
+/* Les autres cartes Gerber dont l'empilage saisi va à celle-ci : mêmes couches, mêmes
+   intervalles. Un fichier renommé, ou une nouvelle version, le reprend d'un clic (05-panneaux.js) */
+function prefReprises(){
+  if(!V.modele||!V.modele.origine)return [];
+  const ici=new Set([...LT.cu.map(e=>e.nom),...LT.gap.filter(Boolean).map(g=>g.cle)]);
+  return Object.entries((prefLire()||{}).surFichier||{}).filter(([nom,s])=>nom!==V.fichier&&s
+    &&Object.values(s).every(t=>Object.keys(t||{}).every(k=>ici.has(k)))).map(e=>e[0]).reverse();
+}
 function boutonsEtat(){
   const bt=function(id,on){
     const b=document.getElementById(id);

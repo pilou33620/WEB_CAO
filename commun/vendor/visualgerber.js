@@ -9,7 +9,9 @@
    devenait 0 sans un mot) ; les répétitions (%SR, %AB, Rn d'un Excellon, celle-ci
    ajoutée) sont bornées par OBJETS_MAX ; une taille négative ne fait plus tourner
    sans fin la lecture d'un .tar ; la virgule décimale d'un fichier de pose est lue ; l'extension .gtl, .gko…
-   et « F_Cu » l'emportent sur un mot du nom de la carte (« spinner » contient « inner ») ; messages en français ; convertOdb rend `warn`, la liste
+   et « F_Cu » l'emportent sur un mot du nom de la carte (« spinner » contient « inner ») ;
+   Excellon : cotes relatives (ICI, G91), origine (G93), motifs (M25…M08), arcs (G02, G03) ;
+   ODB++ : trous oblongs, et la portée des perçages borgnes ; messages en français ; convertOdb rend `warn`, la liste
    de ses avertissements, à la place d'un message unique.
 
    Tout sort en millimètres, Y vers le haut. L'appelant est
@@ -549,6 +551,7 @@ function parseExcellon(text, name) {
   let unit = 25.4, zeros = "LZ", fi = 2, fd = 4, fmtSet = false, zerosSet = false, plated = /npth|non.?plated|unplated/i.test(name) ? false : true;
   const tools = {}, toolPlated = {};
   let cur = null, x = 0, y = 0, route = false, down = false, inHeader = false;
+  let inc = false, zx = 0, zy = 0, debut = 0, motif = [], mx = 0, my = 0, sens = 0;   // relatif, origine G93, motif M25 et son décalage, dernier G01/02/03
   const holes = [];
   const pnum = (s) => {
     if (s.includes(".")) return parseFloat(s) * unit;
@@ -561,9 +564,13 @@ function parseExcellon(text, name) {
     const v = parseInt(s, 10) / Math.pow(10, fd);
     return (neg ? -v : v) * unit;
   };
+  const cote = (s, c) => {
+    const m = s.match(new RegExp(c + "([+-]?[\\d.]+)"));
+    return m ? pnum(m[1]) : null;
+  };
   const xy = (s) => {
-    const mx = s.match(/X([+-]?[\d.]+)/), my = s.match(/Y([+-]?[\d.]+)/);
-    return [mx ? pnum(mx[1]) : x, my ? pnum(my[1]) : y];
+    const a = cote(s, "X"), b = cote(s, "Y");
+    return [a == null ? x : a + (inc ? x : zx), b == null ? y : b + (inc ? y : zy)];
   };
   if (!/^\s*(INCH|METRIC|M71|M72)[^\n]*(LZ|TZ)/im.test(text) && !/FILE_FORMAT/i.test(text)) {
     const ints = (text.match(/[XY][+-]?\d+(?=[XY\s]|$)/gm) || []).map((t) => t.replace(/^[XY][+-]?/, ""));
@@ -638,7 +645,34 @@ function parseExcellon(text, name) {
       cur = +ts[1] || null;
       continue;
     }
-    if (/^(M48|M95|%|G90|G05|M30|M00|FMAT|ICI|M47|G93|VER|DETECT|ATC|OFF)/.test(line) && !/[XY][+-]?\d/.test(line)) {
+    if (/^(G90|G91|ICI)/.test(line)) inc = /^G91|^ICI,?ON/.test(line);
+    if (line.startsWith("G93")) {
+      zx = cote(line, "X") || 0;
+      zy = cote(line, "Y") || 0;
+      continue;
+    }
+    if (line === "M25") debut = holes.length;
+    if (line === "M01") {
+      motif = holes.slice(debut);
+      mx = my = 0;
+    }
+    const pas = line.match(/^(?:R(\d+))?M02(?=[XY])/);
+    if (pas) {                                 // le motif, reposé n fois, chaque fois un cran plus loin
+      const n = +(pas[1] || 1);
+      borner(holes.length + n * motif.length);
+      if (motif.length) {
+        for (let k = 0; k < n; k++) {
+          mx += cote(line, "X") || 0;
+          my += cote(line, "Y") || 0;
+          for (const h of motif) holes.push({ ...h, x: h.x + mx, y: h.y + my, ...(h.x2 == null ? {} : { x2: h.x2 + mx, y2: h.y2 + my }) });
+        }
+        const z = holes[holes.length - 1];     // la suite, en relatif, repart du dernier trou
+        x = z.x2 ?? z.x;
+        y = z.y2 ?? z.y;
+      }
+      continue;
+    }
+    if (/^(M48|M95|%|G90|G91|G05|M30|M00|FMAT|ICI|M47|G93|VER|DETECT|ATC|OFF)/.test(line) && !/[XY][+-]?\d/.test(line)) {
       if (line.startsWith("M48")) inHeader = true;
       else if (line.startsWith("%") || line.startsWith("M95")) inHeader = false;
       if (line.startsWith("G05")) route = false;
@@ -670,8 +704,7 @@ function parseExcellon(text, name) {
     }
     const rep = line.match(/^R(\d+)(?=[XY])/);
     if (rep) {                                 // n trous de plus, à pas constant
-      const mx = line.match(/X([+-]?[\d.]+)/), my = line.match(/Y([+-]?[\d.]+)/);
-      const dx = mx ? pnum(mx[1]) : 0, dy = my ? pnum(my[1]) : 0;
+      const dx = cote(line, "X") || 0, dy = cote(line, "Y") || 0;
       borner(holes.length + +rep[1]);
       for (let k = +rep[1]; k > 0; k--) {
         x += dx;
@@ -680,11 +713,27 @@ function parseExcellon(text, name) {
       }
       continue;
     }
+    const g = line.match(/^G0?([123])(?!\d)/);
+    if (g) sens = +g[1];
     if (/[XY][+-]?[\d.]/.test(line)) {
       const px2 = x, py2 = y;
       [x, y] = xy(line);
       if (!cur || !tools[cur]) continue;
-      if (route) {
+      if (route && down && sens > 1 && /[AIJ][+-]?[\d.]/.test(line)) {                             // des cordes ; A : le rayon, au plus un demi-tour ; I, J : le centre
+        const horaire = sens === 2, dx = x - px2, dy = y - py2, l = Math.hypot(dx, dy), ci = cote(line, "I"), cj = cote(line, "J");
+        let cx = px2 + (ci || 0), cy = py2 + (cj || 0);
+        if (ci == null && cj == null) {
+          const r = Math.max(Math.abs(cote(line, "A") || 0), l / 2), h = Math.sqrt(r * r - l * l / 4) * (horaire ? 1 : -1) / (l || 1);
+          cx = (px2 + x) / 2 + dy * h;
+          cy = (py2 + y) / 2 - dx * h;
+        }
+        const a0 = Math.atan2(py2 - cy, px2 - cx);
+        let a1 = Math.atan2(y - cy, x - cx);
+        if (horaire) while (a1 >= a0 - 1e-9) a1 -= TAU;
+        else while (a1 <= a0 + 1e-9) a1 += TAU;
+        const P = arcPoints(cx, cy, Math.hypot(px2 - cx, py2 - cy), a0, a1);
+        for (let k = 1; k < P.length; k++) holes.push({ x: P[k - 1][0], y: P[k - 1][1], x2: P[k][0], y2: P[k][1], d: tools[cur], plated: toolPlated[cur] ?? plated });
+      } else if (route) {
         if (down && (line.startsWith("G01") || /^[XY]/.test(line))) holes.push({ x: px2, y: py2, x2: x, y2: y, d: tools[cur], plated: toolPlated[cur] ?? plated });
       } else holes.push({ x, y, d: tools[cur], plated: toolPlated[cur] ?? plated });
     }
@@ -1336,6 +1385,8 @@ function odbParseFeatures(text, dfltUnit) {
 function odbSymbolShape(name, k) {
   const N = (s) => parseFloat(s) * k, f = (v) => (+v).toFixed(6).replace(/\.?0+$/, "") || "0";
   let m;
+  // une cote de plus d'un mètre n'est pas du cuivre : KiCad 9 écrit une largeur de -1 en r18446744073709551.615
+  if ((name.match(/[\d.]+/g) || []).some((v) => N(v) > 1e3) && /^[a-z_]+[\d.]+(x|$)/.test(name)) return { skip: true, enorme: true };
   if (m = name.match(/^r([\d.]+)$/)) return { std: `C,${f(N(m[1]))}`, round: N(m[1]) };
   if (m = name.match(/^s([\d.]+)$/)) return { std: `R,${f(N(m[1]))}X${f(N(m[1]))}`, rect: [N(m[1]), N(m[1])] };
   if (m = name.match(/^rect([\d.]+)x([\d.]+)$/)) return { std: `R,${f(N(m[1]))}X${f(N(m[2]))}`, rect: [N(m[1]), N(m[2])] };
@@ -1370,6 +1421,7 @@ function odbSymbolShape(name, k) {
     const w = N(m[1]) / 2, h = N(m[2]) / 2, c = N(m[3]);
     return { macro: [odbOutline([[-w + c, h], [w - c, h], [w, h - c], [w, -h + c], [w - c, -h], [-w + c, -h], [-w, -h + c], [-w, h - c]], f)] };
   }
+  if (m = name.match(/^donut_r([\d.]+)x-/)) return { std: `C,${f(N(m[1]))}`, round: N(m[1]) };   // trou négatif : un disque plein
   if (m = name.match(/^donut_r([\d.]+)x([\d.]+)$/)) return { std: `C,${f(N(m[1]))}X${f(N(m[2]))}` };
   if (m = name.match(/^donut_s([\d.]+)x([\d.]+)$/)) return { macro: [`21,1,${f(N(m[1]))},${f(N(m[1]))},0,0,0`, `21,0,${f(N(m[2]))},${f(N(m[2]))},0,0,0`] };
   if (m = name.match(/^donut_rc([\d.]+)x([\d.]+)x([\d.]+)/)) return { macro: [`21,1,${f(N(m[1]))},${f(N(m[2]))},0,0,0`, `21,0,${f(N(m[1]) - 2 * N(m[3]))},${f(N(m[2]) - 2 * N(m[3]))},0,0,0`] };
@@ -1424,6 +1476,7 @@ function odbFeaturesToGerber(parsed, ctx, invert) {
     const key = s.name + "@" + s.unitK;
     return ctx.ap(key, () => {
       const sh = odbSymbolShape(s.name, s.unitK);
+      if (sh && sh.enorme) ctx.notes.enormes.add(s.name);
       if (sh) return sh;
       const u = ctx.userSym(s.name);
       if (u) return u;
@@ -1652,7 +1705,7 @@ function convertOdb(entries, archiveName) {
   if (!step) return { files: [], warn: ["projet ODB++ sans « step » : rien à dessiner"] };
   const L2 = (n) => get(`steps/${step}/layers/${n}/features`);
   const job = (info.JOB_NAME && info.JOB_NAME !== "job" ? info.JOB_NAME : archiveName.replace(/\.(tgz|tar\.gz|tar|zip|gz)$/i, "")).replace(/[^\w.-]+/g, "_");
-  const notes = { unknown: /* @__PURE__ */ new Set(), skipped: 0, text: 0 }, warn = [];
+  const notes = { unknown: /* @__PURE__ */ new Set(), enormes: /* @__PURE__ */ new Set(), skipped: 0, text: 0 }, warn = [];
   const font = get("fonts/standard") ? odbParseFont(get("fonts/standard")) : null;
   const netOf = /* @__PURE__ */ new Map();
   const eda = get(`steps/${step}/eda/data`) || "";
@@ -1832,36 +1885,40 @@ function convertOdb(entries, archiveName) {
       docSilk.push(l.name.toUpperCase());
     }
   }
-  const holes = { P: [], N: [] };
-  let blind = 0;
+  const holes = /* @__PURE__ */ new Map();       // « P|1|4 » : métallisé, de L1 à L4
   for (const l of board2.filter((x) => x.type === "DRILL")) {
     const txt = L2(l.name);
     if (txt == null) continue;
     used.add(l);
     const p = odbParseFeatures(txt, dfltUnit), nonPlatedLayer = /non.?plated|npth|unplated/.test(l.name);
-    if (l.start && cu[0] && l.start !== cu[0].name && l.start !== cu[cu.length - 1].name || l.end && cu[0] && l.end !== cu[0].name && l.end !== cu[cu.length - 1].name) blind++;
+    const rang = (n, defaut) => cu.findIndex((c) => c.name === n) + 1 || defaut;
+    const portee = [rang(l.start, 1), rang(l.end, cu.length)].sort((a, b) => a - b).join("|");
     for (const ft of p.feats) {
       const s = p.syms[ft.sym];
       if (!s) continue;
-      const m = s.name.match(/^r([\d.]+)$/);
-      if (!m) continue;
-      const d = parseFloat(m[1]) * s.unitK, drillAttr = ft.attrs[".drill"];
+      const m = s.name.match(/^r([\d.]+)$/), o = s.name.match(/^oval([\d.]+)x([\d.]+)$/);
+      if (!m && !o) continue;
+      const [w, h2] = (m ? [m[1], m[1]] : [o[1], o[2]]).map((v) => parseFloat(v) * s.unitK), d = Math.min(w, h2), drillAttr = ft.attrs[".drill"];
       const np = nonPlatedLayer || drillAttr === "1" || /non/i.test(String(drillAttr));
       const h = ft.t === "L" ? { x: ft.xs, y: ft.ys, x2: ft.xe, y2: ft.ye, d } : ft.t === "P" ? { x: ft.x, y: ft.y, d } : null;
-      if (h) holes[np ? "N" : "P"].push(h);
+      if (h && o && ft.t === "P") {             // un trou oblong : ses deux bouts ; l'angle tourne dans le sens horaire
+        const a = -ft.rot * Math.PI / 180 + (h2 > w ? Math.PI / 2 : 0), l2 = Math.abs(w - h2) / 2, dx = l2 * Math.cos(a), dy = l2 * Math.sin(a);
+        Object.assign(h, { x: ft.x - dx, y: ft.y - dy, x2: ft.x + dx, y2: ft.y + dy });
+      }
+      const cle = (np ? "N|" : "P|") + portee;
+      if (h) (holes.get(cle) || holes.set(cle, []).get(cle)).push(h);
     }
   }
-  for (const [k, sfx] of [["P", "PTH"], ["N", "NPTH"]]) {
-    const hs = holes[k];
-    if (!hs.length) continue;
+  for (const [cle, hs] of holes) {
+    const [k, de, a] = cle.split("|"), sfx = k === "N" ? "NPTH" : "PTH";
     const sizes = [...new Set(hs.map((h) => h.d.toFixed(3)))].sort((a, b) => a - b);
-    const out = ["M48", `; ${sfx} drill from ODB++ ${job}`, "METRIC,TZ", ...sizes.map((s, i) => `T${String(i + 1).padStart(2, "0")}C${s}`), "%", "G90", "G05"];
+    const out = ["M48", `; ${sfx} drill from ODB++ ${job}`, `; TF.FileFunction,${k === "N" ? "NonPlated" : "Plated"},${de},${a}`, "METRIC,TZ", ...sizes.map((s, i) => `T${String(i + 1).padStart(2, "0")}C${s}`), "%", "G90", "G05"];
     sizes.forEach((s, i) => {
       out.push(`T${String(i + 1).padStart(2, "0")}`);
       for (const h of hs.filter((h2) => h2.d.toFixed(3) === s)) out.push(h.x2 == null ? `X${h.x.toFixed(4)}Y${h.y.toFixed(4)}` : `X${h.x.toFixed(4)}Y${h.y.toFixed(4)}G85X${h.x2.toFixed(4)}Y${h.y2.toFixed(4)}`);
     });
     out.push("M30");
-    files.push({ name: `${job}-${sfx}.DRL`, text: out.join("\n") + "\n", legacy: "from ODB++" + (sfx === "NPTH" ? " (non-plated)" : "") });
+    files.push({ name: `${job}-${sfx}-L${de}-L${a}.DRL`, text: out.join("\n") + "\n", legacy: "from ODB++" + (sfx === "NPTH" ? " (non-plated)" : "") });
   }
   const pkgs = odbPackages(eda, dfltUnit);
   const rows = [];
@@ -1890,9 +1947,9 @@ function convertOdb(entries, archiveName) {
   const notDrawn = layers.filter((l) => !used.has(l) && l.type !== "COMPONENT" && l.type !== "DIELECTRIC" && L2(l.name) != null);
   if (notDrawn.length) files.push({ name: `${job} (${notDrawn.length} ODB++ layers not drawn)`, ignore: true, hint: "couches de documentation non dessinées : " + notDrawn.map((l) => l.name.toUpperCase()).join(", ") });
   if (notes.unknown.size) warn.push("symboles inconnus dessinés en points de 0,1 mm : " + [...notes.unknown].slice(0, 5).join(", "));
+  if (notes.enormes.size) warn.push("traits ou pastilles de plus d'un mètre, laissés de côté : " + [...notes.enormes].slice(0, 5).join(", "));
   if (notes.text) warn.push(`${notes.text} texte(s) non dessiné(s) (police absente)`);
   if (notes.skipped) warn.push(`${notes.skipped} code(s)-barres ou enregistrement(s) illisible(s) ignoré(s)`);
-  if (blind) warn.push(`${blind} couche(s) de perçage borgne ou enterré, montrée(s) comme traversante(s)`);
   return { files, warn };
 }
 function odbComponents(text, dfltUnit) {

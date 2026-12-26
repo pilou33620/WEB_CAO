@@ -14,6 +14,7 @@ function ipcEnvoyer(cible){
     if(!V.modele){hint("Aucune carte ouverte : rien à envoyer.");return null;}
     if(cible!=="3d")
       return {nom:nomBase()+".json",contenu:modeleTexte(),type:"application/json",role:"carte"};
+    if(mecaSansContour("rien à envoyer vers WEB_3D"))return null;
     hint("Vers WEB_3D : chargement des modèles 3D de la LIB…");
     return mecaIpcLib().then(()=>stepFabriquer(stepSceneIpc(),{carte:true,dessus:true,dessous:true})).then(function(r){
       if(!r){hint("Rien à envoyer : ni contour ni composant.");return null;}

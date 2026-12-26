@@ -237,6 +237,7 @@ L'état des couches cachées, des natures d'objet et la face regardée sont cons
 | Contenu | Composants, nets, pistes (+ arcs), longueur de cuivre, plans, pastilles, perçages (dont métallisés), contre-perçages (vias et forets sans via), textes | |
 | Empilage | Couches dans l'ordre, avec épaisseur, matériau, Dk, Df, et une pastille de fonction (Signal / GND / PWR pour le cuivre ; Diélectrique, Masque, Sérigraphie, Perçage, Pâte, Contour) | La fonction d'un cuivre est lue dans le fichier, sinon déduite de la couverture (40 % de la carte ou plus = plan) ; l'infobulle donne l'origine |
 | Empilage du calcul : liste Signal / GND / PWR par couche de cuivre | Force le rôle d'une couche pour la simulation | Revenir à la valeur auto retire le forçage |
+| Empilage du calcul : liste « Reprendre l'empilage saisi pour… » | Recopie ce qui a été saisi pour une autre carte Gerber ou ODB++ (fichier renommé, nouvelle version) | N'apparaît que si rien n'est saisi ici et qu'une carte aux mêmes couches a une saisie |
 | Empilage du calcul : champ « mm » du cuivre | Épaisseur de cuivre ; vide = valeur du fichier, ou défaut | Champ jaune : absent du fichier ; bleu : saisi ici ; décimale virgule ou point |
 | Empilage du calcul : « ↕ diélectrique » (mm, εr) | Épaisseur et permittivité du diélectrique entre deux conducteurs | Même code couleur |
 | Note jaune « Le fichier ne dit pas tout » | Compte les valeurs absentes et signale l'absence de plan de référence | |
@@ -389,8 +390,11 @@ Disposition d'usine : Couches à gauche ; La carte et Sélection à droite ; Com
 
 ## Limites connues
 
-- **Gerber** : le format ne porte ni épaisseur, ni diélectrique, et souvent ni net ni composant. Les simulations demandent alors l'empilage à la main (il est retenu pour ce nom de fichier, pas pour les autres cartes), et celles qui partent d'un net ne sont pas possibles. Sans aucun net, le DRC ne contrôle ni les isolations ni les courts-circuits, et il le dit. Le vieux RS-274D (ouvertures dans un fichier à part) n'est pas lu. Un bord de carte dont les traits s'arrêtent à moins de 0,5 mm l'un de l'autre est refermé, et c'est dit dans « À savoir » ; au-delà, il reste dessiné en traits.
-- **ODB++** : première étape (« step ») du projet seulement ; un perçage borgne ou enterré est montré traversant, et c'est dit.
+- **Gerber** : le format ne porte ni épaisseur, ni diélectrique, et souvent ni net ni composant. Les simulations demandent alors l'empilage à la main (il est retenu pour ce nom de fichier ; pour une carte renommée ou une nouvelle version, « Reprendre l'empilage saisi pour… » le recopie), et celles qui partent d'un net ne sont pas possibles. Sans aucun net, le DRC ne contrôle ni les isolations ni les courts-circuits, et il le dit. Le vieux RS-274D (ouvertures dans un fichier à part) n'est pas lu. Un bord de carte dont les traits s'arrêtent à moins de 0,5 mm l'un de l'autre est refermé, et c'est dit dans « À savoir » ; au-delà, il reste dessiné en traits.
+- **Excellon** : un cercle fraisé d'un seul ordre (G84) et un motif répété en miroir ou retourné ne sont pas lus, et c'est dit. Un fraisage courbe est lu en petits segments droits, comptés chacun comme un perçage.
+- **ODB++** : première étape (« step ») du projet seulement. Vérifié sur les exports de KiCad 9, pas sur ceux d'autres logiciels.
+- **Comparer deux formats** (ODB++ et Gerber par exemple) : la tolérance passe de 0,005 à 0,015 mm (0,03 mm sur la taille d'une forme), parce que KiCad arrondit son ODB++ au centième. Un écart plus petit ne se voit pas, et une forme que les deux fichiers dessinent autrement (un texte, par exemple) compte comme retirée puis ajoutée.
+- **Sans contour fermé**, le dossier méca, l'export STEP, l'animation 3D et l'envoi vers WEB_3D sont refusés, avec un mot.
 - **Composants d'un fichier de pose** : leur cadre est estimé d'après le nom du boîtier.
 - **Une archive qui contient à la fois un IPC-2581 et des Gerber** ouvre l'IPC-2581.
 - **Serveur requis** pour lire un IPC-2581. La taille maximale d'un fichier est annoncée par le serveur (192 Mo dans `web_cao`) ; au-delà, l'ouverture est refusée.
