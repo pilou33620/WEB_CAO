@@ -57,8 +57,8 @@ function mesurePoint(w,a){
 }
 /* Le bord d'une pastille posée, en polygones plats au repère de la carte ; ou un
    rayon, si elle est ronde (ou de forme inconnue, donc dessinée ronde). */
-function padBord(q){
-  const f=V.modele.formes[q.forme], u=V.modele.formesuser[q.forme];
+function padBord(q,modele){
+  const M=modele||V.modele, f=M.formes[q.forme], u=M.formesuser[q.forme];
   if((!f&&!(u&&u.plans&&u.plans.length))||(f&&f.t==="CIRCLE"))return {rayon:(f&&f.d||q.d||0)/2,polys:[]};
   let L=[];
   if(!f)for(const g of u.plans)L.push(g.o,...(g.t||[]));
@@ -126,8 +126,10 @@ function bordProche(w,tol,a){
   };
   const loin=b=>w.x<b.x1-tol||w.x>b.x2+tol||w.y<b.y1-tol||w.y>b.y2+tol;
 
+  /* le bord calculé passe au milieu du trait qui le dessine : les flancs du trait n'en sont pas un */
+  const ct=V.aff.contour&&V.modele.contour;
   for(const c of V.couches){
-    if(!c.visible)continue;
+    if(!c.visible||(ct&&c.genre==="contour"))continue;
     if(V.aff.pistes)for(const t of c.pistes){
       if(loin(boitePiste(t)))continue;
       for(let i=0,p=t.p;i+3<p.length;i+=2)trait(p[i],p[i+1],p[i+2],p[i+3],(t.w||0)/2,i===0,i+5>p.length);
@@ -155,7 +157,6 @@ function bordProche(w,tol,a){
     const b=(t.r||0)*Math.PI/180, dx=L*Math.cos(b), dy=L*Math.sin(b);
     trait(t.x-dx,t.y-dy,t.x+dx,t.y+dy,r,true,true);
   }
-  const ct=V.aff.contour&&V.modele.contour;
   if(ct&&ct.o){poly(ct.o);(ct.t||[]).forEach(poly);}
   if(m&&a){
     const p=m.suite().find(q=>Math.hypot(q[0]-w.x,q[1]-w.y)<=tol&&Math.hypot(q[0]-a.x,q[1]-a.y)>1e-9);

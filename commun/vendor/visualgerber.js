@@ -6,12 +6,18 @@
    Extrait : seules les fonctions de lecture, sans l'affichage ni l'interface.
    MODIFIÉ ici : evalExpr est réécrit (l'original passait par Function(), que la
    Content-Security-Policy du serveur interdit : chaque cote calculée d'une macro
-   devenait 0 sans un mot) ; messages en français ; convertOdb rend `warn`, la liste
+   devenait 0 sans un mot) ; les répétitions (%SR, %AB, Rn d'un Excellon, celle-ci
+   ajoutée) sont bornées par OBJETS_MAX ; une taille négative ne fait plus tourner
+   sans fin la lecture d'un .tar ; la virgule décimale d'un fichier de pose est lue ; l'extension .gtl, .gko…
+   et « F_Cu » l'emportent sur un mot du nom de la carte (« spinner » contient « inner ») ; messages en français ; convertOdb rend `warn`, la liste
    de ses avertissements, à la place d'un message unique.
 
    Tout sort en millimètres, Y vers le haut. L'appelant est
    visionneuse-ipc2581/js/14-gerber.js. */
 const VISUAL_GERBER = (() => {
+const OBJETS_MAX = 2e6;                      // par fichier : au-delà, une répétition piégée épuiserait la mémoire
+const COTES_MAX = 360;                       // côtés d'un polygone, anneaux d'un moiré (la norme s'arrête à 12)
+const borner = (n) => { if (!(n <= OBJETS_MAX)) throw new Error("Fichier de plus de 2 millions d'objets une fois ses répétitions posées : refusé."); };
 /* Expression de macro : + - x / et parenthèses, sur des nombres et des $n. */
 function evalExpr(e, vars) {
   const t = String(e).replace(/\s+/g, "").match(/\$\d+|\d*\.?\d+|[-+xX*/()]/g) || [];
@@ -96,7 +102,7 @@ function instMacro(body, params) {
         break;
       }
       case 4: {
-        const exp = a[0], n = a[1] | 0, pts = [];
+        const exp = a[0], n = Math.min(a[1] | 0, a.length), pts = [];
         for (let i = 0; i <= n; i++) pts.push([a[2 + i * 2], a[3 + i * 2]]);
         const rot = a[2 + (n + 1) * 2] || 0;
         prims.push({ exp, k: "p", pts: pts.map((p) => rot2(p[0], p[1], rot)) });
@@ -104,8 +110,9 @@ function instMacro(body, params) {
       }
       case 5: {
         const [exp, n, cx, cy, d, rot = 0] = a, pts = [];
-        for (let i = 0; i < n; i++) {
-          const t = i / n * TAU;
+        const nc = Math.min(n, COTES_MAX);
+        for (let i = 0; i < nc; i++) {
+          const t = i / nc * TAU;
           pts.push(rot2(cx + Math.cos(t) * d / 2, cy + Math.sin(t) * d / 2, rot));
         }
         prims.push({ exp, k: "p", pts });
@@ -115,7 +122,7 @@ function instMacro(body, params) {
         const [cx, cy, od, th, gap, n, cw, cl, rot = 0] = a;
         const [x, y] = rot2(cx, cy, rot);
         let d = od;
-        for (let i = 0; i < n && d > 0; i++) {
+        for (let i = 0; i < Math.min(n, COTES_MAX) && d > 0; i++) {
           prims.push({ exp: 1, k: "c", x, y, r: d / 2 });
           prims.push({ exp: 0, k: "c", x, y, r: d / 2 - th });
           d -= 2 * (th + gap);
@@ -209,6 +216,7 @@ function parseGerber(text) {
     st.sr = null;
     if (!sr || sr.nx <= 1 && sr.ny <= 1) return;
     const block = st.ops.slice(sr.start);
+    borner(st.ops.length + sr.nx * sr.ny * Math.max(1, block.length));
     for (let ix = 0; ix < sr.nx; ix++) for (let iy = 0; iy < sr.ny; iy++) {
       if (!ix && !iy) continue;
       for (const op of block) st.ops.push(shiftOp(op, ix * sr.i, iy * sr.j));
@@ -241,7 +249,7 @@ function parseGerber(text) {
         if (tpl === "C") ap = { t: "C", d: p[0] * u, hd: (p[1] || 0) * u };
         else if (tpl === "R") ap = { t: "R", w: p[0] * u, h: p[1] * u, hd: (p[2] || 0) * u };
         else if (tpl === "O") ap = { t: "O", w: p[0] * u, h: p[1] * u, hd: (p[2] || 0) * u };
-        else if (tpl === "P") ap = { t: "P", d: p[0] * u, n: p[1] | 0, rot: p[2] || 0, hd: (p[3] || 0) * u };
+        else if (tpl === "P") ap = { t: "P", d: p[0] * u, n: Math.min(p[1] | 0, COTES_MAX), rot: p[2] || 0, hd: (p[3] || 0) * u };
         else if (st.macros[tpl]) {
           const mi = instMacro(st.macros[tpl], p);
           ap = { t: "M", u, ...mi };
@@ -405,7 +413,10 @@ function parseGerber(text) {
         st.contour = null;
       }
     } else if (D === 3) {
-      if (ap && ap.t === "B") for (const op of ap.ops) st.ops.push(xformOp(op, nx, ny, st.m, st.dark));
+      if (ap && ap.t === "B") {
+        borner(st.ops.length + ap.ops.length);
+        for (const op of ap.ops) st.ops.push(xformOp(op, nx, ny, st.m, st.dark));
+      }
       else if (ap) st.ops.push({ t: "flash", ap, x: nx, y: ny, dark: st.dark, m: st.m, oa: st.oa });
     }
     st.x = nx;
@@ -657,6 +668,18 @@ function parseExcellon(text, name) {
       down = false;
       continue;
     }
+    const rep = line.match(/^R(\d+)(?=[XY])/);
+    if (rep) {                                 // n trous de plus, à pas constant
+      const mx = line.match(/X([+-]?[\d.]+)/), my = line.match(/Y([+-]?[\d.]+)/);
+      const dx = mx ? pnum(mx[1]) : 0, dy = my ? pnum(my[1]) : 0;
+      borner(holes.length + +rep[1]);
+      for (let k = +rep[1]; k > 0; k--) {
+        x += dx;
+        y += dy;
+        if (cur && tools[cur]) holes.push({ x, y, d: tools[cur], plated: toolPlated[cur] ?? plated });
+      }
+      continue;
+    }
     if (/[XY][+-]?[\d.]/.test(line)) {
       const px2 = x, py2 = y;
       [x, y] = xy(line);
@@ -669,7 +692,7 @@ function parseExcellon(text, name) {
   return { holes, scaleGuess: !fmtSet && !/[XY][+-]?\d*\.\d/.test(text) };
 }
 function pnpNum(s, unit) {
-  const m = String(s ?? "").trim().replace(/^"|"$/g, "").match(/^([-+]?\d*\.?\d+(?:e[-+]?\d+)?)\s*(mm|mils?|inch|in|")?$/i);
+  const m = String(s ?? "").trim().replace(/^"|"$/g, "").replace(/^([-+]?\d*),(\d)/, "$1.$2").match(/^([-+]?\d*\.?\d+(?:e[-+]?\d+)?)\s*(mm|mils?|inch|in|")?$/i);
   if (!m) return NaN;
   const u = m[2] ? /^mm$/i.test(m[2]) ? 1 : /^mil/i.test(m[2]) ? 0.0254 : 25.4 : unit;
   return parseFloat(m[1]) * u;
@@ -773,7 +796,7 @@ function parsePnP(text, name) {
         ref: (t[cols.ref] || "").replace(/"/g, ""),
         x,
         y,
-        rot: cols.rot >= 0 ? parseFloat(String(t[cols.rot]).replace(/[^\d.+-]/g, "")) || 0 : 0,
+        rot: cols.rot >= 0 ? parseFloat(String(t[cols.rot]).replace(",", ".").replace(/[^\d.+-]/g, "")) || 0 : 0,
         bottom: /^\s*b/i.test(sideS),
         pkg: cols.pkg >= 0 ? t[cols.pkg] || "" : "",
         val: cols.val >= 0 ? t[cols.val] || "" : "",
@@ -936,7 +959,8 @@ function detectType(name, text) {
     if (f[0] === "plated" || f[0] === "nonplated") return "drill-gerber";
     if (f[0] === "drillmap") return "ignore";
   }
-  const has = (re) => re.test(n);
+  const has = (re) => re.test(n), protel = n.match(/\.(g[tb][lsop]|gko)$/);
+  if (protel) return bareLayerType(protel[1]);
   if (has(/edge[._ -]?cuts|outline|profile|border|dimension|board[._ -]?shape|\.(gko|gm|gm1|gml|dim|oln|bdr|mill)$/)) return "outline";
   if (has(/f[._]mask|top[._ -]?(solder)?[._ -]?mask|(solder)?mask[._ -]?top|\.(gts|stc|smt|tsm)$/)) return "top-mask";
   if (has(/b[._]mask|bot(tom)?[._ -]?(solder)?[._ -]?mask|(solder)?mask[._ -]?bot|\.(gbs|sts|smb|bsm)$/)) return "bottom-mask";
@@ -944,7 +968,7 @@ function detectType(name, text) {
   if (has(/b[._]silk|bot(tom)?[._ -]?silk|silk[a-z]*[._ -]?bot|bot(tom)?[._ -]?legend|\.(gbo|pls|ssb|bsk)$/)) return "bottom-silk";
   if (has(/f[._]paste|top[._ -]?paste|paste[._ -]?top|\.(gtp|crc|spt|tsp)$/)) return "top-paste";
   if (has(/b[._]paste|bot(tom)?[._ -]?paste|paste[._ -]?bot|\.(gbp|crs|spb|bsp)$/)) return "bottom-paste";
-  if (has(/in\d+[._]cu|inner|\.g\d+$|\.gp\d+$|\.ly\d+$/)) return "inner";
+  if (!has(/(^|[^a-z0-9])[fb][._]cu/) && has(/in\d+[._]cu|(^|[^a-z])inner|inner(layer|\d)|\.g\d+$|\.gp\d+$|\.ly\d+$/)) return "inner";
   if (has(/f[._]cu|top[._ -]?(copper|layer)|copper[._ -]?top|\.(gtl|cmp|top|tcu)$/)) return "top-copper";
   if (has(/b[._]cu|bot(tom)?[._ -]?(copper|layer)|copper[._ -]?bot|\.(gbl|sol|bot|bcu)$/)) return "bottom-copper";
   if (has(/drill[._ -]?(drawing|map|guide|symbol)|\.gdd$|\.gg\d+$/)) return "ignore";
@@ -1058,7 +1082,7 @@ function odbUntar(u8) {
   while (off + 512 <= u8.length) {
     if (u8[off] === 0 && u8[off + 1] === 0) break;
     let name = str(off, 100);
-    const size = parseInt(str(off + 124, 12).trim() || "0", 8) || 0, type = String.fromCharCode(u8[off + 156] || 48);
+    const size = Math.max(0, parseInt(str(off + 124, 12).trim() || "0", 8) || 0), type = String.fromCharCode(u8[off + 156] || 48);
     const prefix = str(off + 257, 6) === "ustar" ? str(off + 345, 155) : "";
     if (prefix) name = prefix + "/" + name;
     const body = u8.subarray(off + 512, off + 512 + size);

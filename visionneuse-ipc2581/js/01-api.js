@@ -102,9 +102,10 @@ function moPoids(n){
 /* Le geste complet : des fichiers choisis ou déposés -> un modèle. Un .json vient
    d'ici, un IPC-2581 part au parseur ; le reste — archives, Gerber en vrac,
    ODB++ — est regardé ici (14-gerber.js), qui rend null devant un IPC-2581 zippé. */
+const apiEstIpc=f=>/\.(xml|cvg|ipc|ipc2581)$/i.test(f.name);
 async function apiCharger(fichiers){
   const f=fichiers[0];
   if(fichiers.length===1&&/\.json$/i.test(f.name))return apiLireJson(f);
-  if(fichiers.length===1&&/\.(xml|cvg|ipc|ipc2581)$/i.test(f.name))return apiImporter(f);
-  return (await grbOuvrir(fichiers))||apiImporter(f);
+  if(fichiers.length===1&&apiEstIpc(f))return apiImporter(f);
+  return (await grbOuvrir(fichiers))||apiImporter([...fichiers].find(apiEstIpc)||f);
 }

@@ -116,6 +116,63 @@ bac.F=[{name:"c.gtl",text:haut},{name:"c.gko",text:tete+"%ADD10C,0.1*%\nD10*\n"+
 g=charger(js("grbModele(F,'x')"));
 verifier(g.contour&&pres(aire(g.contour.o),200)&&g.avertissements.some(a=>/refermé : 1 jour/.test(a)),"jour et repère au même coin : "+JSON.stringify(g.contour));
 
+/* --- 2 bis. entrées tordues ou piégées --- */
+const perce=(a,b)=>"M48\n; #@! TF.FileFunction,Plated,"+a+","+b+",Blind\nMETRIC,TZ\nT1C0.1\n%\nT1\nX5.0Y5.0\nM30\n";
+bac.F=[...["gtl","g2","g3","gbl"].map(e=>({name:"c."+e,text:nu(haut)})),{name:"a.drl",text:perce(1,2)},{name:"b.drl",text:perce(2,3)},
+  {name:"a/x.gbr",text:nu(bord)},{name:"b/x.gbr",text:nu(bord)}];
+g=charger(js("grbModele(F,'x')"));
+verifier(g.percages.map(t=>t.sa+"-"+t.sb).join()==="0-1,1-2","deux microvias empilés restent deux trous : "+JSON.stringify(g.percages));
+verifier(new Set(g.couches).size===g.couches.length,"deux fichiers de même nom font deux couches : "+g.couches);
+bac.F=[{name:"c.gtl",text:haut},{name:"r.drl",text:"M48\nMETRIC,TZ\nT1C0.3\n%\nT1\nX2.0Y2.0\nR3X1.5\nM30\n"},{name:"pose.csv",text:"Designator;Mid X;Mid Y;Layer;Rotation\nR1;5,5;6,1;Top;90,5\n"}];
+g=charger(js("grbModele(F,'x')"));
+verifier(g.percages.map(t=>t.x).join()==="2,3.5,5,6.5","répétition Rn d'un Excellon : "+g.percages.map(t=>t.x));
+verifier(g.composants.some(c=>c.ref==="R1"&&c.x===5.5&&c.y===6.1&&c.r===90.5),"virgule décimale d'un fichier de pose");
+let emboite=tete+"%ADD10C,0.2*%\n";
+for(let i=20;i<30;i++)emboite+="%ABD"+i+"*%\nD"+(i===20?10:i-1)+"*\n"+Array.from({length:20},(_,j)=>xy(j,i,3)).join("")+"%AB*%\n";
+for(const [quoi,F] of [["%SR",[{name:"c.gtl",text:tete+"%ADD10C,0.2*%\nD10*\n%SRX30000Y30000I1J1*%\n"+xy(1,1,3)+"%SR*%\nM02*"}]],
+  ["%AB",[{name:"c.gtl",text:emboite+"D29*\n"+xy(1,1,3)+"M02*"}]],
+  ["Rn",[{name:"c.gtl",text:haut},{name:"r.drl",text:"M48\nMETRIC,TZ\nT1C0.3\n%\nT1\nX2.0Y2.0\nR999999999X1\nM30\n"}]]]){
+  bac.F=F;let dit="";
+  try{js("grbModele(F,'x')");}catch(e){dit=e.message;}
+  verifier(/2 millions/.test(dit),"une répétition piégée ("+quoi+") est refusée : "+dit);
+}
+{ /* un contour chargé : 20 000 traits en pointillés ne figent pas la page */
+  let q=tete+"%ADD10C,0.1*%\nD10*\n";
+  for(let i=0;i<20000;i++)q+=xy(i%200,i/200|0,2)+xy(i%200+0.8,i/200|0,1);
+  bac.F=[{name:"c.gtl",text:haut},{name:"c.gko",text:q+"M02*\n"}];
+  const t=Date.now();js("grbModele(F,'x')");
+  verifier(Date.now()-t<5000,"contour de 20 000 traits : "+(Date.now()-t)+" ms");
+  const e=Buffer.alloc(1024);e.write("x",0);e.write("-1000",124);e.write("ustar",257);
+  bac.H=new Uint8Array(e);js("VISUAL_GERBER.odbUntar(H)");                // une taille négative tournait sans fin
+}
+
+/* le rôle vient du fichier, pas du dossier ni d'un mot du nom de la carte */
+bac.F=["gtl","gbl"].map(e=>({name:"Outline_v2/inner/c."+e,text:nu(haut)})).concat({name:"PTH_NPTH/c-pth.drl",text:perce(1,2)});
+g=charger(js("grbModele(F,'x')"));
+verifier(g.couches.join()==="TOP,BOTTOM"&&g.percages[0].p==="PLATED","dossier au nom trompeur : "+g.couches+" "+g.percages[0].p);
+bac.F=["spinner-F_Cu.gbr","spinner-In1_Cu.gbr","spinner2-B_Cu.gbr","outline-board.gtl"].map(n=>[n,nu(haut)]);
+verifier(js("F.map(f=>VISUAL_GERBER.detectType(f[0],f[1]))").join()==="top-copper,inner,bottom-copper,top-copper","carte au nom trompeur");
+bac.F=[{name:"c.gtl",text:tete+"%AMA*5,1,30000000,0,0,1,0*%\n%ADD10A*%\n%ADD11P,1X30000000*%\nD10*\n"+xy(1,1,3)+"D11*\n"+xy(3,1,3)+"M02*\n"}];
+{const t=Date.now();js("grbModele(F,'x')");verifier(Date.now()-t<1000,"polygone de 30 millions de côtés : borné");}
+
+/* les saisies d'empilage d'une carte Gerber restent à elle ; celles d'un IPC-2581 suivent le nom des couches */
+{
+  const src=fs.readFileSync(path.join(RACINE,"visionneuse-ipc2581/js/06-demarrage.js"),"utf8");
+  vm.runInContext("let PROF=null;const LT_BORNES={cu:[0.001,1],gap_t:[0.005,20],gap_er:[1,100]};function profLire(){return PROF;}function profEcrire(_,v){PROF=JSON.parse(JSON.stringify(v));}\n"
+    +src.slice(src.indexOf("const PREF="),src.indexOf("function boutonsEtat"))+"function boutonsEtat(){}",bac);
+  const lire=(nom,origine)=>js("prefSurcharges({origine:"+JSON.stringify(origine)+"},'"+nom+"');V.modele.origine="+JSON.stringify(origine)+";V.fichier='"+nom+"';JSON.stringify(V.sur.gap_t)");
+  const saisir=v=>js("V.sur.gap_t['TOP ↔ L2']="+v+";prefEcrire()");
+  lire("i.xml","");saisir(0.5);
+  verifier(lire("a.zip","Gerber")==="{}","une carte Gerber n'hérite pas des saisies d'une autre carte");
+  saisir(1.2);
+  verifier(lire("b.zip","Gerber")==="{}"&&/1\.2/.test(lire("a.zip","Gerber"))&&/0\.5/.test(lire("j.xml","")),"chaque carte retrouve ses saisies : "+js("JSON.stringify(PROF)"));
+  bac.F=[{name:"a.gtl",text:nu(haut)},{name:"mystere.gbr",text:nu(bord)}];
+  charger(js("grbModele(F,'x')"));
+  js("V.couches.find(c=>c.nom==='mystere.gbr').visible=true;prefEcrire()");
+  charger(js("grbModele(F,'x')"));js("prefAppliquer()");
+  verifier(js("V.couches.every(c=>c.visible)"),"une couche au rôle inconnu, montrée, le reste");
+}
+
 /* une pastille de composant du dessous, tournée, revient où le Gerber la pose */
 bac.F=[{name:"c.gbl",text:"%TF.FileFunction,Copper,L2,Bot*%\n"+tete+"%ADD10R,2X1*%\n%LR30*%\n%TO.P,U9,1*%\nD10*\n"+xy(7,3,3)+"M02*\n"},{name:"c.gtl",text:haut},
   {name:"p.csv",text:"Designator,Mid X,Mid Y,Layer,Rotation\nU9,5mm,5mm,Bottom,20\n"}];
@@ -161,6 +218,9 @@ const odb=tar([
   verifier(/zip/i.test(await js("grbOuvrir(L)").then(()=>"",e=>e.message)),"un .zip abîmé est refusé, avec un mot");
   bac.L=[fichier("a.txt",Buffer.from("bonjour"))];
   verifier(/Aucun Gerber/.test(await js("grbOuvrir(L)").then(()=>"",e=>e.message)),"un fichier étranger est refusé");
+  bac.L=[fichier("lisez.txt",Buffer.from("bonjour")),fichier("carte.xml",Buffer.from("<IPC-2581/>"))];
+  js("apiImporter=f=>f.name");
+  verifier(await js("apiCharger(L)")==="carte.xml","un IPC-2581 accompagné d'un LISEZMOI part au serveur");
 
   /* --- 4. comparer --- */
   const deux=(A,B)=>{bac.F=A;js("mdlCharger(grbModele(F,'a'),'a')");bac.F=B;return js("CMP=cmpFaire(grbModele(F,'b'),'b')");};
@@ -179,11 +239,34 @@ const odb=tar([
   verifier(/R1 déplacé de 0,2 mm, tourné de 90°, valeur 10k → 22k/.test(dit())&&/R2 retiré/.test(dit())&&/R4 ajouté/.test(dit())&&!/R3/.test(dit()),"composants :\n"+dit());
   const top=c.couches.find(k=>k.nom==="TOP");
   verifier(top.plus===1&&top.moins===0&&c.couches.filter(k=>k.plus||k.moins).length===1,"une piste de plus sur TOP, et rien ailleurs : "+JSON.stringify(c.couches));
+  c=deux(A,A.slice(0,4).map(f=>({name:f.name,text:f.text.replace("%TO.P,U1,3*%\n","")})));
+  verifier(!c.liste.length&&!c.comps,"un Gerber sans composant ne dit pas qu'ils ont été retirés");
+  c=deux(A,[A[0],A[1],{name:"c.gko",text:bord.replace("M02*",xy(5,1,2)+xy(6,1,1)+xy(6,2,1)+xy(5,2,1)+xy(5,1,1)+"M02*")},A[3],A[4]]);
+  verifier(c.contour==="surface 199 → 198 mm², découpes 1 → 2","une découpe de plus : "+c.contour);
   /* la même carte, origine décalée de (10 ; -4) */
   const glisser=t=>t.replace(/X(-?[\d.]+)Y(-?[\d.]+)/g,(_,x,y)=>/\./.test(x)?"X"+(+x+10).toFixed(3)+"Y"+(+y-4).toFixed(3):"X"+(+x+10e6)+"Y"+(+y-4e6));
   const deca=A.slice(0,4).map(f=>({name:f.name,text:f.text.split("\n").map(l=>l[0]==="%"?l:glisser(l)).join("\n")}));
   c=deux(A.slice(0,4),deca);
   verifier(pres(c.dx,-10)&&pres(c.dy,4)&&!c.liste.length&&c.couches.every(k=>!k.plus&&!k.moins),"origine décalée : recalée, et tout est commun "+JSON.stringify([c.dx,c.dy,c.couches]));
+  /* beaucoup de trous, un de plus en tête, et rien d'autre pour se repérer */
+  {
+    const T=Array.from({length:990},(_,i)=>({x:(i*7919%1000)/10,y:(i*104729%997)/10,d:0.3,l:0,pth:true,portee:""}));
+    bac.A=[T,[{x:3,y:3,d:0.3},...T].map(t=>Object.assign({},t,{x:t.x+10,y:t.y+5})),{x1:0,y1:0},{x1:7,y1:5}];
+    const q=js("cmpDecalage(...A)");
+    verifier(pres(q.dx,-10)&&pres(q.dy,-5)&&q.communs>=990,"990 trous, un ajouté en tête, origine déplacée : "+JSON.stringify(q));
+  }
+  /* un texte changé, une portée de perçage changée, un microvia empilé retiré */
+  {
+    const carte=(t,P)=>({unites:"MILLIMETER",couches:["A","B","C","S"],empilage:["A","B","C"].map((nom,i)=>({nom,seq:i+1,type:"CONDUCTOR"})),calques:{S:{f:"SILKSCREEN"}},
+      nets:[],arcs:[],plans:[],textes:[{c:3,x:1,y:1,t,h:1}],pistes:[],composants:[],pads:[],padstacks:{},formes:{},formesuser:{},
+      percages:P.map(([x,sa,sb])=>({x,y:5,d:0.1,p:"PLATED",sa,sb})),contour:{o:[0,0,20,0,20,10,0,10]}});
+    charger(carte("REV A",[[5,0,1],[5,1,2],[9,0,1]]));
+    bac.M=carte("REV B",[[5,1,2],[9,0,2]]);
+    const q=js("cmpFaire(M,'b')"), s=q.couches.find(k=>k.nom==="S");
+    verifier(s.plus===1&&s.moins===1,"un texte changé se voit : "+JSON.stringify(q.couches));
+    verifier(q.liste.map(e=>e.msg).sort().join(" ; ")==="changé : ⌀0,1 L1-L2 → ⌀0,1 ; retiré : ⌀0,1 L1-L2","portées de perçage : "+q.liste.map(e=>e.msg));
+  }
+  deux(A.slice(0,4),deca);
   /* la vue de la seconde carte tombe sur la première, dessus comme dessous */
   for(const flip of [false,true]){
     js("V.vue={scale:30,ox:12,oy:400,flip:"+flip+"}");
@@ -210,6 +293,9 @@ const odb=tar([
   const e5=point(21.5,1.6), e6=point(18,1);
   verifier(pres(Math.hypot(e5.x-20,e5.y),2.1)&&e6.quoi==="","l'arc accroche par son bord, et pas là où il n'existe pas : "+JSON.stringify([e5,e6]));
   verifier(point(12,7).quoi==="","dans le vide, le point reste libre");
+  bac.F=jeu();charger(js("grbModele(F,'x')"));
+  js("V.vue={scale:33,ox:0,oy:0,flip:false}");
+  verifier(pres(point(-0.08,5).x,0)&&pres(point(20.08,5).x,20),"le bord de la carte, pas le flanc du trait qui le dessine");
 
   /* --- 6. les Gerber de l'éditeur PCB, contre la carte dont ils sortent --- */
   const bundle=path.join(RACINE,"editeur-pcb","dist","pcb.js");
@@ -230,6 +316,15 @@ const odb=tar([
     const pads=S.fps.flatMap(f=>P.padsWorld(f)), sans=pads.filter(q=>!k.pads.some(h=>Math.hypot(h.x-(q.x-o.x),h.y-(o.y-q.y))<0.002)&&!k.plans.some(g=>{
       bac.A=[g,q.x-o.x,o.y-q.y];return js("mdlPlanContient(A[0],A[1],A[2])");}));
     verifier(pads.length&&!sans.length,nom+" : "+sans.length+" pastille(s) absente(s) sur "+pads.length);
+    /* l'IPC-2581 de la même carte, tel que le serveur le lit (écrit par editeur-pcb/test/harness.js) */
+    const ipc=path.join(RACINE,"editeur-pcb","dist","essai-ipc2581","exemple-"+i+".modele.json");
+    if(fs.existsSync(ipc)){
+      charger(JSON.parse(fs.readFileSync(ipc,"utf8")));
+      k.origine="Gerber";bac.K=k;
+      const d=js("CMP=cmpFaire(K,'gerber')"), autres=d.couches.filter(q=>(q.plus||q.moins)&&!P.S().zones.some(z=>k.empilage[z.l].nom===q.avec));
+      verifier(!d.liste.length&&!d.contour&&!autres.length,nom+" : l'IPC-2581 et les Gerber d'une même carte ne diffèrent que par les plans : "+JSON.stringify([d.liste,d.contour,autres]));
+      js("CMP=null");charger(k);
+    }
     /* chaque zone : le remplissage relu du Gerber et celui de l'export IPC-2581,
        calculé sur la carte, couvrent les mêmes points */
     let points=0, faux=0, x=1;

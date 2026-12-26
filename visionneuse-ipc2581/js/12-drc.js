@@ -152,6 +152,7 @@ function drcForme(q,k){
 }
 
 /* ---------- le pont vers l'éditeur ---------- */
+const DRC_PAR_NET=new Set(["isolation","isolation-pastilles","court-circuit","sans-net","zone-sans-net","non-routee"]);   // codes de 45-drc-gestion.js
 function drcLancer(){
   if(!V.modele){hint("Ouvrez d'abord une carte.");return;}
   if(DRC.attente){hint("Contrôle déjà en cours…");return;}
@@ -175,6 +176,9 @@ function drcLancer(){
     if(d.type!=="drc-externe-resultat"||d.id!==id)return;
     if(d.echec){fini("Le DRC de l'éditeur a échoué : "+d.echec);return;}
     DRC.liste=Array.isArray(d.erreurs)?d.erreurs:[];DRC.choisi=-1;
+    /* sans aucun net (un Gerber simple), deux cuivres qui se touchent ne sont pas une faute */
+    DRC.sansNet=!V.modele.nets.length;
+    if(DRC.sansNet)DRC.liste=DRC.liste.filter(e=>!DRC_PAR_NET.has(e.kind));
     fini();drcAfficher();redessiner();
   };
   window.addEventListener("message",ecoute);
@@ -198,6 +202,7 @@ function drcAfficher(etat){
     '<div><button class="tb mini" id="drcRelancer" title="Relancer le contrôle">↻</button> '+
     '<button class="pnl-btn" id="drcFermer" title="Fermer">✕</button></div></header>';
   if(!etat){
+    if(DRC.sansNet)h+='<div class="drc-infos">Ce fichier ne nomme aucun net : les isolations et les courts-circuits ne sont pas contrôlés.</div>';
     h+='<label class="drc-infos"><input type="checkbox" id="drcInfos"'+(DRC.infos?" checked":"")+'> montrer les remarques</label><div class="drc-liste">';
     const cats=new Map();
     L.forEach((e,i)=>{if(e.info&&!DRC.infos)return;const c=cats.get(e.cat)||[];c.push(i);cats.set(e.cat,c);});

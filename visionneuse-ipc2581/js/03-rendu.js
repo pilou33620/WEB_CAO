@@ -413,14 +413,15 @@ function peindreComposants(c,dpr){
    (`h` : la <BoundingBox> du texte, à défaut son fontSize). Un fichier qui ne
    la donne pas reçoit une hauteur de référence, celle d'une sérigraphie
    courante, et le zoom fait le reste. */
-function peindreTextes(c,dpr){
+/* `L` : ces couches-là, visibles ou non (15-comparaison.js) */
+function peindreTextes(c,dpr,L){
   if(!V.aff.textes)return;
   const href=1.2/mdlK();                     // hauteur de référence : 1,2 mm
   const f=fenetre(0);
   c.setTransform(dpr,0,0,dpr,0,0);
   c.textAlign="left"; c.textBaseline="middle";
-  for(const couche of V.couches){
-    if(!couche.visible||!couche.textes.length)continue;
+  for(const couche of L||V.couches){
+    if(!(L||couche.visible)||!couche.textes.length)continue;
     c.fillStyle=couche.couleur;
     for(const t of couche.textes){
       if(t.traits)continue;                  // ses lettres sont déjà dessinées par le fichier

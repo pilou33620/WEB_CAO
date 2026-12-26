@@ -200,14 +200,21 @@ function grbSurface(op){
    partie, ne se joignent pas ; les couper là si un vrai fichier est dessiné ainsi. */
 const GRB_JOINT=0.05, GRB_JOUR=0.5;            // mm : points confondus ; bout libre relié, et c'est dit
 function grbPourtours(traits){
-  const N=[], cases=new Map();
+  const N=[], loin=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  /* des points rangés par cases de côté h : `pres(p)` rend ceux à moins de h */
+  const ranger=h=>{
+    const M=new Map(), k=v=>Math.floor(v/h);
+    return {met(n){const c=k(n.x)+","+k(n.y);if(M.has(c))M.get(c).push(n);else M.set(c,[n]);},
+      pres(p){const out=[];
+        for(let i=k(p.x)-1;i<=k(p.x)+1;i++)for(let j=k(p.y)-1;j<=k(p.y)+1;j++)
+          for(const n of M.get(i+","+j)||[])if(loin(n,p)<h)out.push(n);
+        return out;}};
+  };
+  const joints=ranger(GRB_JOINT), voisins=ranger(GRB_JOUR);
   const noeud=([x,y])=>{
-    const a=Math.floor(x/GRB_JOINT), b=Math.floor(y/GRB_JOINT);
-    for(let i=a-1;i<=a+1;i++)for(let j=b-1;j<=b+1;j++)
-      for(const n of cases.get(i+","+j)||[])if(Math.hypot(n.x-x,n.y-y)<GRB_JOINT)return n;
-    const n={x,y,v:[]}, c=a+","+b;
-    N.push(n);
-    if(cases.has(c))cases.get(c).push(n);else cases.set(c,[n]);
+    const n={x,y,v:[]}, deja=joints.pres(n)[0];
+    if(deja)return deja;
+    N.push(n);joints.met(n);voisins.met(n);
     return n;
   };
   const lie=(a,b)=>a.v.some(l=>l.n===b);       // un trait dessiné deux fois ne compte qu'une fois
@@ -216,11 +223,11 @@ function grbPourtours(traits){
   for(const s of traits){const P=s.map(noeud);for(let i=1;i<P.length;i++)lier(P[i-1],P[i],0);}
 
   /* un jour sépare un bout libre d'un point voisin auquel rien ne le relie sur place */
-  const paires=[], loin=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const paires=[];
   for(const a of N)if(a.v.length===1){
     const ici=new Set([a]);
     for(const n of ici)for(const l of n.v)if(loin(a,l.n)<GRB_JOUR)ici.add(l.n);
-    for(const b of N)if(!ici.has(b)&&loin(a,b)<GRB_JOUR)paires.push({a,b,d:loin(a,b)});
+    for(const b of voisins.pres(a))if(!ici.has(b))paires.push({a,b,d:loin(a,b)});
   }
   for(const {a,b} of paires.sort((p,q)=>p.d-q.d))if(a.v.length===1)lier(a,b,1);
 
@@ -256,14 +263,16 @@ function grbModele(fichiers,nom,avert){
   const VG=VISUAL_GERBER, dit=new Set(avert||[]);
   const L=[];
   for(const f of fichiers){
-    let type=VG.detectType(f.name,f.text);
-    const gerber=/%FS|%MO|%AD/.test(f.text.slice(0,4000));
+    const base=f.name.split("/").pop();         // le dossier (« Outline_v2/ ») ne dit pas le rôle
+    let type=VG.detectType(base,f.text);
+    const gerber=/%FS|%MO|%AD/.test(f.text.slice(0,20000));
     if(type==="ignore"){
       if(!gerber)continue;
       type=/FileFunction,Drillmap/i.test(f.text.slice(0,4000))||/\.(gdd|gg\d+)$/i.test(f.name)?"":"autre";
       if(!type)continue;                       // plan de perçage : un dessin, pas la carte
     }
-    const e={nom:f.name.split("/").pop(),name:f.name,text:f.text,type,ops:[]};
+    if(!gerber&&!/^(drill|drill-npth|pnp)$/.test(type))continue;   // un nom de Gerber, pas le contenu
+    const e={nom:base,name:f.name,text:f.text,type,ops:[]};
     if(gerber){
       e.parsed=VG.parseGerber(f.text); e.ops=e.parsed.ops;
       for(const w of e.parsed.warnings)dit.add(e.nom+" : "+w);
@@ -287,7 +296,9 @@ function grbModele(fichiers,nom,avert){
   if(internes.length>1&&internes.some(e=>!/^Copper,L\d/i.test((e.parsed.attrs||{}).FileFunction||"")))
     dit.add("ordre des couches internes déduit des noms de fichiers : "+internes.map(e=>e.nom).join(", "));
   const poses=[];                              // [rang de couche, fichiers]
-  const couche=(n,f,L2,cache)=>{
+  const couche=(nom,f,L2,cache)=>{
+    let n=nom;                                 // deux dossiers, un même nom de fichier : le nom désigne la couche
+    for(let k=2;m.couches.includes(n);k++)n=nom+" ("+k+")";
     const i=m.couches.push(n)-1;
     if(f)m.calques[n]=Object.assign({f},cache?{cache:1}:{});
     else m.empilage.push({nom:n,seq:2*m.empilage.length+1,type:"CONDUCTOR",ep:0,mat:"",dk:"",df:""});
@@ -427,15 +438,17 @@ function grbModele(fichiers,nom,avert){
   const trou=(h,plaque,extra)=>{
     const l=h.x2==null?0:Math.hypot(h.x2-h.x,h.y2-h.y);
     const x=l?(h.x+h.x2)/2:h.x, y=l?(h.y+h.y2)/2:h.y, d=grbR(h.d);
-    const cle=[mdlCleXY(x,y),Math.round(d*100),Math.round(l*100)].join("|");
-    if(!(d>0)||vus.has(cle))return;            // le même trou en Excellon et en Gerber
-    vus.add(cle);
+    const cle=[mdlCleXY(x,y),Math.round(d*100),Math.round(l*100)].join("|"), entre=cle+(extra?"|"+extra.sa+"-"+extra.sb:"");
+    if(!(d>0)||vus.has(entre))return;          // le même trou en Excellon et en Gerber ; deux microvias empilés sont deux trous
+    vus.add(cle);vus.add(entre);
     m.percages.push(Object.assign({x:grbR(x),y:grbR(y),d,p:plaque?"PLATED":"NONPLATED",ps:"",n:-1},
       l?{l:grbR(l+d),r:grbR(Math.atan2(h.y2-h.y,h.x2-h.x)*180/Math.PI)}:{},extra));
   };
   for(const e of L){
     if(e.type!=="drill"&&e.type!=="drill-npth")continue;
     const r=VG.parseExcellon(e.text,e.nom);
+    if(/^(ICI,?ON|G91|M25|M02[XY]|G0[23][XYA])/m.test(e.text))
+      dit.add(e.nom+" : cotes relatives, motif répété ou fraisage courbe non lus, des perçages peuvent manquer ou être mal placés");
     /* un Excellon sans format ni virgule : l'échelle est celle qui met les trous sur la carte */
     let k=1;
     if(r.scaleGuess&&bo&&r.holes.length){
@@ -568,6 +581,7 @@ async function grbOuvrir(fichiers){
   const m=odb?grbModele(odb.files.filter(f=>!f.ignore),nom,
                 odb.warn.concat(odb.files.filter(f=>f.ignore&&f.hint).map(f=>f.hint)))
              :grbModele(T,nom);
+  if(!m&&fichiers.length>1&&[...fichiers].some(apiEstIpc))return null;
   if(!m)throw new Error("Aucun Gerber (RS-274X) ni projet ODB++ reconnu dans « "+nom+" ».");
   m.origine=odb?"ODB++":"Gerber";
   return m;

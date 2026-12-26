@@ -39,8 +39,13 @@ function cmpEtat(modele,nom){
 /* Les perçages d'une carte en millimètres */
 function cmpTrous(e){
   const k=e.unite==="in"?25.4:e.unite==="µm"?0.001:1;
+  const nCu=e.couches.filter(c=>c.cuivre).length, rang=i=>e.couches[i]&&e.couches[i].cuivre?e.couches[i].rangCu+1:0;
+  const portee=t=>{                            // « L1-L2 » ; rien pour un trou traversant
+    const [a,b]=[rang(t.sa),rang(t.sb)].sort((p,q)=>p-q);
+    return a&&b>a&&!(a===1&&b===nCu)?"L"+a+"-L"+b:"";
+  };
   return e.modele.percages.filter(t=>t.d>0).map(t=>({x:t.x*k,y:t.y*k,d:t.d*k,l:t.l>t.d?t.l*k:0,
-    pth:!/NON/i.test(t.p||"")}));
+    pth:!/NON/i.test(t.p||""),portee:portee(t)}));
 }
 /* Un index de points par cases de 1 mm : `pres(x,y,r)` rend ceux à moins de r */
 function cmpGrille(L){
@@ -57,9 +62,10 @@ function cmpGrille(L){
    coïncider le plus de perçages. Zéro d'abord : à égalité, on ne décale pas. */
 function cmpDecalage(A,B,boA,boB){
   const essais=[[0,0],[boA.x1-boB.x1,boA.y1-boB.y1]];
-  const votes=new Map(), pas=L=>L.filter((_,i)=>i%Math.ceil(L.length/250||1)===0);
-  const PA=pas(A);
-  for(const b of pas(B))for(const a of PA){
+  /* Un échantillon de B contre TOUS les trous de A : échantillonner les deux, c'est
+     tomber sur des trous sans rapport dès qu'un seul s'ajoute en tête */
+  const votes=new Map(), n0=Math.max(20,Math.min(250,Math.floor(5e5/(A.length||1)))), cran=Math.ceil(B.length/n0)||1;
+  for(const b of B.filter((_,i)=>i%cran===0))for(const a of A){
     if(Math.abs(a.d-b.d)>0.01)continue;
     const c=Math.round((a.x-b.x)*50)+","+Math.round((a.y-b.y)*50), v=votes.get(c);
     if(v)v.n++;else votes.set(c,{n:1,d:[a.x-b.x,a.y-b.y]});
@@ -78,18 +84,23 @@ function cmpDecalage(A,B,boA,boB){
 /* --- les perçages : retirés, ajoutés, déplacés, changés --- */
 function cmpListeTrous(A,B){
   const out=[], libres=new Set(B), pres=cmpGrille(B), reste=[], f=v=>cmpNb(v);
-  const nom=t=>"⌀"+f(t.d)+(t.l?" × "+f(t.l):"")+(t.pth?"":" non métallisé");
-  for(const a of A){
+  const nom=t=>"⌀"+f(t.d)+(t.l?" × "+f(t.l):"")+(t.pth?"":" non métallisé")+(t.portee?" "+t.portee:"");
+  const pareil=(a,b)=>Math.abs(a.d-b.d)<=CMP_TOL&&Math.abs(a.l-b.l)<=CMP_TOL&&a.pth===b.pth&&a.portee===b.portee;
+  // les identiques d'abord : deux microvias empilés sont au même endroit
+  const autres=A.filter(a=>{
+    const b=pres(a.x,a.y,CMP_TOL).find(q=>libres.has(q)&&pareil(a,q));
+    return !(b&&libres.delete(b));
+  });
+  for(const a of autres){
     const b=pres(a.x,a.y,CMP_TOL).find(q=>libres.has(q));
     if(!b){reste.push(a);continue;}
     libres.delete(b);
-    if(Math.abs(a.d-b.d)>CMP_TOL||Math.abs(a.l-b.l)>CMP_TOL||a.pth!==b.pth)
-      out.push({cat:"Perçages",genre:"change",x:a.x,y:a.y,msg:"changé : "+nom(a)+" → "+nom(b)});
+    out.push({cat:"Perçages",genre:"change",x:a.x,y:a.y,msg:"changé : "+nom(a)+" → "+nom(b)});
   }
   /* un trou parti et un trou identique apparu tout près : il a bougé */
   const pres2=cmpGrille([...libres]);
   for(const a of reste){
-    const b=pres2(a.x,a.y,2).filter(q=>libres.has(q)&&Math.abs(q.d-a.d)<=CMP_TOL&&q.pth===a.pth)
+    const b=pres2(a.x,a.y,2).filter(q=>libres.has(q)&&pareil(a,q))
       .sort((p,q)=>Math.hypot(p.x-a.x,p.y-a.y)-Math.hypot(q.x-a.x,q.y-a.y))[0];
     if(b){libres.delete(b);out.push({cat:"Perçages",genre:"change",x:b.x,y:b.y,
       msg:"déplacé de "+f(Math.hypot(b.x-a.x,b.y-a.y))+" mm : "+nom(a)});}
@@ -135,16 +146,26 @@ function cmpPaires(A,B){
 }
 /* Les objets d'une couche en clés comparables : cotes au micron, en mm dans le
    repère de la première carte, un trait et le même tiré à l'envers étant égaux. */
-function cmpCles(c,modele,k,dx,dy){
+function cmpCles(c,modele,k,dx,dy,autre){
   const r=v=>Math.round(v*1000+1e-4), P=(x,y)=>r(x*k+dx)+","+r(y*k+dy), L=[];
+  /* entre un Gerber et un IPC-2581, la même pastille s'écrit autrement (macro, rotation) :
+     c'est son encombrement sur la carte qui compte, au centième, l'arrondi loin des cotes usuelles */
+  const cadre=q=>{
+    const b=padBord(q,modele), X=[], Y=[], c100=v=>Math.round(v*100+0.137);
+    for(const p of b.polys)for(let i=0;i+1<p.length;i+=2){X.push(p[i]);Y.push(p[i+1]);}
+    const bo=X.length?polyBBox(X.map((x,i)=>({x,y:Y[i]}))):{x1:q.x-b.rayon,x2:q.x+b.rayon,y1:q.y-b.rayon,y2:q.y+b.rayon};
+    return "P"+[bo.x1*k+dx,bo.y1*k+dy,bo.x2*k+dx,bo.y2*k+dy].map(c100).join();
+  };
   const forme=q=>{const f=modele.formes[q.forme]||modele.formesuser[q.forme];
     return f?JSON.stringify(f,(_,v)=>typeof v==="number"?r(v*k):v):"D"+r((q.d||0)*k);};
   const anneau=o=>{const T=[];for(let i=0;i+1<o.length;i+=2)T.push(P(o[i],o[i+1]));return T.sort().join(" ");};
-  for(const q of c.pads)L.push("P"+P(q.x,q.y)+"|"+Math.round(((q.rot%360)+360)%360*10)+"|"+(q.mir?1:0)+"|"+forme(q));
+  for(const q of c.pads)L.push(autre?cadre(q):"P"+P(q.x,q.y)+"|"+Math.round(((q.rot%360)+360)%360*10)+"|"+(q.mir?1:0)+"|"+forme(q));
   for(const t of c.pistes)for(let i=0;i+3<t.p.length;i+=2)
     L.push("L"+[P(t.p[i],t.p[i+1]),P(t.p[i+2],t.p[i+3])].sort().join("|")+"|"+r(t.w*k));
   for(const a of c.arcs)if(a.s&&a.e&&a.m)L.push("A"+[P(a.s[0],a.s[1]),P(a.e[0],a.e[1])].sort().join("|")+"|"+P(a.m[0],a.m[1])+"|"+r(a.w*k));
   for(const g of c.plans)for(const ct of g.g)L.push("Z"+anneau(ct.o)+"/"+(ct.t||[]).map(anneau).sort().join("/"));
+  // d'un format à l'autre, un texte est un texte ou des traits : pas comparable
+  if(!autre)for(const t of c.textes)L.push("T"+t.t+"|"+P(t.x,t.y)+"|"+r((t.h||0)*k)+"|"+Math.round((t.r||0)*10)+"|"+(t.m?1:0));
   return L;
 }
 function cmpCompter(a,b){
@@ -157,6 +178,12 @@ function cmpCompter(a,b){
   return {plus,moins};
 }
 
+/* La surface d'une carte (mm²) et son nombre de découpes ; null sans contour */
+function cmpContour(ct,k){
+  if(!ct||!ct.o)return null;
+  const P=o=>{const T=[];for(let i=0;i+1<o.length;i+=2)T.push({x:o[i]*k,y:o[i+1]*k});return Math.abs(signedArea(T));};
+  return {s:(ct.t||[]).reduce((s,t)=>s-P(t),P(ct.o)),n:(ct.t||[]).length};
+}
 /* Des millimètres lisibles, quelle que soit l'unité de la carte ouverte */
 function cmpNb(v){return String(Math.round(v*1000)/1000).replace(".",",");}
 
@@ -166,13 +193,20 @@ function cmpFaire(modele,nom){
   const bo=(q,k)=>({x1:q.x1*k,y1:q.y1*k,x2:q.x2*k,y2:q.y2*k}), boA=bo(V.bbox,kA), boB=bo(b.bbox,kB);
   const tA=cmpTrous(V), tB=cmpTrous(b), rec=cmpDecalage(tA,tB,boA,boB), {dx,dy}=rec;
   const T=(x,y)=>({x:x*kB+dx,y:y*kB+dy});
-  const liste=cmpListeTrous(tA,tB.map(t=>Object.assign({},t,{x:t.x+dx,y:t.y+dy})))
-    .concat(cmpListeComps(V.modele.composants,b.modele.composants,kA,T));
+  const liste=cmpListeTrous(tA,tB.map(t=>Object.assign({},t,{x:t.x+dx,y:t.y+dy})));
+  /* un fichier qui ne nomme aucun composant (un Gerber, souvent) ne dit pas qu'ils ont été retirés */
+  const comps=V.modele.composants.length&&b.modele.composants.length;
+  if(comps)liste.push(...cmpListeComps(V.modele.composants,b.modele.composants,kA,T));
+  const autre=(V.modele.origine||"")!==(b.modele.origine||"");
+  const cA=cmpContour(V.modele.contour,kA), cB=cmpContour(b.modele.contour,kB), f2=v=>String(Math.round(v*100)/100).replace(".",",");
+  const contour=!cA&&!cB?"":!cA?"absent de la première":!cB?"absent de la seconde"
+    :Math.abs(cA.s-cB.s)>0.02+1e-4*cA.s||cA.n!==cB.n?"surface "+f2(cA.s)+" → "+f2(cB.s)+" mm², découpes "+cA.n+" → "+cB.n:"";
   const paires=cmpPaires(V.couches,b.couches);
-  const couches=paires.filter(([p,q])=>(p&&p.cpt)||(q&&q.cpt)).map(([p,q])=>Object.assign({nom:p?p.nom:q.nom,avec:p&&q?q.nom:"",a:!!p,b:!!q},
-    cmpCompter(p?cmpCles(p,V.modele,kA,0,0):[],q?cmpCles(q,b.modele,kB,dx,dy):[])));
+  // d'un format à l'autre, le bord est une couche ou ne l'est pas : `contour` en juge
+  const couches=paires.filter(([p,q])=>((p&&p.cpt)||(q&&q.cpt))&&!(autre&&(p||q).genre==="contour")).map(([p,q])=>Object.assign({nom:p?p.nom:q.nom,avec:p&&q?q.nom:"",a:!!p,b:!!q},
+    cmpCompter(p?cmpCles(p,V.modele,kA,0,0,autre):[],q?cmpCles(q,b.modele,kB,dx,dy,autre):[])));
   const dim=q=>cmpNb(q.x2-q.x1)+" × "+cmpNb(q.y2-q.y1)+" mm";
-  return {b,k:kB/kA,dx:dx/kA,dy:dy/kA,paires,couches,liste,choisi:-1,communs:rec.communs,
+  return {b,k:kB/kA,dx:dx/kA,dy:dy/kA,paires,couches,liste,contour,comps,choisi:-1,communs:rec.communs,
           nTrous:[tA.length,tB.length],
           taille:Math.abs((boA.x2-boA.x1)-(boB.x2-boB.x1))>0.01||Math.abs((boA.y2-boA.y1)-(boB.y2-boB.y1))>0.01?dim(boA)+" → "+dim(boB):""};
 }
@@ -217,7 +251,7 @@ function cmpTrace(c,dpr,W,H){
     if(pa)poser(ta,"destination-out",tb,LARGE,CMP_COUL.moins,ecarts,1);
     if(pb)poser(tb,"destination-out",ta,LARGE,CMP_COUL.plus,ecarts,1);
   };
-  const couche=q=>q&&(t=>peindreCouche(t,dpr,Object.assign({},q,{couleur:"#fff"}),true));
+  const couche=q=>q&&(t=>{const o=Object.assign({},q,{couleur:"#fff"});peindreCouche(t,dpr,o,true);peindreTextes(t,dpr,[o]);});
   const ordre=ordreCouches();
   const rang=p=>p[0]?ordre.indexOf(p[0]):ordre.length;
   for(const [a,b] of CMP.paires.slice().sort((p,q)=>rang(p)-rang(q)))
@@ -256,14 +290,14 @@ function cmpAfficher(){
   if(CMP.dx||CMP.dy)h+="<br>Origine différente : seconde carte recalée de X "+esc(mdlMes(CMP.dx))+", Y "+esc(mdlMes(CMP.dy))+".";
   if(CMP.nTrous[0]&&CMP.nTrous[1]&&CMP.communs*2<Math.min(...CMP.nTrous))
     h+="<br><b>"+CMP.communs+" perçage(s) en commun sur "+Math.min(...CMP.nTrous)+" : est-ce bien la même carte ?</b>";
+  if(CMP.contour)h+="<br>Contour : "+esc(CMP.contour)+".";
   if(CMP.taille)h+="<br>Dimensions : "+esc(CMP.taille)+".";
   h+='</div><div class="drc-liste">';
   const cat=(t,n)=>'<div class="drc-cat">'+t+' <span>'+n+'</span></div>';
   for(const t of ["Perçages","Composants"]){
     const L=CMP.liste.map((e,i)=>[e,i]).filter(([e])=>e.cat===t);
     h+=cat(t,L.length);
-    const vides=t==="Composants"&&!V.modele.composants.length&&!CMP.b.modele.composants.length;
-    if(!L.length)h+='<div class="drc-vide">'+(vides?"Ces fichiers ne nomment aucun composant.":"Aucun changement.")+'</div>';
+    if(!L.length)h+='<div class="drc-vide">'+(t==="Composants"&&!CMP.comps?"Non comparés : un des deux fichiers ne nomme aucun composant.":"Aucun changement.")+'</div>';
     for(const [e,i] of L.slice(0,CMP_LIGNES))
       h+='<div class="drc-row'+(i===CMP.choisi?" on":"")+'" data-i="'+i+'" style="color:'+(CMP_COUL[e.genre]||"#f2c744")+'">'+esc(e.msg)+'</div>';
     if(L.length>CMP_LIGNES)h+='<div class="drc-vide">… et '+(L.length-CMP_LIGNES)+" autre(s).</div>";

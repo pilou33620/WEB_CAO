@@ -15,12 +15,25 @@
    sont des préférences d'affichage — jamais la carte elle-même.
    ========================================================================== */
 const PREF="ipc2581";
+const PREF_FICHIERS=100;                       // cartes Gerber dont on garde l'empilage saisi
 
 function prefEcrire(){
   if(typeof profEcrire!=="function")return;
-  const cachees=[];
-  for(const c of V.couches)if(!c.visible)cachees.push(c.nom);
-  profEcrire(PREF,{aff:V.aff,flip:V.vue.flip,cachees:cachees,sur:V.sur});
+  const cachees=[], montrees=[], cal=V.modele&&V.modele.calques||{};
+  for(const c of V.couches)if(!c.visible)cachees.push(c.nom);else if(cal[c.nom]&&cal[c.nom].cache)montrees.push(c.nom);
+  /* Toutes les cartes lues en Gerber ont les mêmes noms de couche (TOP, L2…) : leurs
+     saisies d'empilage se rangent par fichier, et celles des autres restent */
+  const p=prefLire()||{}, parF=Object.assign({},p.surFichier);
+  let sur=V.sur;
+  if(V.modele&&V.modele.origine){
+    const {sim,...ici}=V.sur||{};
+    sur=Object.assign({},p.sur);
+    if(sim)sur.sim=sim;else delete sur.sim;
+    delete parF[V.fichier];
+    if(Object.values(ici).some(t=>Object.keys(t).length))parF[V.fichier]=ici;   // en dernier : le plus récent
+    for(const k of Object.keys(parF).slice(0,-PREF_FICHIERS))delete parF[k];
+  }
+  profEcrire(PREF,{aff:V.aff,flip:V.vue.flip,cachees,montrees,sur,surFichier:parF});
 }
 function prefLire(){
   if(typeof profLire!=="function")return null;
@@ -37,33 +50,35 @@ function prefAppliquer(){
   if(Array.isArray(p.cachees)){
     const cachees=new Set(p.cachees);
     for(const c of V.couches)if(cachees.has(c.nom))c.visible=false;
+    if(Array.isArray(p.montrees))for(const c of V.couches)if(p.montrees.includes(c.nom))c.visible=true;
   }
   boutonsEtat();
 }
 /* Les valeurs d'empilage saisies faute de les trouver dans le fichier. Elles
    se relisent AVANT que le modèle ne soit dressé — c'est ltPreparer() qui s'en
    sert —, d'où un chargement à part de celui des réglages d'affichage. */
-function prefSurcharges(){
+function prefSurcharges(modele,nom){
   V.sur={cu:{},gap_t:{},gap_er:{},role:{}};
   const p=prefLire();
-  if(!p||!p.sur||typeof p.sur!=="object")return;
+  if(!p)return;
+  const s=(modele&&modele.origine?(p.surFichier||{})[nom||modele.fichier]:p.sur)||{};
   for(const quoi of ["cu","gap_t","gap_er"]){
-    const t=p.sur[quoi];
+    const t=s[quoi];
     if(!t||typeof t!=="object")continue;
     for(const cle in t){
       const v=+t[cle];
       if(isFinite(v)&&v>=LT_BORNES[quoi][0]&&v<=LT_BORNES[quoi][1])V.sur[quoi][cle]=v;
     }
   }
-  if(p.sur.role&&typeof p.sur.role==="object"){
-    for(const cle in p.sur.role){
-      const r=String(p.sur.role[cle]||"").toLowerCase();
+  if(s.role&&typeof s.role==="object"){
+    for(const cle in s.role){
+      const r=String(s.role[cle]||"").toLowerCase();
       if(r==="plan"||r==="signal"||r==="gnd"||r==="pwr")V.sur.role[cle]=r;
     }
   }
   /* Les options de modèle, fichier par fichier (07-simulation.js,
      `simModelesIpc`) : relues par leur norme, ce qui n'en est pas tombe. */
-  if(typeof simModelesIpcRelire==="function"){
+  if(p.sur&&typeof simModelesIpcRelire==="function"){
     const sim=simModelesIpcRelire(p.sur.sim);
     if(sim)V.sur.sim=sim;
   }
@@ -147,7 +162,7 @@ function poser(modele,nom,vue){
   if(typeof cmpFermer==="function")cmpFermer();   // une autre carte : la comparaison ne tient plus
   /* Les valeurs d'empilage saisies d'abord : mdlCharger() dresse l'empilage de
      calcul en s'en servant. */
-  prefSurcharges();
+  prefSurcharges(modele,nom);
   mdlCharger(modele,nom);
   prefAppliquer();
   pnlTout();
@@ -456,7 +471,8 @@ try{ projSurChangement(ipcChargerProjet); }catch(_){}
   if(typeof profSurChangement==="function")
     profSurChangement(function(){
       if(!V.modele)return;
-      for(const c of V.couches)c.visible=true;
+      const cal=V.modele.calques||{};
+      for(const c of V.couches)c.visible=!(cal[c.nom]&&cal[c.nom].cache);
       prefAppliquer(); pnlCouches(); dessiner();
     });
 })();
