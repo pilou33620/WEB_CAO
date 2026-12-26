@@ -89,6 +89,27 @@ verifier(!m.avertissements.length,"rien à redire : "+m.avertissements.join(" ; 
   verifier(rond("X9.0Y46.0G84X5.0\nX1.0Y1.0")==="9,46,5, 1,1,0.5,","cercle G84 : un trou de 5, puis le foret reprend");
   verifier(rond("G00X0.0Y0.0\nG32X4.0Y4.0A2.5\nG33X8.0Y4.0")==="4,4,5, 8,4,5,","cercles G32 et G33, le rayon gardé");
   verifier(rond("G93X10.0Y0.0\nM25\nX1.0Y2.0G85X3.0Y2.0\nM01\nM02X0.0Y0.0M80\nM08")==="11,2,0.5,13 9,2,0.5,7","miroir autour de l'origine de travail, fente comprise");
+  /* boîtiers, motifs enregistrés, format 1 ; l'outil T0 et l'unité dite après les outils (vus dans de vrais fichiers) */
+  const brut=(t,motifs)=>{bac.T=t;bac.M=motifs||{};return JSON.parse(js("JSON.stringify(VISUAL_GERBER.parseExcellon(T,'t.drl',n=>M[n]))"));};
+  const tri=H=>H.map(h=>+h.x.toFixed(2)+","+ +h.y.toFixed(2)).sort().join(" ");
+  verifier(lire("G82\nX0.0Y0.0\nX10.16Y7.62").length===10,"G82 : deux rangées de cinq, au pas d'office");
+  verifier(tri(lire("G82X1.0Y3.0\nX0.0Y0.0\nX3.0Y2.0"))==="0,0 0,1 0,2 3,0 3,1 3,2","G82 : l'écart des rangées dit leur sens");
+  verifier(tri(lire("G83X0.0Y0.0X4.0Y0.0"))==="0,0 0.59,-1.41 0.59,1.41 2,-2 2,2 3.41,-1.41 3.41,1.41 4,0","G83 : huit broches en rond");
+  verifier(tri(lire("G82X1.0Y3.0\nX0.0Y0.0\nX1.0Y3.0\nP2X10.0\nX9.0Y9.0"))==="0,0 0,3 1,0 1,3 10,0 10,3 11,0 11,3 20,0 20,3 21,0 21,3 9,9","P : le boîtier, deux fois de plus");
+  const appel="M48\nMETRIC,TZ\nT1C0.5\n%\nT1\nX1.0Y1.0\nM99,dix.pat\nX5.0Y6.0\nP1X10.0\nX2.0Y2.0\nM30\n";
+  let q=brut(appel,{"dix.pat":"X0.0Y0.0\nX1.0Y0.0"});
+  verifier(tri(q.holes)==="1,1 15,6 16,6 2,2 5,6 6,6"&&!q.manques.length,"M99 : le motif lu dans son fichier, puis répété");
+  q=brut(appel);
+  verifier(tri(q.holes)==="1,1 2,2"&&/dix\.pat/.test(q.manques.join()),"M99 sans son fichier : dit, et rien d'inventé");
+  q=brut("M48\nMETRIC,TZ\nT1C0.5\n%\nT1\nM97,REV A\nX5.0Y5.0\nX1.0Y1.0\nM30\n");
+  verifier(tri(q.holes)==="1,1"&&/M97/.test(q.manques.join()),"M97 : un texte percé est annoncé, sa place n'est pas un trou");
+  q=brut("M48\nMETRIC,TZ\nT1C0.5\n%\nT1\nM25\nX1.0Y2.0\nM24\nM26X10.0Y0.0M21\nM27\nG81\nX3.0Y3.0\nM30\n");
+  verifier(tri(q.holes)==="1,2 3,3 9,2","format 1 : motif répété en miroir (M26, M21) : "+tri(q.holes));
+  q=brut("T0C0.02\nT1C0.04\nM71\n%\nT0\nX1.0Y1.0\nT1\nX2.0Y2.0\nM30\n");
+  verifier(q.holes.map(h=>h.d).join()==="0.02,0.04","outil T0, et l'unité donnée après les outils : "+JSON.stringify(q.holes));
+  bac.F=[...jeu().slice(0,3),{name:"c.drl",text:appel.replace("M30","G00X8.0Y1.0\nM15\nX9.0Y1.0\nX9.0Y2.0\nM16\nG05\nM30")},{name:"DIX.PAT",text:"X0.0Y0.0\nX1.0Y0.0"}];
+  q=js("grbModele(F,'x')");
+  verifier(q.percages.length===8&&q.stats.percages===7&&!q.avertissements.some(a=>/perçage/.test(a)),"le motif part avec son perçage ; un trajet de fraise compte pour un : "+JSON.stringify([q.percages.length,q.stats.percages,q.avertissements]));
   /* de (10 ; 0) à (0 ; 10), centre à l'origine : quart de tour direct par A comme par I J ; l'autre centre en horaire */
   for(const [ligne,cx,cy] of [["G03X0.0Y10.0A10.0",0,0],["G03X0.0Y10.0I-10.0J0.0",0,0],["G02X0.0Y10.0A10.0",10,10],["A10.0\nG03X0.0Y10.0",0,0],["G03X0.0Y10.0I10.0J0.0",0,0]]){
     const H=lire("G00X10.0Y0.0\nM15\n"+ligne+"\nM16\nG05"), z=H[H.length-1];
@@ -338,6 +359,21 @@ const odb=tar([
     bac.M=carte("REV B",[[5,1,2],[9,0,2]]);
     const q=js("cmpFaire(M,'b')"), s=q.couches.find(k=>k.nom==="S");
     verifier(s.plus===1&&s.moins===1,"un texte changé se voit : "+JSON.stringify(q.couches));
+    /* le même texte, en toutes lettres d'un côté, en traits de l'autre ; et ce qui n'est pas lui */
+    const face=traits=>{const k=carte("X",[]);k.textes=[];k.origine="Gerber";k.pistes=traits.map(p=>({c:3,w:0.1,p}));bac.M=k;return js("cmpFaire(M,'b')").couches.find(k=>k.nom==="S");};
+    let f=face([[1,1,2,2],[3,1,3,2]]);
+    verifier(!f.plus&&!f.moins,"un texte en lettres, en face ses traits : "+JSON.stringify(f));
+    f=face([[1,1,2,2],[15,5,16,6]]);
+    verifier(f.plus===1&&!f.moins,"un trait loin du texte reste un ajout : "+JSON.stringify(f));
+    f=face([[1,-9,1,19]]);
+    verifier(f.plus===1&&f.moins===1,"un trait qui ne fait que passer n'est pas le texte : "+JSON.stringify(f));
+    verifier(js("CMP=null,V.couches.filter(c=>c.textes.length).length")===1&&!js("mdlTexteTrace({pistes:[{p:[1,-9,1,1,1,19]}]},{t:'REV A',x:1,y:1,h:1})"),"ni pour l'affichage");
+    /* l'IPC-2581 de KiCad : une pastille sans forme ne plante pas, C8_1 est C8, la valeur est dans un nom plus long */
+    const kicad=(cs,o)=>Object.assign(carte("X",[]),{textes:[],formesuser:{},padstacks:{P:{trou:0,pad:0,pads:[{c:"A",d:0,f:"PERDUE",a:0}]}},composants:cs.map(([ref,val,m,r])=>({ref,val,pkg:"",x:5,y:5,r,m,pads:[]})),pads:[{x:5,y:5,ps:"P",n:0}]},o);
+    charger(kicad([["C8_1","R1206_10K_1%",0,0],["R2","10uF",1,315]]));
+    bac.M=kicad([["C8","10K",0,0],["R2","10uF",1,45]],{origine:"Gerber"});
+    f=js("cmpFaire(M,'b')");
+    verifier(!f.liste.length,"composants d'un IPC-2581 de KiCad : "+f.liste.map(e=>e.msg));
     verifier(q.liste.map(e=>e.msg).sort().join(" ; ")==="changé : ⌀0,1 L1-L2 → ⌀0,1 ; retiré : ⌀0,1 L1-L2","portées de perçage : "+q.liste.map(e=>e.msg));
   }
   deux(A.slice(0,4),deca);

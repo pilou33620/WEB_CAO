@@ -10,7 +10,7 @@
    ajoutée) sont bornées par OBJETS_MAX ; une taille négative ne fait plus tourner
    sans fin la lecture d'un .tar ; la virgule décimale d'un fichier de pose est lue ; l'extension .gtl, .gko…
    et « F_Cu » l'emportent sur un mot du nom de la carte (« spinner » contient « inner ») ;
-   Excellon : cotes relatives (ICI, G91), origine (G93), motifs (M25…M08, miroirs M80 M90, axes échangés M70), arcs (G02, G03), cercles (G84, G32, G33) ;
+   Excellon : cotes relatives (ICI, G91), origine (G93), motifs (M25…M08, miroirs M80 M90, axes échangés M70), arcs (G02, G03), cercles (G84, G32, G33), boîtiers (G82, G83), motifs enregistrés (M99, P), format 1 (M26…), outil T0, unité donnée après les outils ;
    ODB++ : trous oblongs, la portée des perçages borgnes, anneaux rectangulaires arrondis ; messages en français ; convertOdb rend `warn`, la liste
    de ses avertissements, à la place d'un message unique.
 
@@ -547,11 +547,20 @@ function arcPoints(cx, cy, r, a0, a1, segLen = 0.15) {
   }
   return pts;
 }
-function parseExcellon(text, name) {
-  let unit = 25.4, zeros = "LZ", fi = 2, fd = 4, fmtSet = false, zerosSet = false, plated = /npth|non.?plated|unplated/i.test(name) ? false : true;
+function parseExcellon(text, name, lireMotif) {
+  /* Le vieux format 1 : ses codes deviennent ceux du format 2, seul lu plus bas (table d'équivalence du manuel) */
+  const un = /^FMAT\s*,?\s*1/im.test(text) || /^(R\d+)?M26(?=[XY])/im.test(text) && !/^FMAT/im.test(text);
+  const deux = /^FMAT\s*,?\s*2/im.test(text);
+  const F2 = { G81: "G05", M00: "M09", M01: "M06", M02: "M00", M21: "M80", M22: "M90", M23: "M70", M24: "M01", M26: "M02", M27: "M08", M70: "M72" };
+  if (un) text = text.replace(/^(?!;|M9[789],).*$/gm, (l) => l.toUpperCase().replace(/[GM]\d\d(?!\d)/g, (c) => F2[c] || c));
+  /* les outils peuvent précéder l'unité (en-tête, puis M71) : la première dite vaut dès le début */
+  const metrique = /^(M71|METRIC)/i.test((text.match(/^(METRIC|INCH|M7[12])/im) || [""])[0]);
+  let unit = metrique ? 1 : 25.4, zeros = "LZ", fi = metrique ? 3 : 2, fd = metrique ? 3 : 4, fmtSet = false, zerosSet = false, plated = /npth|non.?plated|unplated/i.test(name) ? false : true;
   const tools = {}, toolPlated = {};
   let cur = null, x = 0, y = 0, route = false, down = false, inHeader = false;
   let inc = false, zx = 0, zy = 0, debut = 0, motif = [], mx = 0, my = 0, sens = 0, ray = 0, ij = null;   // relatif, origine G93, motif M25 et son décalage, dernier G01/02/03, dernier A, dernier I J
+  let coins = null, boitier = [], attente = null, temp = null, taille = false;   // G82 ou G83 en attente de ses deux coins, dernier motif enregistré, M99 ou M97 dont la place suit, M99 en cours
+  const manques = new Set();
   const holes = [];
   const pnum = (s) => {
     if (s.includes(".")) return parseFloat(s) * unit;
@@ -576,8 +585,17 @@ function parseExcellon(text, name) {
     const ints = (text.match(/[XY][+-]?\d+(?=[XY\s]|$)/gm) || []).map((t) => t.replace(/^[XY][+-]?/, ""));
     if (ints.length && ints.some((t) => t.length > 1 && t.endsWith("0"))) zeros = "TZ";
   }
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim().toUpperCase();
+  const poser = (hx, hy) => {
+    if (tools[cur]) holes.push({ x: hx, y: hy, d: tools[cur], plated: toolPlated[cur] ?? plated });
+  };
+  let lignes = text.split(/\r?\n/);
+  for (let no = 0; no < lignes.length; no++) {
+    if (temp && no === temp.fin) {             // fin d'un motif M99 : l'origine et la place d'avant
+      boitier = holes.slice(temp.debut);
+      ({ zx, zy, x, y } = temp);
+      temp = null;
+    }
+    const line = lignes[no].trim().toUpperCase();
     if (!line) continue;
     if (line.startsWith(";")) {
       const m = line.match(/FILE_FORMAT\s*=\s*(\d+):(\d+)/);
@@ -642,7 +660,7 @@ function parseExcellon(text, name) {
     }
     const ts = line.match(/^T(\d+)$/);
     if (ts) {
-      cur = +ts[1] || null;
+      cur = +ts[1];                            // T0 repose l'outil, sauf si le fichier le définit
       continue;
     }
     if (/^(G90|G91|ICI)/.test(line)) inc = /^G91|^ICI,?ON/.test(line);
@@ -651,6 +669,28 @@ function parseExcellon(text, name) {
       zy = cote(line, "Y") || 0;
       continue;
     }
+    if (/^M9[78]\b/.test(line)) {
+      manques.add("texte percé (M97, M98)");
+      attente = {};                            // la place qui suit est celle du texte, pas un trou
+      continue;
+    }
+    const m99 = lignes[no].trim().match(/^M99,\s*([^\s,]+)(.*)$/i);
+    if (m99 && !temp) attente = { nom: m99[1] };   // pas de M99 dans un M99
+    if (attente && /[XY][+-]?[\d.]/.test(m99 ? m99[2] : line)) {
+      const { nom } = attente, t = nom && lireMotif && lireMotif(nom);
+      [x, y] = xy(m99 ? m99[2].toUpperCase() : line);
+      attente = null;
+      if (nom) boitier = [];
+      if (t != null) {                         // ses lignes prennent place ici, autour d'une origine provisoire
+        const L = t.split(/\r?\n/);
+        borner(lignes.length + L.length);
+        lignes = [...lignes.slice(0, no + 1), ...L, ...lignes.slice(no + 1)];
+        temp = { fin: no + 1 + L.length, debut: holes.length, zx, zy, x, y };
+        [zx, zy] = [x, y];
+      } else if (nom) manques.add("motif enregistré « " + nom + " » (M99), à ouvrir avec le perçage");
+      continue;
+    }
+    if (m99) continue;
     if (line === "M25" || line === "%") debut = holes.length;
     if (line === "M01") {
       motif = holes.slice(debut);
@@ -687,6 +727,47 @@ function parseExcellon(text, name) {
       if (line.startsWith("G05")) route = false;
       continue;
     }
+    if (line.startsWith("G05")) route = false;
+    const rep99 = line.match(/^P(\d+)(?=[XY])/);
+    if (rep99) {                               // le dernier motif enregistré, n fois de plus
+      const dx = cote(line, "X") || 0, dy = cote(line, "Y") || 0, n = +rep99[1];
+      borner(holes.length + n * boitier.length);
+      for (let k = 1; k <= n; k++) for (const h of boitier) holes.push({ ...h, x: h.x + k * dx, y: h.y + k * dy, ...(h.x2 == null ? {} : { x2: h.x2 + k * dx, y2: h.y2 + k * dy }) });
+      x += n * dx;
+      y += n * dy;
+      continue;
+    }
+    if (line === "G81" && !deux) {            // format non dit : le G81 du format 1, retour au perçage
+      route = false;
+      continue;
+    }
+    const g8 = line.match(/^G8([123])(.*)$/);
+    if (g8) coins = { rond: g8[1] === "3", pas: g8[1] !== "3" && cote(g8[2], "X") || 2.54, rangs: g8[1] !== "3" && cote(g8[2], "Y") || 7.62, p: [] };
+    if (coins) {
+      for (const c of (g8 ? coins.rond ? g8[2] : "" : line).match(/X[^XY]*(Y[^XY]*)?|Y[^XY]*/g) || []) {
+        [x, y] = xy(c);
+        coins.p.push([x, y]);
+      }
+      if (coins.p.length > 1) {
+        const [[x1, y1], [x2, y2]] = coins.p, lx = x2 - x1, ly = y2 - y1, avant = holes.length;
+        if (coins.rond) for (let k = 0; k < 8; k++) {   // huit broches sur le cercle dont on a deux trous opposés
+          const c = Math.cos(k * TAU / 8), s = Math.sin(k * TAU / 8);
+          poser((x1 + x2 - lx * c + ly * s) / 2, (y1 + y2 - ly * c - lx * s) / 2);
+        } else {                               // deux rangées : l'écart entre elles dit dans quel sens elles vont
+          const enX = Math.abs(Math.abs(ly) - coins.rangs) <= Math.abs(Math.abs(lx) - coins.rangs);
+          const n = Math.round(Math.abs(enX ? lx : ly) / coins.pas);
+          borner(holes.length + 2 * n);
+          if (Math.abs(Math.abs(lx) - Math.abs(ly)) < 0.01) manques.add("boîtier carré (G82), dont le sens des rangées est supposé");
+          for (let k = 0; k <= n; k++) for (const r of [0, 1]) {
+            const q = n ? k / n : 0;
+            enX ? poser(x1 + lx * q, y1 + ly * r) : poser(x1 + lx * r, y1 + ly * q);
+          }
+        }
+        boitier = holes.slice(avant);
+        coins = null;
+      }
+      continue;
+    }
     if (/^G0?[0-3](?!\d)|^G3[23]|^[XYAIJ]/.test(line)) {   // le rayon et le centre valent jusqu'aux suivants
       const a = cote(line, "A"), i = cote(line, "I"), j = cote(line, "J");
       if (a != null) [ray, ij] = [Math.abs(a), null];
@@ -696,7 +777,7 @@ function parseExcellon(text, name) {
     if (cercle || /^G3[23](?=[XY])/.test(line)) {   // un grand trou, à sa cote finie : G84 X diamètre (0,125 pouce d'office), G32 et G33 A rayon
       [x, y] = xy(cercle ? cercle[1] : line);
       const d = cercle ? cote(cercle[2], "X") || 3.175 : 2 * ray;
-      if (cur && d > 0) holes.push({ x, y, d, plated: toolPlated[cur] ?? plated });
+      if (cur != null && d > 0) holes.push({ x, y, d, plated: toolPlated[cur] ?? plated });
       continue;
     }
     if (/G8[57]/.test(line)) {
@@ -707,7 +788,7 @@ function parseExcellon(text, name) {
       const [x2, y2] = xy(b);
       x = x2;
       y = y2;
-      if (cur && tools[cur]) holes.push({ x: x1, y: y1, x2, y2, d: tools[cur], plated: toolPlated[cur] ?? plated });
+      if (tools[cur]) holes.push({ x: x1, y: y1, x2, y2, d: tools[cur], plated: toolPlated[cur] ?? plated });
       continue;
     }
     if (line.startsWith("G00")) {
@@ -718,6 +799,7 @@ function parseExcellon(text, name) {
     }
     if (line.includes("M15")) {
       down = true;
+      taille = false;                          // une nouvelle passe ; ses segments suivants ont `suite`
     }
     if (line.includes("M16") || line.includes("M17")) {
       down = false;
@@ -730,7 +812,7 @@ function parseExcellon(text, name) {
       for (let k = +rep[1]; k > 0; k--) {
         x += dx;
         y += dy;
-        if (cur && tools[cur]) holes.push({ x, y, d: tools[cur], plated: toolPlated[cur] ?? plated });
+        poser(x, y);
       }
       continue;
     }
@@ -739,7 +821,7 @@ function parseExcellon(text, name) {
     if (/[XY][+-]?[\d.]/.test(line)) {
       const px2 = x, py2 = y;
       [x, y] = xy(line);
-      if (!cur || !tools[cur]) continue;
+      if (!tools[cur]) continue;
       if (route && down && sens > 1 && (ray || ij)) {                             // des cordes ; A : le rayon, au plus un demi-tour ; I, J : le centre
         const horaire = sens === 2, dx = x - px2, dy = y - py2, l = Math.hypot(dx, dy);
         if (!ij && l < 1e-6) continue;
@@ -759,13 +841,17 @@ function parseExcellon(text, name) {
         if (horaire) while (a1 >= a0 - 1e-9) a1 -= TAU;
         else while (a1 <= a0 + 1e-9) a1 += TAU;
         const P = arcPoints(cx, cy, Math.hypot(px2 - cx, py2 - cy), a0, a1);
-        for (let k = 1; k < P.length; k++) holes.push({ x: P[k - 1][0], y: P[k - 1][1], x2: P[k][0], y2: P[k][1], d: tools[cur], plated: toolPlated[cur] ?? plated });
+        for (let k = 1; k < P.length; k++) holes.push({ x: P[k - 1][0], y: P[k - 1][1], x2: P[k][0], y2: P[k][1], d: tools[cur], plated: toolPlated[cur] ?? plated, suite: taille || k > 1 });
+        taille = true;
       } else if (route) {
-        if (down && (line.startsWith("G01") || /^[XY]/.test(line))) holes.push({ x: px2, y: py2, x2: x, y2: y, d: tools[cur], plated: toolPlated[cur] ?? plated });
-      } else holes.push({ x, y, d: tools[cur], plated: toolPlated[cur] ?? plated });
+        if (down && (line.startsWith("G01") || /^[XY]/.test(line))) {
+          holes.push({ x: px2, y: py2, x2: x, y2: y, d: tools[cur], plated: toolPlated[cur] ?? plated, suite: taille });
+          taille = true;
+        }
+      } else poser(x, y);
     }
   }
-  return { holes, scaleGuess: !fmtSet && !/[XY][+-]?\d*\.\d/.test(text) };
+  return { holes, manques: [...manques], scaleGuess: !fmtSet && !/[XY][+-]?\d*\.\d/.test(text) };
 }
 function pnpNum(s, unit) {
   const m = String(s ?? "").trim().replace(/^"|"$/g, "").replace(/^([-+]?\d*),(\d)/, "$1.$2").match(/^([-+]?\d*\.?\d+(?:e[-+]?\d+)?)\s*(mm|mils?|inch|in|")?$/i);

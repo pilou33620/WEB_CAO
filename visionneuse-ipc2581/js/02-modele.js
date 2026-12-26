@@ -169,9 +169,10 @@ function mdlPlacer(px,py,cx,cy,rot,mir){
 /* Un texte dont le fichier dessine aussi les lettres (traits de la même couche autour de
    sa place, comme l'export de l'éditeur PCB) : la visionneuse ne le repeint pas par-dessus. */
 function mdlTexteTrace(t,c){
-  const h=t.h>0?t.h:0, r=Math.max(h,String(t.t||"").length*h)/2;
+  const h=t.h>0?t.h:0, r=0.55*Math.hypot(h,String(t.t||"").length*h);
   if(!(r>0))return false;
-  return c.pistes.some(p=>{for(let i=0;i+1<p.p.length;i+=2)if(Math.hypot(p.p[i]-t.x,p.p[i+1]-t.y)<=r)return true;return false;});
+  // un trait entier : le bord d'un boîtier voisin, qui ne fait que passer, n'est pas une lettre
+  return c.pistes.some(p=>{for(let i=0;i+1<p.p.length;i+=2)if(Math.hypot(p.p[i]-t.x,p.p[i+1]-t.y)>r)return false;return p.p.length>1;});
 }
 function mdlLongueur(p){
   let t=0;
@@ -380,7 +381,9 @@ function mdlForme(id){
     let vide=true;
     for(const g of (u.plans||[])){
       mdlPolyDans(p,g.o); vide=false;
-      for(const t of (g.t||[]))mdlPolyDans(p,t);
+      /* rempli en « nonzero » : un trou doit tourner à l'inverse de son contour */
+      const sens=o=>{let a=0;for(let i=0,n=o.length;i+1<n;i+=2)a+=o[i]*o[(i+3)%n]-o[(i+2)%n]*o[i+1];return a>0;};
+      for(const t of (g.t||[]))mdlPolyDans(p,sens(t)!==sens(g.o)?t:t.map((_,i)=>t[t.length-2-i+2*(i%2)]));
     }
     if(vide)p=null;
   }
@@ -897,7 +900,7 @@ function mdlChemins(){
       p.arc(t.x-dx,t.y-dy,r,a+Math.PI/2,a+3*Math.PI/2);
       p.closePath();
     }else{p.moveTo(t.x+r,t.y); p.arc(t.x,t.y,r,0,2*Math.PI);}
-    V.trous.n++;
+    if(!t.suite)V.trous.n++;
     /* le contre-perçage : un cercle au diamètre du foret quand le fichier le
        donne, sinon un peu au-delà du trou — on montre qu'il y en a un, on
        n'invente pas sa cote */

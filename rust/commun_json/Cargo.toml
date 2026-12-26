@@ -6,5 +6,5 @@ description = "Ce que Python faisait tout seul sur un document JSON (float(), in
 
 [dependencies]
 # Json (les dict de Python, ordre des clés compris), float() et repr() d'un flottant
-ipc2581 = { git = "https://github.com/pilou33620/web_suite", rev = "76e59aa824fbb826d98c8e7c532d54bc82824e53" }
+ipc2581 = { git = "https://github.com/pilou33620/web_suite", rev = "c051d7b58c113aa9c4a270e0b9290a55ca131c56" }
 serde_json = { version = "1", features = ["preserve_order"] } # de_serde : une valeur serde remise en Json

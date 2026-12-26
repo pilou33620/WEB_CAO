@@ -44,7 +44,7 @@ function cmpTrous(e){
     const [a,b]=[rang(t.sa),rang(t.sb)].sort((p,q)=>p-q);
     return a&&b>a&&!(a===1&&b===nCu)?"L"+a+"-L"+b:"";
   };
-  return e.modele.percages.filter(t=>t.d>0).map(t=>({x:t.x*k,y:t.y*k,d:t.d*k,l:t.l>t.d?t.l*k:0,
+  return e.modele.percages.filter(t=>t.d*k>0.001).map(t=>({x:t.x*k,y:t.y*k,d:t.d*k,l:t.l>t.d?t.l*k:0,
     pth:!/NON/i.test(t.p||""),portee:portee(t)}));
 }
 /* Un index de points par cases de 1 mm : `pres(x,y,r)` rend ceux à moins de r */
@@ -112,25 +112,38 @@ function cmpListeTrous(A,B,tol){
 }
 /* --- les composants, par repère. `T` ramène un point de B en mm dans le repère de A --- */
 function cmpListeComps(A,B,kA,T,autre,tol){
-  // d'un format à l'autre, un nom de boîtier perd ses espaces, et un champ vide n'est pas un changement
-  const diff=(a,b)=>autre?!!a&&!!b&&a.replace(/[\W_]/g,"")!==b.replace(/[\W_]/g,""):(a||"")!==(b||"");
+  /* d'un format à l'autre, un nom de boîtier perd ses espaces ou gagne un numéro (« R_0805_9 »), une valeur
+     est entourée d'autres mots (« 10K », « R0402_10K_1% »), et un champ vide n'est pas un changement */
+  const mots=v=>new Set(v.toUpperCase().split(/[^A-Z0-9.,%]+/).filter(Boolean)), contient=(p,q)=>[...q].every(m=>p.has(m));
+  const diff=(a,b,val)=>{
+    if(!autre)return (a||"")!==(b||"");
+    if(!a||!b)return false;
+    const sans=v=>v.replace(/[\W_]/g,""), num=v=>sans(v.replace(/_\d+$/,"")), [p,q]=[sans(a),sans(b)];
+    return p!==q&&num(a)!==q&&p!==num(b)&&!(val&&(contient(mots(a),mots(b))||contient(mots(b),mots(a))));
+  };
   const out=[], b=new Map(B.map(c=>[c.ref,c])), f=v=>cmpNb(v);
   /* l'ODB++ de KiCad numérote les repères en double (STITCH1, STITCH1_1…) ; un fichier de pose les répète */
-  const double=(c,M)=>{const q=autre&&/_\d+$/.test(c.ref)&&M.get(c.ref.replace(/_\d+$/,""));return !!q&&!diff(c.val,q.val);};
+  const nu=c=>c.ref.replace(/_\d+$/,""), double=(c,M)=>{const q=autre&&nu(c)!==c.ref&&M.get(nu(c));return !!q&&!diff(c.val,q.val,true);};
   const a0=new Map(A.map(c=>[c.ref,c])), b0=new Map(b);
   const ligne=(genre,p,msg)=>out.push({cat:"Composants",genre,x:p.x,y:p.y,msg});
+  /* composants du dessous : l'angle compté vu de dessous ou vu de dessus, selon le format */
+  const dessous=autre?A.filter(a=>a.m&&b.has(a.ref)):[], ecart=(a,c,s)=>Math.abs((((s*(c.r||0)-(a.r||0))%360)+540)%360-180)>0.05;
+  const vote=s=>dessous.filter(a=>ecart(a,b.get(a.ref),s)).length, envers=vote(-1)<vote(1)?-1:1;
+  /* un repère numéroté d'un seul côté (« C8_1 ») sans son double en face : c'est C8 */
+  const seul=(L,M,N)=>new Map(autre?L.filter(c=>nu(c)!==c.ref&&!M.has(c.ref)&&!N.has(nu(c))&&M.has(nu(c))).map(c=>[nu(c),c]):[]);
+  const sB=seul(B,a0,b0), seulA=seul(A,b0,a0);
   for(const a of A){
-    const p={x:a.x*kA,y:a.y*kA}, c=b.get(a.ref);
+    const p={x:a.x*kA,y:a.y*kA}, c=b.get(a.ref)||sB.get(a.ref)||(seulA.get(nu(a))===a?b.get(nu(a)):undefined);
     if(!c&&double(a,b0))continue;
     if(!c){ligne("moins",p,a.ref+" retiré"+(a.val?" ("+a.val+")":""));continue;}
-    b.delete(a.ref);
+    b.delete(c.ref);
     if((a.pose===false)!==(c.pose===false))continue;   // d'un côté, connu par ses seules pastilles : ni place, ni angle, ni valeur
     const q=T(c.x,c.y), d=Math.hypot(q.x-p.x,q.y-p.y), dit=[];
     if(!!a.m!==!!c.m)dit.push("changé de face");
     if(d>Math.max(0.01,tol))dit.push("déplacé de "+f(d)+" mm");
-    const r=((((c.r||0)-(a.r||0))%360)+540)%360-180;
+    const r=((((a.m&&c.m?envers:1)*(c.r||0)-(a.r||0))%360)+540)%360-180;
     if(Math.abs(r)>0.05)dit.push("tourné de "+f(r)+"°");
-    if(diff(a.val,c.val))dit.push("valeur "+(a.val||"—")+" → "+(c.val||"—"));
+    if(diff(a.val,c.val,true))dit.push("valeur "+(a.val||"—")+" → "+(c.val||"—"));
     if(diff(a.pkg,c.pkg))dit.push("boîtier "+(a.pkg||"—")+" → "+(c.pkg||"—"));
     if(dit.length)ligne("change",q,a.ref+" "+dit.join(", "));
   }
@@ -146,7 +159,10 @@ function cmpPaires(A,B){
   const face=c=>/BOT|DESSOUS|^B[._]/i.test(c.nom)?"b":/TOP|DESSUS|^F[._]/i.test(c.nom)?"t":"";
   const nCu=L=>L.filter(c=>c.cuivre).length, memeCu=nCu(A)===nCu(B);
   const prend=t=>{for(const b of libres)if(t(b)){libres.delete(b);return b;}return null;};
+  const nu=s=>s.toLowerCase().replace(/\.g\w\w$/,"").replace(/[^a-z0-9]/g,"");
   const noms=A.map(a=>prend(b=>b.nom.toLowerCase()===a.nom.toLowerCase()&&b.cuivre===a.cuivre));
+  // « F.Courtyard » et le Gerber « carte-F_Courtyard.gbr »
+  A.forEach((a,i)=>{const n=nu(a.nom);if(!noms[i]&&!a.cuivre&&n.length>3)noms[i]=prend(b=>{const m=nu(b.nom);return !b.cuivre&&m.length>3&&(m.endsWith(n)||n.endsWith(m));});});
   A.forEach((a,i)=>out.push([a,noms[i]||prend(b=>a.cuivre?b.cuivre&&memeCu&&b.rangCu===a.rangCu
     :!b.cuivre&&a.genre!=="autre"&&b.genre===a.genre&&face(b)===face(a))]));
   for(const b of libres)out.push([null,b]);
@@ -192,6 +208,7 @@ function cmpMesures(c,modele,k,dx,dy){
   };
   for(const q of c.pads){
     const b=padBord(q,modele), u=!modele.formes[q.forme]&&modele.formesuser[q.forme];
+    if(!b.rayon&&!b.polys.length)continue;     // ni forme ni diamètre : rien n'est peint
     if(b.rayon)trait([pt(q.x,q.y)],2*b.rayon*k,0);
     else{
       const P=b.polys.map(suite), s=u?u.plans.map(g=>({o:P.shift(),t:P.splice(0,(g.t||[]).length)})):[{o:P[0],t:[]}];
@@ -207,7 +224,21 @@ function cmpMesures(c,modele,k,dx,dy){
     trait(Array.from({length:n+1},(_,i)=>pt(q.cx+q.r*Math.cos(q.d+t*i/n),q.cy+q.r*Math.sin(q.d+t*i/n))),a.w*k,Math.abs(t)*q.r*k);
   }
   for(const g of c.plans)for(const ct of g.g)surface([{o:suite(ct.o),t:(ct.t||[]).map(suite)}]);
+  L.textes=c.textes.filter(t=>!t.traits).map(t=>cmpTexte(t,k,dx,dy));
   return L;
+}
+/* Un texte donné en toutes lettres : sa place (`b`, et `dans` qui dit si un objet y tient tout
+   entier). La police n'est pas dans le fichier : ses lettres ne se comparent pas. */
+function cmpTexte(t,k,dx,dy){
+  const h=(t.h>0?t.h:1.2/k), n=String(t.t||"").length*h, a=(t.r||0)*Math.PI/180, co=Math.cos(a), si=Math.sin(a), s=t.m?-1:1, g=0.3*h;
+  let q=t.b;                                   // la boîte : relative au texte, ou dans le repère de la carte
+  const loin=(x,y)=>Math.hypot(Math.max(q[0]-x,0,x-q[2]),Math.max(q[1]-y,0,y-q[3]));
+  if(!q)q=[-n,-h,n,h];                         // sans boîte : que la place soit son début, son milieu ou sa fin
+  else if(loin(t.x,t.y)<loin(0,0))q=[q[0]-t.x,q[1]-t.y,q[2]-t.x,q[3]-t.y];
+  const coin=(x,y)=>({x:(t.x+s*x*co-y*si)*k+dx,y:(t.y+s*x*si+y*co)*k+dy});
+  const b=polyBBox([coin(q[0]-g,q[1]-g),coin(q[2]+g,q[1]-g),coin(q[2]+g,q[3]+g),coin(q[0]-g,q[3]+g)]);
+  const tient=p=>{const u=(p.x-dx)/k-t.x, v=(p.y-dy)/k-t.y, x=s*(u*co+v*si), y=v*co-u*si;return x>=q[0]-g&&x<=q[2]+g&&y>=q[1]-g&&y<=q[3]+g;};
+  return {t:String(t.t||""),x:t.x*k+dx,y:t.y*k+dy,b,dans:o=>(o.l||o.s.flatMap(g=>g.o)).every(tient)};
 }
 /* KiCad (jusqu'à 10.0.5) écrit un cercle de largeur w avec un trou trop grand de w/2 : le
    trou qu'il fallait. Ce qui n'est pas un anneau rond ne change pas. */
@@ -258,10 +289,11 @@ function cmpManque(R,B,tol,juste){
   return R.filter(a=>{
     const voisins=pres(a.b).filter(q=>ipcSeRecoupent(q.b,a.b));
     if(!voisins.length)return true;
-    const ici=voisins.length<64?()=>voisins:grbRanger(voisins);
+    const g=tol+juste, X1=a.b.x1-g, X2=a.b.x2+g, Y1=a.b.y1-g, Y2=a.b.y2+g;
+    const ici=voisins.length<64?()=>voisins:pres;
     const nu=(x,y)=>cmpPeint(a,x,y,0)&&!ici({x1:x-tol,y1:y-tol,x2:x+tol,y2:y+tol}).some(q=>x>=q.b.x1-tol&&x<=q.b.x2+tol&&y>=q.b.y1-tol&&y<=q.b.y2+tol&&cmpPeint(q,x,y,tol));
     return cmpBord(a).some(([x,y,u,v])=>nu(x-u*juste,y-v*juste))
-      ||voisins.some(q=>(q.bord||(q.bord=cmpBord(q))).some(([x,y,u,v])=>nu(x+u*(tol+juste),y+v*(tol+juste))));
+      ||voisins.some(q=>(q.bord||(q.bord=cmpBord(q))).some(([x,y,u,v])=>x>=X1&&x<=X2&&y>=Y1&&y<=Y2&&nu(x+u*(tol+juste),y+v*(tol+juste))));
   });
 }
 /* Les objets sans jumeau, puis, parmi eux, ceux que l'autre carte ne dessine pas autrement */
@@ -276,7 +308,15 @@ function cmpApparier(A,B,tol,pas){
     const b=jumeau(a,pres(a.x,a.y,tol).filter(q=>memesTrous(a,q)),pris);
     return !(b&&pris.add(b));
   });
-  return {plus:cmpManque(B.filter(b=>!pris.has(b)),A,tol,juste).length,moins:cmpManque(seuls,B,tol,juste).length};
+  const libres=B.filter(b=>!pris.has(b)), TA=A.textes||[], TB=B.textes||[], encre=new Set();
+  const meme=(t,L)=>L.some(q=>q.t===t.t&&Math.hypot(q.x-t.x,q.y-t.y)<=2*tol);
+  /* un texte d'un côté, ses lettres en traits de l'autre : présent si des objets sans jumeau y tiennent */
+  const absents=(T,U,L)=>{
+    const pres=grbRanger(L);
+    return T.filter(t=>{const l=pres(t.b).filter(t.dans);l.forEach(o=>encre.add(o));return !l.length&&!meme(t,U);}).length;
+  };
+  const tA=absents(TA,TB,libres), tB=absents(TB,TA,seuls), reste=o=>!encre.has(o);
+  return {plus:tB+cmpManque(libres.filter(reste),A,tol,juste).length,moins:tA+cmpManque(seuls.filter(reste),B,tol,juste).length};
 }
 /* Le pas (mm) auquel un fichier arrondit ses positions, 0 s'il est plus fin que 2,5 µm */
 function cmpPas(modele,k){
@@ -424,7 +464,7 @@ function cmpAfficher(){
   const mot=t=>'<div class="drc-vide">'+t+"</div>";
   if(CMP.pas)h+=mot("Positions arrondies à "+cmpNb(CMP.pas)+" mm dans l'un des fichiers : un écart de moins de "+cmpNb(CMP.tol)+" mm ne s'y voit pas. Un export plus précis (KiCad : champ « Precision ») le montrerait.");
   if(CMP.anneaux)h+=mot("Cercles tracés : l'ODB++ de KiCad les écrit trop fins d'un quart. Comparés avec leur vraie largeur.");
-  if(CMP.textes)h+=mot(CMP.textes+" texte(s) écrits en toutes lettres d'un côté, en traits de l'autre : non comparés, l'image tranche.");
+  if(CMP.textes)h+=mot(CMP.textes+" texte(s) écrits en toutes lettres : leur présence est vérifiée, pas leur contenu quand l'autre fichier les dessine en traits.");
   for(const c of CMP.couches)
     h+='<div class="drc-vide" style="padding:4px 18px 4px 26px'+(c.plus||c.moins?";color:#f2c744":"")+'">'+esc(c.nom)+(c.avec&&c.avec!==c.nom?" ↔ "+esc(c.avec):"")+" : "+
       (!c.b?"absente de la seconde":!c.a?"nouvelle":c.plus||c.moins?c.moins+" retiré(s), "+c.plus+" ajouté(s)":"identique")+'</div>';

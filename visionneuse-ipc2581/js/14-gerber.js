@@ -76,17 +76,24 @@ function grbDedans(P){
 /* « Dans la surface ? » : dans un contour, hors de ses trous */
 function grbTest(S){
   const L=S.map(c=>({b:polyBBox(c.o),o:grbDedans(c.o),t:c.t.map(grbDedans)}));
-  return (x,y)=>L.some(c=>x>=c.b.x1&&x<=c.b.x2&&y>=c.b.y1&&y<=c.b.y2&&c.o(x,y)&&!c.t.some(t=>t(x,y)));
+  const pres=grbRanger(L);
+  return (x,y)=>pres({x1:x,y1:y,x2:x,y2:y}).some(c=>x>=c.b.x1&&x<=c.b.x2&&y>=c.b.y1&&y<=c.b.y2&&c.o(x,y)&&!c.t.some(t=>t(x,y)));
 }
 /* Des objets à boîte `b`, rangés par cases : `pres(b)` rend, dans leur ordre, ceux des
    cases que touche b — à trier ensuite */
 function grbRanger(L){
   if(L.length<64)return ()=>L;
-  const B=polyBBox(L.flatMap(o=>[{x:o.b.x1,y:o.b.y1},{x:o.b.x2,y:o.b.y2}])), n=64, G=new Map();
+  const B=polyBBox(L.flatMap(o=>[{x:o.b.x1,y:o.b.y1},{x:o.b.x2,y:o.b.y2}])), n=Math.max(16,Math.min(256,Math.ceil(2*Math.sqrt(L.length)))), G=new Map();
   const cx=x=>Math.max(0,Math.min(n-1,Math.floor((x-B.x1)/((B.x2-B.x1)/n||1)))), cy=y=>Math.max(0,Math.min(n-1,Math.floor((y-B.y1)/((B.y2-B.y1)/n||1))));
   const cases=(b,f)=>{for(let i=cx(b.x1);i<=cx(b.x2);i++)for(let j=cy(b.y1);j<=cy(b.y2);j++)f(i*n+j);};
   L.forEach((o,k)=>cases(o.b,c=>{if(G.has(c))G.get(c).push(k);else G.set(c,[k]);}));
+  const une=new Map();                         // la liste d'une seule case, retenue : un point en demande des milliers
   return b=>{
+    const c=cx(b.x1)*n+cy(b.y1);
+    if(c===cx(b.x2)*n+cy(b.y2)){
+      if(!une.has(c))une.set(c,(G.get(c)||[]).map(k=>L[k]));
+      return une.get(c);
+    }
     const S=new Set();
     cases(b,c=>{for(const k of G.get(c)||[])S.add(k);});
     return [...S].sort((p,q)=>p-q).map(k=>L[k]);
@@ -283,8 +290,11 @@ function grbPourtours(traits){
    un Gerber. `avert` : ce que la lecture a déjà à dire. */
 function grbModele(fichiers,nom,avert){
   const VG=VISUAL_GERBER, dit=new Set(avert||[]);
-  const L=[];
+  const L=[], nu=n=>n.split(/[\\/:]/).pop().replace(/\.\w+$/,"").toLowerCase();
+  /* les motifs qu'un perçage appelle (M99,nom) : des morceaux, pas des perçages de la carte */
+  const motifs=new Set(fichiers.flatMap(f=>[...f.text.matchAll(/^M99,\s*([^\s,]+)/gim)].map(m=>nu(m[1]))));
   for(const f of fichiers){
+    if(motifs.has(nu(f.name)))continue;
     const base=f.name.split("/").pop();         // le dossier (« Outline_v2/ ») ne dit pas le rôle
     let type=VG.detectType(base,f.text);
     const gerber=/%FS|%MO|%AD/.test(f.text.slice(0,20000));
@@ -466,13 +476,12 @@ function grbModele(fichiers,nom,avert){
     if(!(d>0)||vus.has(entre))return;          // le même trou en Excellon et en Gerber ; deux microvias empilés sont deux trous
     vus.add(cle);vus.add(entre);
     m.percages.push(Object.assign({x:grbR(x),y:grbR(y),d,p:plaque?"PLATED":"NONPLATED",ps:"",n:-1},
-      l?{l:grbR(l+d),r:grbR(Math.atan2(h.y2-h.y,h.x2-h.x)*180/Math.PI)}:{},extra));
+      l?{l:grbR(l+d),r:grbR(Math.atan2(h.y2-h.y,h.x2-h.x)*180/Math.PI)}:{},h.suite?{suite:1}:{},extra));   // suite : le même coup de fraise que le précédent
   };
   for(const e of L){
     if(e.type!=="drill"&&e.type!=="drill-npth")continue;
-    const r=VG.parseExcellon(e.text,e.nom);
-    if(/^(G8[23]|P\d+[XY]|M26[XY]|M99,)/m.test(e.text))
-      dit.add(e.nom+" : motif de boîtier (G82, G83), motif enregistré (P, M99) ou format 1 (M26) non lu, des perçages peuvent manquer ou être mal placés");
+    const r=VG.parseExcellon(e.text,e.nom,n=>(fichiers.find(f=>nu(f.name)===nu(n))||{}).text);
+    if(r.manques.length)dit.add(e.nom+" : "+r.manques.join(", ")+" : des perçages peuvent manquer ou être mal placés");
     /* un Excellon sans format ni virgule : l'échelle est celle qui met les trous sur la carte */
     let k=1;
     if(r.scaleGuess&&bo&&r.holes.length){
@@ -489,7 +498,7 @@ function grbModele(fichiers,nom,avert){
     const a=s?cuivres[+s[1]-1]:null, b=s?cuivres[+s[2]-1]:null;
     const portee=a!=null&&b!=null&&(+s[1]>1||+s[2]<cuivres.length)?{sa:a,sb:b,ss:"calque"}:null;
     for(const h of r.holes)
-      trou({x:h.x*k,y:h.y*k,x2:h.x2==null?null:h.x2*k,y2:h.y2==null?null:h.y2*k,d:h.d},e.type==="drill"&&h.plated,portee);
+      trou({x:h.x*k,y:h.y*k,x2:h.x2==null?null:h.x2*k,y2:h.y2==null?null:h.y2*k,d:h.d,suite:h.suite},e.type==="drill"&&h.plated,portee);
   }
   const flashs=poses.filter(p=>cuivres.includes(p[0])).flatMap(p=>p[1]).flatMap(e=>e.ops).filter(o=>o.t==="flash");
   for(const e of de("drill-gerber")){
@@ -542,8 +551,8 @@ function grbModele(fichiers,nom,avert){
   m.avertissements=[...dit];
   m.stats={composants:m.composants.length,nets:m.nets.length,pistes:m.pistes.length,arcs:m.arcs.length,
     longueur_cuivre:m.pistes.reduce((s,p)=>s+(cuivres.includes(p.c)?mdlLongueur(p.p):0),0),
-    plans:m.plans.length,textes:0,percages:m.percages.length,
-    percages_metallises:m.percages.filter(t=>t.p==="PLATED").length};
+    plans:m.plans.length,textes:0,percages:m.percages.filter(t=>!t.suite).length,
+    percages_metallises:m.percages.filter(t=>t.p==="PLATED"&&!t.suite).length};
   return m;
 }
 
