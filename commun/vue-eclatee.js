@@ -208,7 +208,7 @@ async function eclateeOuvrir(donnees,net){
     '<button class="tb" data-e="fermer" style="position:absolute;right:12px;top:calc(10px + env(safe-area-inset-top))">Fermer</button>'+
     '<div style="position:absolute;left:14px;right:14px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;pointer-events:none">'+
     '<label style="display:flex;gap:8px;align-items:center;pointer-events:auto">Écartement <input data-e="ecart" type="range" min="0" max="100" value="0"></label>'+
-    '<span style="opacity:.65">Glisser : tourner · molette ou pincer : zoom · clic droit ou deux doigts : déplacer · clic : suivre un net, ou tous ceux d\'un composant · double-clic : recadrer</span></div>';
+    '<span style="opacity:.65">Glisser : tourner · molette ou pincer : zoom · clic droit ou deux doigts : déplacer · clic : suivre un net ou un composant · double-clic : recadrer</span></div>';
   document.body.appendChild(f);
   const el=k=>f.querySelector('[data-e="'+k+'"]'), cv=f.querySelector("canvas"), curseur=el("ecart");
   let A=null, image=0, ouvert=true;
