@@ -191,7 +191,7 @@ L'export DXF n'existe plus : le STEP le remplace.
 
 ### Je veux voir les couches en 3D, écartées
 
-1. **Fabriquer → Vue éclatée** : la carte s'ouvre en plein écran et ses couches de cuivre s'écartent. Les pistes vont de l'orange (dessus) au jaune (dessous), les vias et les pastilles percées sont des traits bleus d'une couche à l'autre, les zones de cuivre un voile léger, les composants restent sur leur face.
+1. **Fabriquer → Vue éclatée** : la carte s'ouvre en plein écran et ses couches de cuivre s'écartent. Les pistes vont de l'orange (dessus) au jaune (dessous), les vias et les pastilles percées sont des traits bleus d'une couche à l'autre (plus discrets pour un net de plus de 100 perçages : la couture d'un plan de masse), les zones de cuivre un voile léger, les composants restent sur leur face.
 2. **Écartement** règle la distance entre les couches ; à zéro, la carte a son épaisseur réelle.
 3. Glisser tourne, la molette ou le pincement zoome, le clic droit (ou Maj, ou deux doigts) déplace, le double-clic recadre.
 4. Un clic sur une piste ou un via suit son net en cyan à travers les couches ; un clic sur un composant allume tous ses nets, masse et alimentations comprises, et les nomme en haut à gauche ; un clic dans le vide revient à la carte entière. Le net déjà mis en avant dans l'éditeur est suivi d'entrée.

@@ -41,6 +41,10 @@ function eclateeScene(THREE,J,canvas){
   const v2=p=>new THREE.Vector2(p[0],p[1]);
 
   /* ---------- les pistes : un rectangle par trait, la gélule et son halo au fragment ---------- */
+  /* le maximum, pas la somme : les bouts superposés de deux traits ne brillent pas plus que le reste,
+     et une forêt de vias laisse voir les pistes derrière elle */
+  const LUEUR={transparent:true,depthWrite:false,blending:THREE.CustomBlending,
+    blendEquation:THREE.MaxEquation,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor};
   const suivi={value:0}, marques=[];               // marques : par couche, l'attribut des traits suivis
   function traits(segs,couleur){
     const pos=[],loc=[],dim=[],idx=[];
@@ -60,7 +64,6 @@ function eclateeScene(THREE,J,canvas){
     const lui=new THREE.BufferAttribute(new Float32Array(segs.length*4),1);
     g.setAttribute("lui",lui);marques.push({lui,segs});
     g.setIndex(idx);
-    /* le maximum, pas la somme : les bouts superposés de deux traits ne brillent pas plus que le reste */
     return new THREE.Mesh(g,new THREE.ShaderMaterial({uniforms:{suivi,teinte:{value:couleur.clone().convertLinearToSRGB()}},
       vertexShader:"attribute vec2 loc,dim;attribute float lui;varying vec2 vl,vd;varying float vn;"+
         "void main(){vl=loc;vd=dim;vn=lui;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
@@ -69,8 +72,7 @@ function eclateeScene(THREE,J,canvas){
         "float c=clamp(0.5-d/f,0.0,1.0),h=0.4*exp(-max(d,0.0)/(1.2*vd.y+0.02));"+
         "vec3 k=vn>0.5?vec3(0.45,0.95,1.0):teinte*(1.0-0.72*suivi);"+
         "gl_FragColor=vec4(k*max(c,h),1.0);}",
-      transparent:true,depthWrite:false,side:THREE.DoubleSide,
-      blending:THREE.CustomBlending,blendEquation:THREE.MaxEquation,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor}));
+      side:THREE.DoubleSide,...LUEUR}));
   }
   function plaques(liste){
     const pos=[],idx=[];
@@ -128,7 +130,13 @@ function eclateeScene(THREE,J,canvas){
 
   /* les perçages : des tubes de hauteur 1 par couche, le groupe s'étire avec l'écartement */
   const liens=J.liens.filter(v=>v[4]>v[3]), tubes=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5,0.5,1,8,1,true).rotateX(Math.PI/2),
-    new THREE.MeshBasicMaterial({color:0xffffff}),liens.length);
+    new THREE.MeshBasicMaterial({color:0xffffff,...LUEUR}),liens.length);
+  tubes.renderOrder=2;
+  /* les vias de couture d'un plan, par centaines, cachent les couches : plus discrets, suivis ou non.
+     shortcut: reconnus à plus de 100 perçages sur le net ; par la classe du net si ça trompe */
+  const nb=new Map();
+  for(const v of liens)nb.set(v[5],(nb.get(v[5])||0)+1);
+  const couture=v=>nb.get(v[5])>100;
   const M=new THREE.Matrix4(), teinte=new THREE.Color();
   liens.forEach(([x,y,d,a,b],i)=>tubes.setMatrixAt(i,M.makeScale(d,d,b-a).setPosition(x,y,-(a+b)/2)));
   tubes.frustumCulled=false;                       // sa sphère englobante ne suit pas l'étirement
@@ -161,7 +169,7 @@ function eclateeScene(THREE,J,canvas){
       const N=new Set(nets), un=N.size>0||composant>=0;
       suivi.value=un?1:0;
       for(const {lui,segs} of marques){segs.forEach((s,i)=>lui.array.fill(N.has(s[5])?1:0,4*i,4*i+4));lui.needsUpdate=true;}
-      liens.forEach((v,i)=>tubes.setColorAt(i,teinte.set(!un?0x2f7dff:N.has(v[5])?0x73f2ff:0x142c57)));
+      liens.forEach((v,i)=>tubes.setColorAt(i,teinte.set(!un?(couture(v)?0x0f2a5c:0x2f7dff):N.has(v[5])?(couture(v)?0x1b525a:0x73f2ff):0x0b1a36)));
       boitiers.forEach((b,i)=>{for(const x of b.mats)x.emissive.set(i===composant?0x1c6f78:0);});
       if(tubes.instanceColor)tubes.instanceColor.needsUpdate=true;
     },
