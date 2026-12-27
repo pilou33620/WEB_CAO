@@ -7254,7 +7254,11 @@ T("animation 3D, visionneuse : cuivre, pastilles, vias et sérigraphie par face,
     const v=J.vedettes[0];
     if(J.vedettes.length!==1||v.nom!=="USB_B"||v.desc!=="Connecteur USB type B")throw new Error("vedette : "+JSON.stringify(J.vedettes));
     if(v.nets.join()!=="0")throw new Error("nets allumés (le net 1 n'a pas de piste) : "+v.nets);
-    globalThis.THREE_SOURCE=globalThis.THREE_SOURCE||"/* three.js */";   // commun/vendor/three-source.js, hors du banc
+    /* la vue éclatée : toutes les couches de cuivre, la portée des vias en rangs, sans la sérigraphie */
+    const E=ipcAnimDonnees(true);
+    if(J.couches||E.couches.map(c=>c.nom).join()!=="Top,Bottom"||E.couches[0].pistes.length!==D.pistes.length)throw new Error("couches : "+JSON.stringify(E.couches));
+    if(JSON.stringify(E.liens)!=="[[5,5,0.3,0,1,-1],[7,7,0.3,0,1,-1]]")throw new Error("perçages : "+JSON.stringify(E.liens));
+    globalThis.THREE_CODE=globalThis.THREE_CODE||function(){};   // commun/vendor/three-source.js, hors du banc
     if(anim3dPage(J).split("</script>").length!==3)throw new Error("page");
   }finally{MECA_IPC.lib=garde;carte();}
 });

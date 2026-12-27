@@ -747,6 +747,7 @@ $("bVerifBom").onclick=()=>vbFenetre();   // 43-verif-bom.js se charge après ce
 $("bStep").onclick=()=>stepChoisir();     // 44-export-step.js aussi
 $("bStepImport").onclick=()=>stepImporterChoisir();
 $("bAnim3d").onclick=()=>anim3dChoisir();   // 41-animation-3d.js se charge après ce fichier
+$("bEclatee").onclick=()=>eclateeChoisir();
 $("bVariantes").onclick=()=>pcbVarOuvrir();   // 26-variantes.js se charge après ce fichier
 $("bNew").onclick=newDoc;
 $("cuCount").onchange=()=>{

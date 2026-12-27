@@ -112,6 +112,10 @@ Une nouvelle version dont l'origine a bougé est recalée sur les perçages, et 
 
 Le contenu est le même que l'**Export STEP…** de l'éditeur PCB : voir [Éditeur PCB : fabrication](04-editeur-pcb-fabrication.md), « STEP pour la mécanique ».
 
+### Je veux voir les couches en 3D, écartées
+
+Cliquer **🧅 Vue éclatée** (après **Export STEP…**) : les couches de cuivre s'écartent en plein écran, les vias en bleu de l'une à l'autre ; un clic sur une piste ou un via suit son net. Les gestes sont ceux de l'éditeur PCB : voir [Éditeur PCB : fabrication](04-editeur-pcb-fabrication.md), « Je veux voir les couches en 3D, écartées ». Le net sélectionné dans la visionneuse est suivi d'entrée ; un Gerber sans attribut de net se regarde, mais aucun net ne s'y suit.
+
 ### Je veux une vidéo 3D de la carte
 
 1. Cliquer **🎬 Animation 3D…** (après **Export STEP…**).
@@ -165,6 +169,7 @@ La vidéo est la même que celle de l'éditeur PCB : voir [Éditeur PCB : fabric
 | Exporter .png | | Image de ce qui est affiché, rendue à 2x | Aucune carte ouverte : rien |
 | Dossier méca | | Ouvre la fenêtre du dossier mécanique | Carte ouverte requise |
 | Export STEP… | | Ouvre la fenêtre des cases, puis télécharge `<carte>-3D.step` | Carte ouverte requise ; cuivre et sérigraphie non disponibles ; modèles 3D lus par le serveur |
+| 🧅 Vue éclatée | | Couches de cuivre écartées en 3D, vias d'une couche à l'autre, net suivi au clic | Carte ouverte et contour fermé requis ; WebGL requis |
 | 🎬 Animation 3D… | | Fenêtre des composants présentés, puis télécharge la vidéo et la page HTML de l'assemblage 3D | Carte ouverte requise ; enregistrement en temps réel ; sans `MediaRecorder`, la page part seule |
 | Plans (Draftsman) | | Ouvre la fenêtre des plans : fabrication, assemblage, fiche de mesure, retrofit | Carte ouverte requise |
 | Ajuster | `F` | Cadre toute la carte | |
@@ -396,7 +401,7 @@ Disposition d'usine : Couches à gauche ; La carte et Sélection à droite ; Com
 - **Comparer deux formats** (ODB++ et Gerber par exemple) : ce qui est peint compte, pas la façon de l'écrire. Un rectangle en une pastille ou en quatre traits est donc « identique ». La tolérance suit le fichier : 0,005 mm, ou le pas d'arrondi si ses positions sont arrondies plus grossièrement (0,01 mm pour un ODB++ fait par `kicad-cli` sans option), et le panneau le dit. Pour voir les petits écarts, exporter avec 4 décimales ou plus : champ « Precision » de KiCad, ou `kicad-cli pcb export odb --precision 6`. Un texte donné en toutes lettres d'un côté et en traits de l'autre est cherché à sa place : sa présence est vérifiée, pas ses lettres.
 - **IPC-2581 de KiCad contre ses Gerber** : certains écarts sont vrais, car KiCad n'écrit pas la même chose dans les deux. Son IPC-2581 met toutes les pastilles dans la pâte à braser, même traversantes, oublie la marge du vernis, ouvre le vernis sur des vias recouverts, et pose sans leur décalage les pastilles dont le trou est excentré.
 - **ODB++ de KiCad** (jusqu'à 10.0.5) : un cercle tracé y est écrit trop fin d'un quart. Il est dessiné tel qu'écrit, avec un avertissement, et comparé avec sa vraie largeur. Les autres différences entre l'ODB++ et le Gerber d'une même carte sont montrées parce qu'elles sont dans les fichiers : forme pleine du vernis élargie d'une demi-largeur de trait, coin de pastille arrondi d'un côté et droit de l'autre, composants sans broche absents.
-- **Sans contour fermé**, le dossier méca, l'export STEP, l'animation 3D et l'envoi vers WEB_3D sont refusés, avec un mot.
+- **Sans contour fermé**, le dossier méca, l'export STEP, la vue éclatée, l'animation 3D et l'envoi vers WEB_3D sont refusés, avec un mot.
 - **Composants d'un fichier de pose** : leur cadre est estimé d'après le nom du boîtier.
 - **Une archive qui contient à la fois un IPC-2581 et des Gerber** ouvre l'IPC-2581.
 - **Serveur requis** pour lire un IPC-2581. La taille maximale d'un fichier est annoncée par le serveur (192 Mo dans `web_cao`) ; au-delà, l'ouverture est refusée.

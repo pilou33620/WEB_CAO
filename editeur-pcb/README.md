@@ -196,10 +196,12 @@ Ces fichiers viennent du dossier partagé, à la racine du dépôt :
                          LIB (anim3dPose)
 ../commun/animation-3d.js l'animation 3D (fenêtre, scène three.js, vidéo,
                          page HTML), commune avec la visionneuse
+../commun/vue-eclatee.js  la vue éclatée 3D (couches écartées, vias, net suivi au
+                         clic), commune avec la visionneuse
 ../commun/zip.js         archive ZIP sans compression (crc32, zipBlob) :
                          fabrication.zip, dossier méca
-../commun/vendor/three-source.js  three.js r186 en texte (THREE_SOURCE), évalué
-                         par l'animation 3D et recopié dans sa page ; licence
+../commun/vendor/three-source.js  three.js r186 en une fonction (THREE_CODE), appelée
+                         par l'animation 3D et la vue éclatée, recopiée dans la page ; licence
                          MIT à côté, commun/vendor/LICENSE-three.txt
 ../commun/test/dom-stub.js  DOM minimal du banc d'essai
 ../rust/outils/src/monofichier.rs  mécanique d'assemblage
@@ -1695,6 +1697,17 @@ lit aussi) ; `../commun/animation-3d.js`, partagé avec la visionneuse
 IPC-2581, fait le reste : la fenêtre des composants, `anim3dVedettes`,
 `anim3dLancer` qui construit et joue la scène sans rien d'autre que THREE et
 ces données (d'où sa recopie telle quelle dans la page), la vidéo et la page.
+
+## Vue éclatée
+
+**Fabriquer → Vue éclatée** (`eclateeChoisir`) montre toutes les couches de
+cuivre écartées en hauteur. La scène est celle de l'animation 3D, relevée avec
+toutes ses couches et ses perçages métallisés (`anim3dDonnees(false, true)`) ;
+`../commun/vue-eclatee.js` fait le reste : `eclateeScene` (chaque trait est un
+rectangle dont le fragment dessine la gélule et son halo, mélangés au maximum ;
+les perçages sont des tubes instanciés étirés avec l'écartement), `eclateeViser`
+(le net sous le clic, par la géométrie, sans WebGL) et `eclateeOuvrir`, la
+fenêtre. Une image n'est rendue que lorsque quelque chose bouge.
 
 ## Export IPC-2581
 

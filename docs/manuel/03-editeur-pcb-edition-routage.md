@@ -241,6 +241,7 @@ Le menu **Fichier** garde Nouveau, Ouvrir, Enregistrer, Sauvegarder le projet et
 | Fabrication .zip | | Archive de fabrication | Détail dans [04-editeur-pcb-fabrication.md](04-editeur-pcb-fabrication.md) |
 | 🧊 Export STEP… | | La carte en 3D pour la mécanique (`<projet>-3D.step`), éléments choisis par cases | Idem |
 | PCBA JLCPCB .zip | | Gerber, BOM et CPL au format JLCPCB | Idem |
+| 🧅 Vue éclatée | | Couches de cuivre écartées en 3D, vias d'une couche à l'autre, net suivi au clic | Voir [Éditeur PCB : fabrication](04-editeur-pcb-fabrication.md) |
 | 🎬 Animation 3D… | | Vidéo et page HTML de la carte qui s'assemble, gros plans sur les composants cochés | À part du dossier de fabrication. Idem |
 | IPC-2581 .xml | | Export IPC-2581 révision C | Idem |
 | Plans (Draftsman)… | | Plans de fabrication et d'assemblage en PDF | Idem |

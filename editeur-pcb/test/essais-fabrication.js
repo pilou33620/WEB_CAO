@@ -643,11 +643,33 @@ T("animation 3D : données de la scène, page autonome, dossier qui l'annonce",(
     /* la page : three.js embarqué, et un repère piégé ne ferme pas le script */
     J.titre="</script><b>";J.composants[0].ref="</script>";
     const html=anim3dPage(J);
-    if(html.indexOf(THREE_SOURCE)<0)throw new Error("three.js absent de la page");
+    if(html.indexOf(THREE_CODE.toString())<0)throw new Error("three.js absent de la page");
     if(html.split("</script>").length!==3)throw new Error("une balise </script> de trop");
     if(html.indexOf("<title>&lt;/script&gt;")<0)throw new Error("titre non échappé");
     /* l'animation est à part du dossier de fabrication */
     if(/ASSEMBLAGE-3D/.test(buildFabFiles().files.map(f=>f.name+(f.text||"")).join()))throw new Error("animation dans le dossier de fabrication");
+  }finally{loadDoc(JSON.parse(avant),true);}
+});
+/* La vue éclatée : toutes les couches et les perçages métallisés ; le clic (le vrai
+   three.js, sans WebGL) trouve la piste, puis le via, là où l'écartement les met. */
+T("vue éclatée : couches, perçages d'une couche à l'autre, net visé au clic",()=>{
+  const avant=serialize();
+  try{
+    loadDoc(EXEMPLES[1].build());
+    if(anim3dDonnees().couches)throw new Error("la page de l'animation n'a pas à porter toutes les couches");
+    const J=anim3dDonnees(true,true), o=gOrigin(), r=v=>Math.round(v*1000)/1000;
+    if(J.couches.length!==4||J.couches[0].nom!=="L1 · Top"||J.couches[3].nom!=="L4 · Bottom")throw new Error("couches : "+J.couches.map(c=>c.nom));
+    if(J.couches[3].pistes!==J.faces[1].cuivre.pistes)throw new Error("le dessous n'est pas la dernière couche");
+    const v=S.vias.find(v=>v.net), l=J.liens.find(l=>l[0]===r(v.x-o.x)&&l[1]===r(o.y-v.y));
+    if(!l||l[3]!==v.a||l[4]!==v.b||J.nets[l[5]]!==v.net)throw new Error("via : "+JSON.stringify([v,l]));
+    if(J.liens.length<=S.vias.length)throw new Error("les pastilles percées relient aussi les couches");
+    const THREE=anim3dThree(), P=(x,y,z)=>new THREE.Vector3(x,y,z), pas=10;
+    const vise=(de,vers)=>eclateeViser(THREE,J,new THREE.Ray(de,vers.sub(de).normalize()),pas,0.002);
+    const s=J.couches[3].pistes.find(s=>s[5]>=0&&Math.hypot(s[2]-s[0],s[3]-s[1])>2), mx=(s[0]+s[2])/2, my=(s[1]+s[3])/2;
+    if(vise(P(mx,my,-130),P(mx,my,-30))!==s[5])throw new Error("piste du dessous, vue de dessous");
+    J.couches.forEach(c=>{c.pistes=[];});J.liens=[l];
+    if(vise(P(l[0]-50,l[1],-5),P(l[0],l[1],-5))!==l[5])throw new Error("via visé de côté, entre deux couches");
+    if(vise(P(l[0]-50,l[1],-5),P(l[0],l[1]+3,-5))!==-1)throw new Error("à 3 mm du via : rien");
   }finally{loadDoc(JSON.parse(avant),true);}
 });
 /* Les composants présentés : choisis d'office (les plus gros actifs), ou cochés et

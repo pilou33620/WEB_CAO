@@ -73,6 +73,7 @@ et ceux du dossier partagé, identiques aux autres outils :
 ../commun/zip.js                  archive du dossier mécanique
 ../commun/export-step.js          la carte en STEP (assemblage 3D), commune avec l'éditeur PCB
 ../commun/animation-3d.js         la vidéo d'assemblage 3D, avec vendor/three-source.js
+../commun/vue-eclatee.js          la vue éclatée 3D, commune avec l'éditeur PCB
 ../commun/tactile.css, tactile.js mode tactile et roulette de commandes (contexte « Carte »)
 ../commun/telephone.css, telephone.js
                                   disposition sur un petit écran
@@ -99,7 +100,7 @@ et ceux du dossier partagé, identiques aux autres outils :
 | `js/07-simulation.js` | 6730 | Simulation EM : la portée désignée mise au format du solveur — masse coplanaire mesurée côté par côté, découpage en plages d'écart, couture de vias, **cuivre voisin joint au problème** —, la carte de chaleur d'impédance et les valeurs écrites sur les pistes ; et pour l'onglet **Crosstalk**, les trois mesures que le serveur ne peut pas deviner : positions de couture sur l'abscisse du parcours, fentes du plan sondées dessous, perçages de masse |
 | `js/08-dossier-meca.js` | 248 | Dossier mécanique : entrée neutre tirée du modèle lu, fenêtre (hauteurs, ouvertures, aperçu) et `.zip` ; la scène de l'Export STEP (`stepSceneIpc`) |
 | `js/09-fiche-mesure.js` | 52 | Fiche de mesure et retrofit : pastilles du modèle lu (les mesures vont dans `V.modele.mesures`, le retrofit dans `V.modele.retrofit`) ; la fenêtre est celle des plans |
-| `js/11-animation-3d.js` | 155 | Animation 3D : le modèle lu relevé dans la scène de `commun/animation-3d.js` (cuivre, pastilles, vias, plans en image, sérigraphie, composants présentés) |
+| `js/11-animation-3d.js` | 173 | Animation 3D et vue éclatée : le modèle lu relevé dans la scène de `commun/animation-3d.js` (cuivre, pastilles, vias, plans en image, sérigraphie, composants présentés) |
 | `js/10-plans.js` | 238 | Plans du Draftsman (fabrication, assemblage dessus / dessous) refaits sur le modèle lu, et la seule fenêtre des plans : cases des feuilles, volets fiche de mesure et retrofit, aperçu et PDF |
 | `js/12-drc.js` | 248 | **DRC** : la carte traduite en document pcbedit-1, jugée par le `runDrc()` de l'éditeur PCB ouvert en iframe cachée (`?drc-externe`) — mêmes règles (isolations, bord, angles aigus, perçages…) ; liste des écarts et marques sur la carte |
 | `js/14-gerber.js` | 622 | Gerber + perçages + pose, ou ODB++ → le même modèle que l'IPC-2581, dans le navigateur. Les fichiers sont lus par `commun/vendor/visualgerber.js` (extrait de [VisualGerber](https://github.com/WeSpeakEnglish/VisualGerber), MIT) ; ce module-ci reconnaît les couches, soustrait vraiment la polarité négative et range pastilles, nets et composants |
@@ -834,6 +835,12 @@ par le fichier sinon par le nom : traits, contours, pastilles — pas les
 textes, dont le fichier ne donne que la chaîne). Étiquettes : Part Name et
 Description de la LIB (Part Name, référence fabricant, puis valeur), sinon
 la Part Name et la `DESCRIPTION` du fichier ; nets des pastilles et broches.
+
+## Vue éclatée
+
+Le bouton **🧅 Vue éclatée** ouvre `commun/vue-eclatee.js` (voir « Vue éclatée »
+dans `editeur-pcb/README.md`) sur la même scène que l'animation 3D, relevée avec
+toutes les couches de cuivre et la portée des perçages (`ipcAnimDonnees(true)`).
 
 ## Plans, fiche de mesure, règle et classification des nets
 

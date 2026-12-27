@@ -59,8 +59,9 @@ function anim3dZone(L,o){
             l:anim3dR(r.w),h:anim3dR(r.h)};
   }catch(_){return null;}
 }
-/* `sansZone` : sans l'image des zones (l'export STEP en prend le contour) */
-function anim3dDonnees(sansZone){
+/* `sansZone` : sans l'image des zones (l'export STEP en prend le contour) ;
+   `eclatee` : avec toutes les couches, les perçages métallisés et les noms des nets (commun/vue-eclatee.js) */
+function anim3dDonnees(sansZone,eclatee){
   const o=gOrigin(), P=p=>[anim3dR(p.x-o.x),anim3dR(o.y-p.y)];
   const J=mecaDossier(), ep=J.carte.epaisseur||1.6, der=S.cu-1;
   /* tous les trous qui traversent : NPTH, pastilles percées, vias traversants (marqués 1, que le STEP peut laisser) */
@@ -118,7 +119,19 @@ function anim3dDonnees(sansZone){
     return fp?{nom:l&&l["Part Name"]||fp.value||fp.partName,desc:l&&l.Description,
                nets:padsWorld(fp).map(q=>nets.get(q.net)).filter(n=>n!=null)}:null;
   });
+  if(eclatee){
+    R.couches=Array.from({length:S.cu},(_,L)=>Object.assign({nom:"L"+(L+1)+" · "+cuLabel(L,S.cu)},L===0?faces[0].cuivre:L===der?faces[1].cuivre:cuivre(L)));
+    R.liens=S.vias.filter(v=>v.drill>0).map(v=>P(v).concat(anim3dR(v.drill),v.a,v.b,numNet(v.net)));
+    for(const fp of S.fps)for(const q of padsWorld(fp))
+      if(q.drill>0&&q.net)R.liens.push(P(q).concat(anim3dR(q.drill),0,der,numNet(q.net)));
+    R.nets=[...nets.keys()];
+  }
   return R;
+}
+/* Fabriquer → Vue éclatée : la carte telle qu'elle est, le net mis en avant suivi d'entrée. */
+function eclateeChoisir(){
+  if(!S.fps.length&&!S.tracks.length){alert("Rien à montrer : la carte est vide.");return;}
+  eclateeOuvrir(()=>anim3dDonnees(false,true),S.hlNet);
 }
 
 /* ---------- les modèles 3D de la LIB ----------

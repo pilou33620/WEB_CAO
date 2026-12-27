@@ -81,8 +81,9 @@ function ipcAnimFace(c){
   const s=String((V.modele.calques&&V.modele.calques[c.nom]&&V.modele.calques[c.nom].s)||"");
   return /BOT/i.test(s)?1:/TOP/i.test(s)?0:(/BOT/i.test(c.nom)?1:0);
 }
-/* La scène J (sans les composants présentés : ipcAnimVedettes). MECA_IPC.lib chargée. */
-function ipcAnimDonnees(){
+/* La scène J (sans les composants présentés : ipcAnimVedettes). MECA_IPC.lib chargée.
+   `eclatee` : avec toutes les couches, les perçages métallisés et les noms des nets (commun/vue-eclatee.js) */
+function ipcAnimDonnees(eclatee){
   const k=mdlK(), B=stepSceneIpc(), parRef=new Map(mecaEntreeIpc(V.modele).composants.map(c=>[c.ref,c]));
   const xs=B.contour.map(p=>p[0]), ys=B.contour.map(p=>p[1]);
   const vias=V.modele.percages.filter(h=>h.p==="VIA"&&h.d>0).map(h=>{
@@ -104,6 +105,16 @@ function ipcAnimDonnees(){
         .concat(c.pads.flatMap(q=>ipcAnimPad(q,k))))};
   };
   const dessus=V.couches.find(c=>c.dessus), dessous=V.couches.find(c=>c.dessous&&c!==dessus);
+  if(eclatee){
+    const cu=V.couches.filter(c=>c.cuivre).sort((a,b)=>a.rangCu-b.rangCu);
+    const rang=(i,d)=>i!=null&&V.couches[i]&&V.couches[i].cuivre?V.couches[i].rangCu:d;
+    B.couches=cu.map(c=>Object.assign({nom:c.nom},cuivre(c)));
+    B.liens=V.modele.percages.filter(h=>h.d>0&&!/NON/i.test(h.p||"")).map(h=>{
+      const a=rang(h.sa,0), b=rang(h.sb,cu.length-1);
+      return [anim3dR(h.x*k),anim3dR(h.y*k),anim3dR(h.d*k),Math.min(a,b),Math.max(a,b),h.n==null?-1:h.n];
+    });
+    B.nets=V.modele.nets;
+  }
   return Object.assign(B,{l:anim3dR(Math.max(...xs)-Math.min(...xs)),h:anim3dR(Math.max(...ys)-Math.min(...ys)),
     finition:0xd6ad48,                                           // or (ENIG) : le fichier ne le dit pas toujours
     faces:[{cuivre:cuivre(dessus),seri:seri(0)},{cuivre:cuivre(dessous),seri:seri(1)}],
@@ -149,7 +160,14 @@ function ipcAnimOuvrir(){
       },{fond:"modal-overlay",boite:"modal-box step-box"});
   });
 }
+/* 🧅 Vue éclatée : le net sélectionné est suivi d'entrée. */
+function ipcEclateeOuvrir(){
+  if(!V.modele){hint("Aucune carte ouverte : rien à montrer.");return;}
+  if(mecaSansContour("pas de vue éclatée"))return;
+  if(!V.couches.some(c=>c.cuivre)){hint("Aucune couche de cuivre dans ce fichier : pas de vue éclatée.");return;}
+  mecaIpcLib().then(()=>eclateeOuvrir(()=>ipcAnimDonnees(true),V.net>=0?V.modele.nets[V.net]:""));
+}
 (function(){
-  const b=typeof document!=="undefined"&&document.getElementById&&document.getElementById("bAnim3d");
-  if(b)b.onclick=ipcAnimOuvrir;
+  const o=(id,f)=>{const b=typeof document!=="undefined"&&document.getElementById&&document.getElementById(id);if(b)b.onclick=f;};
+  o("bAnim3d",ipcAnimOuvrir);o("bEclatee",ipcEclateeOuvrir);
 })();

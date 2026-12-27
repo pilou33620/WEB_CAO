@@ -22,7 +22,7 @@
 
    Second garde-fou, la CSP du serveur (script-src 'self', rust/serveur/src/poste.rs) :
    aucun attribut gestionnaire en ligne (onclick="…", onchange=…) dans une page servie
-   ni dans une chaîne HTML d'un .js, aucun <script> sans src dans une page servie. Le
+   ni dans une chaîne HTML d'un .js, aucun <script> sans src dans une page servie, ni eval. Le
    navigateur les refuserait en silence : un bouton mort. Le bouton dit son action par
    data-act (ou un id) et le script le branche (addEventListener, el.onclick = f).
    ============================================================================= */
@@ -241,6 +241,8 @@ function horsCsp(rel, brut) {
   }
   /* un .js : seulement l'intérieur d'une chaîne ou d'un gabarit (ni le code, ni les commentaires) */
   const comms = [], m = masquer(brut, comms);
+  if (!rel.startsWith("bancs-mesure/"))                      // des scripts Node, pas des pages
+    for (const e of m.matchAll(/\beval\b|\bnew\s+Function\b/g)) out.push({ rel, n: ligne(e.index), quoi: e[0] });
   let t = brut.split("");
   for (const [a, b] of comms) for (let k = a; k < b; k++) if (t[k] !== "\n") t[k] = " ";
   t = t.join("");
@@ -266,6 +268,7 @@ if (autoKo.length) { console.log("innerHTML : le lecteur se trompe sur " + autoK
 const AUTO_CSP = [
   ["a.js", "h='<b onclick=\"f()\">';", 1], ["a.js", "h=`<i class=x onchange='g()'>`;", 1], ["a.js", "b.onclick=f; // <b onclick=x>", 0],
   ["a.js", "/* <img onerror=x> */ if(a<b && onglets=1){}", 0], ["a.js", "h='<b data-act=\"x\">';", 0],
+  ["a.js", "(0,eval)(s);new Function(s)", 2], ["a.js", "x.evalue();h='eval'; // eval(s)", 0],
   ["p.html", "<button onclick=\"f()\">", 1], ["p.html", "<script>x()</script><script src=\"a.js\"></script>", 1],
   ["p.html", "<script src=\"a.js\" data-outil=\"x\"></script><button data-act=\"y\">", 0],
 ];
@@ -307,6 +310,6 @@ for (const t of cspKo) console.log("  KO  " + t.rel + ":" + t.n + " — " + t.qu
 if (cspKo.length)
   console.log("Brancher le bouton depuis un script servi (data-act + écouteur, ou el.onclick = f) ; un <script> en ligne\n"
     + "va dans un .js servi, à la même place (commun/demarrage.js pour un démarrage à paramètres).");
-console.log((cspKo.length ? "CSP : ÉCHEC" : "CSP : ok") + " — " + cspKo.length + " gestionnaire(s) ou <script> en ligne, "
+console.log((cspKo.length ? "CSP : ÉCHEC" : "CSP : ok") + " — " + cspKo.length + " gestionnaire(s), <script> en ligne ou eval, "
   + servis.length + " fichiers servis relus");
 process.exit(oublis.length + perimees.length + cspKo.length ? 1 : 0);

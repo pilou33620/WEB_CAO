@@ -107,6 +107,30 @@ async function anim3dModeles(J){
   return n;
 }
 
+/* Un composant, posé sur sa face à z = 0 : son modèle de la LIB, sinon la boîte
+   extrudée de son corps. mat(couleur, options) fait un matériau. Rend {m, mats, bas} :
+   `bas`, la hauteur où mettre m. Recopié dans la page, comme anim3dLancer. */
+function anim3dBoitier(THREE,J,c,mat){
+  const M3=c.mod&&J.modeles&&J.modeles[c.mod];
+  if(!M3){
+    const forme=new THREE.Shape(c.corps.map(p=>new THREE.Vector2(p[0],p[1])));
+    const m=new THREE.Mesh(new THREE.ExtrudeGeometry(forme,{depth:c.h,bevelEnabled:false}),mat(c.couleur,{side:THREE.FrontSide}));
+    return {m,mats:[m.material],bas:c.face?-c.h:0};
+  }
+  /* le modèle de la LIB : sa pose (`mat`) le met à sa place, le groupe ne fait que tomber */
+  const m=new THREE.Group(), mats=[], pose=new THREE.Group();
+  pose.matrixAutoUpdate=false;pose.matrix.fromArray(c.mat);
+  m.add(pose);
+  for(const G of M3.g){
+    const g=new THREE.BufferGeometry();
+    g.setAttribute("position",new THREE.Float32BufferAttribute(G.p,3));
+    g.setIndex(G.i);g.computeVertexNormals();
+    const x=mat(G.c||c.couleur,{side:THREE.DoubleSide});
+    mats.push(x);pose.add(new THREE.Mesh(g,x));
+  }
+  return {m,mats,bas:0};
+}
+
 /* ---------- la scène ----------
    Autonome : la page HTML en recopie le texte, elle ne voit rien d'autre.
    o : {largeur, hauteur, dpr, souris}. Rend {duree, rendre(t), poser(l,h), detruire()}. */
@@ -220,28 +244,7 @@ function anim3dLancer(THREE,J,canvas,o){
   const t0D=6, t0B=t0D+nD*pas+(nB?1.4:0);
   let hmax=0;
   const comps=J.composants.map((c,i)=>{
-    const M3=c.mod&&J.modeles&&J.modeles[c.mod];
-    let m, mats, base;
-    if(M3){
-      /* le modèle de la LIB : sa pose (`mat`) le met à sa place, le groupe ne fait que tomber */
-      m=new THREE.Group();mats=[];
-      const pose=new THREE.Group();
-      pose.matrixAutoUpdate=false;pose.matrix.fromArray(c.mat);
-      m.add(pose);
-      for(const G of M3.g){
-        const g=new THREE.BufferGeometry();
-        g.setAttribute("position",new THREE.Float32BufferAttribute(G.p,3));
-        g.setIndex(G.i);g.computeVertexNormals();
-        const x=mat(G.c||c.couleur,{side:THREE.DoubleSide});
-        mats.push(x);pose.add(new THREE.Mesh(g,x));
-      }
-      base=c.face?-ep-0.045:0.045;
-    }else{
-      m=new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(c.corps.map(v2)),{depth:c.h,bevelEnabled:false}),
-                       mat(c.couleur,{side:THREE.FrontSide}));
-      mats=[m.material];
-      base=c.face?-ep-0.045-c.h:0.045;
-    }
+    const {m,mats,bas}=anim3dBoitier(THREE,J,c,mat), base=c.face?bas-ep-0.045:bas+0.045;
     m.position.z=base;m.visible=false;carte.add(m);
     m.updateWorldMatrix(true,true);                          // la carte comprise : la boîte est dans le repère du monde
     const boite=new THREE.Box3().setFromObject(m);          // posé : ce qu'il cache pendant un gros plan
@@ -469,10 +472,8 @@ function anim3dFormat(){
   for(const [type,ext] of ANIM3D_FORMATS)if(MediaRecorder.isTypeSupported(type))return {type,ext};
   return null;
 }
-function anim3dThree(){
-  if(typeof THREE==="undefined")(0,eval)(THREE_SOURCE);   // indirect : THREE devient global
-  return THREE;
-}
+let ANIM3D_THREE=null;
+function anim3dThree(){return ANIM3D_THREE||(ANIM3D_THREE=THREE_CODE());}
 /* L'animation jouée en temps réel dans un voile, le canvas enregistré. */
 function anim3dVideo(THREE,J,fmt){
   return new Promise((ok,ko)=>{
@@ -517,9 +518,9 @@ function anim3dPage(J){
     "canvas{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}"+
     "p{position:fixed;left:14px;bottom:10px;margin:0;color:#8a929b;font:12px system-ui,sans-serif}</style></head>\n"+
     '<body><canvas id="c"></canvas><p>Glisser : tourner · molette : zoom · double-clic : vue de l\'animation</p>\n'+
-    "<script>/* three.js r186 — MIT, © three.js authors */\n"+THREE_SOURCE+"<\/script>\n"+
+    "<script>/* three.js r186 — MIT, © three.js authors */\nvar THREE=("+THREE_CODE.toString()+")();<\/script>\n"+
     '<script>"use strict";\nconst J='+JSON.stringify(J).replace(/</g,"\\u003c")+";\n"+
-    anim3dLancer.toString()+"\n"+
+    anim3dBoitier.toString()+"\n"+anim3dLancer.toString()+"\n"+
     'const cv=document.getElementById("c");\n'+
     "const A=anim3dLancer(THREE,J,cv,{largeur:innerWidth,hauteur:innerHeight,dpr:Math.min(2,devicePixelRatio||1),souris:true});\n"+
     'addEventListener("resize",()=>A.poser(innerWidth,innerHeight));\n'+
