@@ -5,30 +5,30 @@
    Les couches de cuivre écartées en hauteur, leurs pistes lumineuses, les
    perçages métallisés en traits bleus d'une couche à l'autre, les composants
    dessus et dessous. On tourne, on zoome, on règle l'écartement, on clique un
-   net pour le suivre à travers les couches.
+   net pour le suivre à travers les couches, ou un composant pour allumer tous les siens.
 
    L'entrée est la scène J de commun/animation-3d.js (contour, composants,
    finition…) relevée avec ses `couches`, du dessus au dessous : [{nom, pistes
    [[xa,ya,xb,yb,w,net]], pads, zone}], `liens` [[x,y,perçage,a,b,net]] (a, b :
-   rangs de couche) et `nets` (les noms).
+   rangs de couche) et `nets` (les noms) ; chaque composant porte ses `nets` (rangs).
    ========================================================================== */
 
 /* Le net sous le rayon : la piste ou le perçage le plus proche à moins de `tol`
    (en écart angulaire, mm par mm d'éloignement) ; à égalité, le plus près de
-   l'œil. -1 sans rien. `pas` : l'écart entre deux couches, en mm. */
-function eclateeViser(THREE,J,rayon,pas,tol){
+   l'œil, jamais au-delà de `fond` mm. -1 sans rien. `pas` : l'écart entre deux couches, en mm. */
+function eclateeViser(THREE,J,rayon,pas,tol,fond){
   const a=new THREE.Vector3(), b=new THREE.Vector3(), p=new THREE.Vector3();
   let net=-1, ecart=tol, loin=Infinity;
   const juge=(r,n)=>{
     const d=Math.sqrt(rayon.distanceSqToSegment(a,b,p)), L=p.distanceTo(rayon.origin), e=Math.max(0,d-r)/L;
-    if(e<ecart||(e===ecart&&L<loin)){ecart=e;loin=L;net=n;}
+    if(L<=fond&&(e<ecart||(e===ecart&&L<loin))){ecart=e;loin=L;net=n;}
   };
   J.couches.forEach((C,i)=>{for(const s of C.pistes)if(s[5]>=0){a.set(s[0],s[1],-i*pas);b.set(s[2],s[3],-i*pas);juge(s[4]/2,s[5]);}});
   for(const v of J.liens)if(v[5]>=0){a.set(v[0],v[1],-v[3]*pas);b.set(v[0],v[1],-v[4]*pas);juge(v[2]/2,v[5]);}
   return net;
 }
 
-/* La scène. Rend {ecarter(0…1), viser(x,y), suivre(net), tourner, glisser, zoomer, recadrer, poser(l,h), rendre(), detruire()}. */
+/* La scène. Rend {ecarter(0…1), viser(x,y), suivre(nets, composant), tourner, glisser, zoomer, recadrer, poser(l,h), rendre(), detruire()}. */
 function eclateeScene(THREE,J,canvas){
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
   renderer.setClearColor(0x07090c,1);
@@ -41,15 +41,15 @@ function eclateeScene(THREE,J,canvas){
   const v2=p=>new THREE.Vector2(p[0],p[1]);
 
   /* ---------- les pistes : un rectangle par trait, la gélule et son halo au fragment ---------- */
-  const suivi={value:-1};
+  const suivi={value:0}, marques=[];               // marques : par couche, l'attribut des traits suivis
   function traits(segs,couleur){
-    const pos=[],loc=[],dim=[],net=[],idx=[];
-    for(const [xa,ya,xb,yb,w,n] of segs){
+    const pos=[],loc=[],dim=[],idx=[];
+    for(const [xa,ya,xb,yb,w] of segs){
       const L=Math.hypot(xb-xa,yb-ya), ux=L?(xb-xa)/L:1, uy=L?(yb-ya)/L:0, r=w/2, m=3*w+0.1, b=pos.length/3;   // m : la marge du halo
       for(const [s,t] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
         const u=s*(L/2+m), v=t*m;
         pos.push((xa+xb)/2+ux*u-uy*v,(ya+yb)/2+uy*u+ux*v,0);
-        loc.push(u,v);dim.push(L/2,r);net.push(n);
+        loc.push(u,v);dim.push(L/2,r);
       }
       idx.push(b,b+1,b+2,b,b+2,b+3);
     }
@@ -57,17 +57,17 @@ function eclateeScene(THREE,J,canvas){
     g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
     g.setAttribute("loc",new THREE.Float32BufferAttribute(loc,2));
     g.setAttribute("dim",new THREE.Float32BufferAttribute(dim,2));
-    g.setAttribute("net",new THREE.Float32BufferAttribute(net,1));
+    const lui=new THREE.BufferAttribute(new Float32Array(segs.length*4),1);
+    g.setAttribute("lui",lui);marques.push({lui,segs});
     g.setIndex(idx);
     /* le maximum, pas la somme : les bouts superposés de deux traits ne brillent pas plus que le reste */
     return new THREE.Mesh(g,new THREE.ShaderMaterial({uniforms:{suivi,teinte:{value:couleur.clone().convertLinearToSRGB()}},
-      vertexShader:"attribute vec2 loc,dim;attribute float net;varying vec2 vl,vd;varying float vn;"+
-        "void main(){vl=loc;vd=dim;vn=net;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
+      vertexShader:"attribute vec2 loc,dim;attribute float lui;varying vec2 vl,vd;varying float vn;"+
+        "void main(){vl=loc;vd=dim;vn=lui;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
       fragmentShader:"uniform float suivi;uniform vec3 teinte;varying vec2 vl,vd;varying float vn;"+
         "void main(){float a=length(vec2(max(abs(vl.x)-vd.x,0.0),vl.y)),f=max(fwidth(a),1e-5),d=a-max(vd.y,0.6*f);"+   // jamais plus fine qu'un pixel
         "float c=clamp(0.5-d/f,0.0,1.0),h=0.4*exp(-max(d,0.0)/(1.2*vd.y+0.02));"+
-        "bool lui=suivi>=0.0&&abs(vn-suivi)<0.5;"+
-        "vec3 k=lui?vec3(0.45,0.95,1.0):teinte*(suivi>=0.0?0.28:1.0);"+
+        "vec3 k=vn>0.5?vec3(0.45,0.95,1.0):teinte*(1.0-0.72*suivi);"+
         "gl_FragColor=vec4(k*max(c,h),1.0);}",
       transparent:true,depthWrite:false,side:THREE.DoubleSide,
       blending:THREE.CustomBlending,blendEquation:THREE.MaxEquation,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor}));
@@ -119,11 +119,12 @@ function eclateeScene(THREE,J,canvas){
   for(const c of [J.contour].concat(J.decoupes))
     etages[0].add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(c.map(v2)),new THREE.LineBasicMaterial({color:0x8a929b})));
   const poli=c=>new THREE.MeshStandardMaterial({color:c,roughness:0.5,metalness:0.1,side:THREE.DoubleSide});
-  for(const c of J.composants){
-    const {m,bas}=anim3dBoitier(THREE,J,c,poli);
+  const boitiers=J.composants.map(c=>{
+    const {m,mats,bas}=anim3dBoitier(THREE,J,c,poli);
     m.position.z=c.face?bas-0.05-(der?0:J.ep):bas+0.05;
     etages[c.face?der:0].add(m);
-  }
+    return {m,mats};
+  });
 
   /* les perçages : des tubes de hauteur 1 par couche, le groupe s'étire avec l'écartement */
   const liens=J.liens.filter(v=>v[4]>v[3]), tubes=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5,0.5,1,8,1,true).rotateX(Math.PI/2),
@@ -155,17 +156,25 @@ function eclateeScene(THREE,J,canvas){
       tubes.scale.z=pas||1;
       cible.z-=(pas-avant)*der/2;                   // la vue reste au milieu de la pile
     },
-    suivre(n){
-      suivi.value=n;
-      liens.forEach((v,i)=>tubes.setColorAt(i,teinte.set(n<0?0x2f7dff:v[5]===n?0x73f2ff:0x142c57)));
+    /* nets : les rangs suivis, [] pour aucun ; composant : le rang de celui qu'on a cliqué, -1 sinon */
+    suivre(nets,composant){
+      const N=new Set(nets), un=N.size>0||composant>=0;
+      suivi.value=un?1:0;
+      for(const {lui,segs} of marques){segs.forEach((s,i)=>lui.array.fill(N.has(s[5])?1:0,4*i,4*i+4));lui.needsUpdate=true;}
+      liens.forEach((v,i)=>tubes.setColorAt(i,teinte.set(!un?0x2f7dff:N.has(v[5])?0x73f2ff:0x142c57)));
+      boitiers.forEach((b,i)=>{for(const x of b.mats)x.emissive.set(i===composant?0x1c6f78:0);});
       if(tubes.instanceColor)tubes.instanceColor.needsUpdate=true;
     },
-    /* x, y : de -1 à 1 dans le canevas */
+    /* x, y : de -1 à 1 dans le canevas. Rend {net, composant}, des rangs, -1 sans rien : un composant
+       touché l'emporte, sauf si une piste ou un via passe exactement devant lui */
     viser(x,y){
       const r=new THREE.Raycaster();
-      viserCamera();r.setFromCamera(new THREE.Vector2(x,y),camera);
+      viserCamera();scene.updateMatrixWorld();r.setFromCamera(new THREE.Vector2(x,y),camera);
+      let composant=-1, fond=Infinity;
+      boitiers.forEach((b,i)=>{const h=r.intersectObject(b.m)[0];if(h&&h.distance<fond){fond=h.distance;composant=i;}});
       r.ray.origin.sub(carte.position);
-      return eclateeViser(THREE,J,r.ray,pas,8*2*tan/H);       // 8 pixels
+      const net=eclateeViser(THREE,J,r.ray,pas,composant<0?8*2*tan/H:1e-9,fond);       // 8 pixels autour, sinon pile dessus
+      return {net,composant:net<0?composant:-1};
     },
     tourner(dx,dy){az-=dx*0.008;el=Math.max(-1.5,Math.min(1.5,el+dy*0.008));},
     glisser(dx,dy){
@@ -184,7 +193,7 @@ function eclateeScene(THREE,J,canvas){
       renderer.dispose();renderer.forceContextLoss();       // un téléphone n'a que quelques contextes WebGL
     }
   };
-  api.recadrer();api.suivre(-1);
+  api.recadrer();api.suivre([],-1);
   return api;
 }
 
@@ -195,11 +204,11 @@ async function eclateeOuvrir(donnees,net){
   f.id="vueEclatee";f.setAttribute("role","dialog");f.setAttribute("aria-modal","true");f.setAttribute("aria-label","Vue éclatée 3D");
   f.style.cssText="position:fixed;inset:0;z-index:9990;background:#07090c;color:#d8dde3;font:13px system-ui,sans-serif";
   f.innerHTML='<canvas style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab"></canvas>'+
-    '<b data-e="net" aria-live="polite" style="position:absolute;left:14px;top:calc(12px + env(safe-area-inset-top));font-size:15px;color:#73f2ff;pointer-events:none"></b>'+
+    '<b data-e="net" aria-live="polite" style="position:absolute;left:14px;right:110px;max-height:25vh;overflow:hidden;top:calc(12px + env(safe-area-inset-top));font-size:15px;color:#73f2ff;pointer-events:none"></b>'+
     '<button class="tb" data-e="fermer" style="position:absolute;right:12px;top:calc(10px + env(safe-area-inset-top))">Fermer</button>'+
     '<div style="position:absolute;left:14px;right:14px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;pointer-events:none">'+
     '<label style="display:flex;gap:8px;align-items:center;pointer-events:auto">Écartement <input data-e="ecart" type="range" min="0" max="100" value="0"></label>'+
-    '<span style="opacity:.65">Glisser : tourner · molette ou pincer : zoom · clic droit ou deux doigts : déplacer · clic : suivre un net · double-clic : recadrer</span></div>';
+    '<span style="opacity:.65">Glisser : tourner · molette ou pincer : zoom · clic droit ou deux doigts : déplacer · clic : suivre un net, ou tous ceux d\'un composant · double-clic : recadrer</span></div>';
   document.body.appendChild(f);
   const el=k=>f.querySelector('[data-e="'+k+'"]'), cv=f.querySelector("canvas"), curseur=el("ecart");
   let A=null, image=0, ouvert=true;
@@ -223,8 +232,13 @@ async function eclateeOuvrir(donnees,net){
     if(!ouvert)return;                               // fermée pendant le chargement des modèles
     A=eclateeScene(THREE,J,cv);
     A.change=demander;
-    const suivre=n=>{A.suivre(n);el("net").textContent=n<0?"":J.nets[n]||"";demander();};
-    suivre(net?J.nets.indexOf(net):-1);
+    const suivre=(n,k)=>{
+      const c=J.composants[k], nets=c?c.nets:n<0?[]:[n], noms=nets.map(i=>J.nets[i]||"").join(", ");
+      A.suivre(nets,k);
+      el("net").textContent=c?c.ref+" : "+(noms||"aucun net"):noms;
+      demander();
+    };
+    suivre(net?J.nets.indexOf(net):-1,-1);
     taille();
 
     /* ouverture : les couches s'écartent, sauf si on a déjà pris le curseur */
@@ -268,7 +282,8 @@ async function eclateeOuvrir(donnees,net){
       const seul=P.size===1;
       if(P.delete(e.pointerId)&&seul&&bouge<6&&e.button===0){
         const r=cv.getBoundingClientRect();
-        suivre(A.viser((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2));
+        const v=A.viser((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2);
+        suivre(v.net,v.composant);
       }
     };
     cv.onpointercancel=e=>{P.delete(e.pointerId);};

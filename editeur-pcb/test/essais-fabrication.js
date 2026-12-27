@@ -663,12 +663,18 @@ T("vue éclatée : couches, perçages d'une couche à l'autre, net visé au clic
     const v=S.vias.find(v=>v.net), l=J.liens.find(l=>l[0]===r(v.x-o.x)&&l[1]===r(o.y-v.y));
     if(!l||l[3]!==v.a||l[4]!==v.b||J.nets[l[5]]!==v.net)throw new Error("via : "+JSON.stringify([v,l]));
     if(J.liens.length<=S.vias.length)throw new Error("les pastilles percées relient aussi les couches");
+    /* un composant porte tous ses nets, alimentation et masse comprises */
+    for(const fp of S.fps){
+      const c=J.composants.find(c=>c.ref===fp.ref), n=[...new Set(padsWorld(fp).map(q=>q.net).filter(Boolean))].sort().join();
+      if(c&&c.nets.map(i=>J.nets[i]).sort().join()!==n)throw new Error("nets de "+fp.ref+" : "+c.nets.map(i=>J.nets[i])+" au lieu de "+n);
+    }
     const THREE=anim3dThree(), P=(x,y,z)=>new THREE.Vector3(x,y,z), pas=10;
-    const vise=(de,vers)=>eclateeViser(THREE,J,new THREE.Ray(de,vers.sub(de).normalize()),pas,0.002);
+    const vise=(de,vers,fond)=>eclateeViser(THREE,J,new THREE.Ray(de,vers.sub(de).normalize()),pas,0.002,fond||Infinity);
     const s=J.couches[3].pistes.find(s=>s[5]>=0&&Math.hypot(s[2]-s[0],s[3]-s[1])>2), mx=(s[0]+s[2])/2, my=(s[1]+s[3])/2;
     if(vise(P(mx,my,-130),P(mx,my,-30))!==s[5])throw new Error("piste du dessous, vue de dessous");
     J.couches.forEach(c=>{c.pistes=[];});J.liens=[l];
     if(vise(P(l[0]-50,l[1],-5),P(l[0],l[1],-5))!==l[5])throw new Error("via visé de côté, entre deux couches");
+    if(vise(P(l[0]-50,l[1],-5),P(l[0],l[1],-5),40)!==-1)throw new Error("un via caché derrière un composant ne se vise pas");
     if(vise(P(l[0]-50,l[1],-5),P(l[0],l[1]+3,-5))!==-1)throw new Error("à 3 mm du via : rien");
   }finally{loadDoc(JSON.parse(avant),true);}
 });

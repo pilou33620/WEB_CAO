@@ -194,7 +194,7 @@ L'export DXF n'existe plus : le STEP le remplace.
 1. **Fabriquer → Vue éclatée** : la carte s'ouvre en plein écran et ses couches de cuivre s'écartent. Les pistes vont de l'orange (dessus) au jaune (dessous), les vias et les pastilles percées sont des traits bleus d'une couche à l'autre, les zones de cuivre un voile léger, les composants restent sur leur face.
 2. **Écartement** règle la distance entre les couches ; à zéro, la carte a son épaisseur réelle.
 3. Glisser tourne, la molette ou le pincement zoome, le clic droit (ou Maj, ou deux doigts) déplace, le double-clic recadre.
-4. Un clic sur une piste ou un via suit son net en cyan à travers les couches ; un clic dans le vide revient à la carte entière. Le net déjà mis en avant dans l'éditeur est suivi d'entrée.
+4. Un clic sur une piste ou un via suit son net en cyan à travers les couches ; un clic sur un composant allume tous ses nets, masse et alimentations comprises, et les nomme en haut à gauche ; un clic dans le vide revient à la carte entière. Le net déjà mis en avant dans l'éditeur est suivi d'entrée.
 5. **Échap** ou **Fermer** revient à la carte.
 
 ### Je veux une vidéo 3D de la carte
@@ -221,7 +221,7 @@ L'export DXF n'existe plus : le STEP le remplace.
 | Fabrication .zip | | Ouvre la fenêtre **Dossier de fabrication** puis télécharge le zip. | Refusé sur une carte sans empreinte ni piste (« Rien à fabriquer : la carte est vide. »). |
 | 🧊 Export STEP… | | Ouvre la fenêtre des cases, puis télécharge `<projet>-3D.step`. | Voir « STEP pour la mécanique ». « Cochez au moins un élément. » si tout est décoché. |
 | PCBA JLCPCB .zip | | Dossier JLCPCB : archive Gerber, BOM, CPL, LISEZ-MOI. | Carte vide refusée. Ne prend que cuivre, vernis, pâte, sérigraphie, contour (`.GM1`) et perçage. |
-| 🧅 Vue éclatée | | Couches de cuivre écartées en 3D, vias d'une couche à l'autre, net suivi au clic. | Carte vide refusée. WebGL requis. Un relevé de la carte à l'ouverture : rouvrir après une retouche. |
+| 🧅 Vue éclatée | | Couches de cuivre écartées en 3D, vias d'une couche à l'autre, net (ou tous ceux d'un composant) suivi au clic. | Carte vide refusée. WebGL requis. Un relevé de la carte à l'ouverture : rouvrir après une retouche. |
 | 🎬 Animation 3D… | | Fenêtre des composants présentés, puis télécharge la vidéo et la page HTML de l'assemblage 3D. | À part du dossier de fabrication. Enregistrement en temps réel ; sans `MediaRecorder` la page part seule. Un second clic pendant l'enregistrement ne relance rien. |
 | IPC-2581 .xml | | Écrit toute la carte en un fichier XML IPC-2581, révision C. | Carte vide refusée. La stratégie de remplissage des zones ne part pas (seul le résultat). |
 | Plans (Draftsman)… | | Ouvre la fenêtre des plans. | Voir « Fenêtre Plans ». |

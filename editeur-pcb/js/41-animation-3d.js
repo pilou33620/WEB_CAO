@@ -124,6 +124,7 @@ function anim3dDonnees(sansZone,eclatee){
     R.liens=S.vias.filter(v=>v.drill>0).map(v=>P(v).concat(anim3dR(v.drill),v.a,v.b,numNet(v.net)));
     for(const fp of S.fps)for(const q of padsWorld(fp))
       if(q.drill>0&&q.net)R.liens.push(P(q).concat(anim3dR(q.drill),0,der,numNet(q.net)));
+    for(const c of R.composants)c.nets=[...new Set(padsWorld(parRef.get(c.ref)).map(q=>numNet(q.net)))].filter(n=>n>=0);
     R.nets=[...nets.keys()];
   }
   return R;

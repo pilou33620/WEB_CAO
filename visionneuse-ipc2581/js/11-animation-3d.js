@@ -114,6 +114,8 @@ function ipcAnimDonnees(eclatee){
       return [anim3dR(h.x*k),anim3dR(h.y*k),anim3dR(h.d*k),Math.min(a,b),Math.max(a,b),h.n==null?-1:h.n];
     });
     B.nets=V.modele.nets;
+    const nets=ipcAnimNets();
+    for(const c of B.composants)c.nets=[...(nets.get(c.ref)||[])];
   }
   return Object.assign(B,{l:anim3dR(Math.max(...xs)-Math.min(...xs)),h:anim3dR(Math.max(...ys)-Math.min(...ys)),
     finition:0xd6ad48,                                           // or (ENIG) : le fichier ne le dit pas toujours
@@ -124,14 +126,19 @@ function ipcAnimDonnees(eclatee){
 }
 function ipcAnimAire(c){return Math.abs(c.reduce((s,p,i)=>{const q=c[(i+1)%c.length];return s+p[0]*q[1]-q[0]*p[1];},0))/2;}
 function ipcAnimTraitsPts(a,k){const r=[];for(let i=0;i+1<a.length;i+=2)r.push([anim3dR(a[i]*k),anim3dR(a[i+1]*k)]);return r;}
+/* Les nets de chaque composant, par ses pastilles et ses broches : Map repère -> Set de rangs. */
+function ipcAnimNets(){
+  const nets=new Map();
+  const ajoute=(ref,n)=>{if(!(n>=0))return;if(!nets.has(ref))nets.set(ref,new Set());nets.get(ref).add(n);};
+  for(const c of V.couches)for(const q of c.pads)if(q.hote&&q.pad)ajoute(q.hote.ref,q.pad.n);
+  for(const c of V.modele.composants)for(const b of (c.pins||[]))ajoute(c.ref,b.n);   // le net est souvent sur la broche
+  return nets;
+}
 /* Les composants présentés : nom et description de la LIB (Part Name, référence
    fabricant, puis valeur), sinon ceux du fichier ; nets de leurs pastilles et broches. */
 function ipcAnimVedettes(J,choisis){
   const lib=MECA_IPC.lib||[], cle=v=>String(v||"").trim().toLowerCase();
-  const E=new Map(mecaEntreeIpc(V.modele).composants.map(c=>[c.ref,c])), nets=new Map();
-  const ajoute=(ref,n)=>{if(!(n>=0))return;if(!nets.has(ref))nets.set(ref,new Set());nets.get(ref).add(n);};
-  for(const c of V.couches)for(const q of c.pads)if(q.hote&&q.pad)ajoute(q.hote.ref,q.pad.n);
-  for(const c of V.modele.composants)for(const b of (c.pins||[]))ajoute(c.ref,b.n);   // le net est souvent sur la broche
+  const E=new Map(mecaEntreeIpc(V.modele).composants.map(c=>[c.ref,c])), nets=ipcAnimNets();
   return anim3dVedettes(J,choisis,ref=>{
     const e=E.get(ref)||{}, comp=V.parRef&&V.parRef.get(ref)||{}, pr=comp.props||{};
     const l=(cle(e.part_name)&&lib.find(l=>cle(l["Part Name"])===cle(e.part_name)))||

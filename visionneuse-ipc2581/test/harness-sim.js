@@ -7257,6 +7257,7 @@ T("animation 3D, visionneuse : cuivre, pastilles, vias et sérigraphie par face,
     /* la vue éclatée : toutes les couches de cuivre, la portée des vias en rangs, sans la sérigraphie */
     const E=ipcAnimDonnees(true);
     if(J.couches||E.couches.map(c=>c.nom).join()!=="Top,Bottom"||E.couches[0].pistes.length!==D.pistes.length)throw new Error("couches : "+JSON.stringify(E.couches));
+    if(E.composants.find(c=>c.ref==="J1").nets.join()!=="0,1")throw new Error("nets de J1 : "+JSON.stringify(E.composants));
     if(JSON.stringify(E.liens)!=="[[5,5,0.3,0,1,-1],[7,7,0.3,0,1,-1]]")throw new Error("perçages : "+JSON.stringify(E.liens));
     globalThis.THREE_CODE=globalThis.THREE_CODE||function(){};   // commun/vendor/three-source.js, hors du banc
     if(anim3dPage(J).split("</script>").length!==3)throw new Error("page");

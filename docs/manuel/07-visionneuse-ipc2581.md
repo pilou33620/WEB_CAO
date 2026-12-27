@@ -114,7 +114,7 @@ Le contenu est le même que l'**Export STEP…** de l'éditeur PCB : voir [Édit
 
 ### Je veux voir les couches en 3D, écartées
 
-Cliquer **🧅 Vue éclatée** (après **Export STEP…**) : les couches de cuivre s'écartent en plein écran, les vias en bleu de l'une à l'autre ; un clic sur une piste ou un via suit son net. Les gestes sont ceux de l'éditeur PCB : voir [Éditeur PCB : fabrication](04-editeur-pcb-fabrication.md), « Je veux voir les couches en 3D, écartées ». Le net sélectionné dans la visionneuse est suivi d'entrée ; un Gerber sans attribut de net se regarde, mais aucun net ne s'y suit.
+Cliquer **🧅 Vue éclatée** (après **Export STEP…**) : les couches de cuivre s'écartent en plein écran, les vias en bleu de l'une à l'autre ; un clic sur une piste ou un via suit son net, un clic sur un composant allume tous les siens. Les gestes sont ceux de l'éditeur PCB : voir [Éditeur PCB : fabrication](04-editeur-pcb-fabrication.md), « Je veux voir les couches en 3D, écartées ». Le net sélectionné dans la visionneuse est suivi d'entrée ; un Gerber sans attribut de net se regarde, mais aucun net ne s'y suit.
 
 ### Je veux une vidéo 3D de la carte
 

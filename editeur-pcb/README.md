@@ -1706,7 +1706,8 @@ toutes ses couches et ses perçages métallisés (`anim3dDonnees(false, true)`) 
 `../commun/vue-eclatee.js` fait le reste : `eclateeScene` (chaque trait est un
 rectangle dont le fragment dessine la gélule et son halo, mélangés au maximum ;
 les perçages sont des tubes instanciés étirés avec l'écartement), `eclateeViser`
-(le net sous le clic, par la géométrie, sans WebGL) et `eclateeOuvrir`, la
+(le net sous le clic, par la géométrie, sans WebGL ; un composant touché allume tous
+ses nets) et `eclateeOuvrir`, la
 fenêtre. Une image n'est rendue que lorsque quelque chose bouge.
 
 ## Export IPC-2581
