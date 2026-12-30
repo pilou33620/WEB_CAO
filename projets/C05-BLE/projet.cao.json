@@ -1,0 +1,14 @@
+{
+ "format": "cao-projet-1",
+ "nom": "C05-BLE",
+ "revision": "C",
+ "auteur": "",
+ "cree": "2026-12-30T20:00:56.775Z",
+ "modifie": "2026-12-30T20:00:56.775Z",
+ "fichiers": {
+  "schema": "C05-BLE-SCH.json",
+  "pcb": "C05-BLE-PCB.json",
+  "ipc2581": "C05-BLE-IPC.json"
+ },
+ "notes": "Carte test antenne BLE 2400-2483,5 MHz - cahier des charges « 10 antennes » rév. C, étape 1"
+}

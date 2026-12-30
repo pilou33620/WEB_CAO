@@ -1,0 +1,2057 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Editeur PCB (WEB_CAO) - IPC-2581 revision C, millimetres, Y vers le haut,
+     origine celle des Gerber du meme dossier. -->
+<IPC-2581 revision="C" xmlns="http://webstds.ipc.org/2581">
+ <Content roleRef="Proprietaire">
+  <FunctionMode mode="USERDEF" comment="Fabrication, assemblage et nomenclature de la carte"/>
+  <StepRef name="C05-BLE-PCB"/>
+  <LayerRef name="SERIGRAPHIE_DESSUS"/>
+  <LayerRef name="PATE_DESSUS"/>
+  <LayerRef name="MASQUE_DESSUS"/>
+  <LayerRef name="Top"/>
+  <LayerRef name="DIELECTRIQUE_1"/>
+  <LayerRef name="Bottom"/>
+  <LayerRef name="MASQUE_DESSOUS"/>
+  <LayerRef name="PATE_DESSOUS"/>
+  <LayerRef name="SERIGRAPHIE_DESSOUS"/>
+  <LayerRef name="CONTOUR"/>
+  <LayerRef name="PERCAGE_L1_L2"/>
+  <BomRef name="C05-BLE-PCB_BOM"/>
+  <DictionaryLineDesc units="MILLIMETER">
+   <EntryLineDesc id="TRAIT_1">
+    <LineDesc lineEnd="ROUND" lineWidth="0.15"/>
+   </EntryLineDesc>
+   <EntryLineDesc id="TRAIT_2">
+    <LineDesc lineEnd="ROUND" lineWidth="1"/>
+   </EntryLineDesc>
+   <EntryLineDesc id="TRAIT_3">
+    <LineDesc lineEnd="ROUND" lineWidth="0.2"/>
+   </EntryLineDesc>
+   <EntryLineDesc id="TRAIT_4">
+    <LineDesc lineEnd="ROUND" lineWidth="0.18"/>
+   </EntryLineDesc>
+   <EntryLineDesc id="TRAIT_5">
+    <LineDesc lineEnd="ROUND" lineWidth="0.1"/>
+   </EntryLineDesc>
+  </DictionaryLineDesc>
+  <DictionaryStandard units="MILLIMETER">
+   <EntryStandard id="FORME_1">
+    <RectRound width="0.5225" height="0.589" radius="0.11495" upperRight="true" upperLeft="true" lowerLeft="true" lowerRight="true"/>
+   </EntryStandard>
+   <EntryStandard id="FORME_2">
+    <RectRound width="1" height="1.05" radius="0.22" upperRight="true" upperLeft="true" lowerLeft="true" lowerRight="true"/>
+   </EntryStandard>
+   <EntryStandard id="FORME_3">
+    <RectRound width="1.05" height="2.2" radius="0.231" upperRight="true" upperLeft="true" lowerLeft="true" lowerRight="true"/>
+   </EntryStandard>
+   <EntryStandard id="FORME_4">
+    <Circle diameter="0.6"/>
+   </EntryStandard>
+   <EntryStandard id="FORME_5">
+    <RectRound width="0.6225" height="0.689" radius="0.16495" upperRight="true" upperLeft="true" lowerLeft="true" lowerRight="true"/>
+   </EntryStandard>
+   <EntryStandard id="FORME_6">
+    <RectRound width="1.1" height="1.15" radius="0.27" upperRight="true" upperLeft="true" lowerLeft="true" lowerRight="true"/>
+   </EntryStandard>
+   <EntryStandard id="FORME_7">
+    <RectRound width="1.15" height="2.3" radius="0.281" upperRight="true" upperLeft="true" lowerLeft="true" lowerRight="true"/>
+   </EntryStandard>
+  </DictionaryStandard>
+ </Content>
+ <LogisticHeader>
+  <Role id="Proprietaire" roleFunction="SENDER"/>
+  <Enterprise id="WEB_CAO" code="NONE"/>
+  <Person name="Inconnu" enterpriseRef="WEB_CAO" roleRef="Proprietaire"/>
+ </LogisticHeader>
+ <HistoryRecord number="1" origination="2026-12-30T20:01:06Z" software="Editeur PCB (WEB_CAO)" lastChange="2026-12-30T20:01:06Z">
+  <FileRevision fileRevisionId="C" comment="Export IPC-2581 de l'editeur PCB">
+   <SoftwarePackage name="Editeur PCB" vendor="WEB_CAO" revision="2">
+    <Certification certificationStatus="SELFTEST"/>
+   </SoftwarePackage>
+  </FileRevision>
+ </HistoryRecord>
+ <Bom name="C05-BLE-PCB_BOM">
+  <BomHeader assembly="C05-BLE-PCB" revision="C">
+   <StepRef name="C05-BLE-PCB"/>
+  </BomHeader>
+  <BomItem OEMDesignNumberRef="à définir après test_0402" quantity="0" pinCount="2" category="ELECTRICAL" description="à définir après test 0402">
+   <RefDes name="C1" packageRef="0402" populate="false" layerRef="Top"/>
+   <RefDes name="C2" packageRef="0402" populate="false" layerRef="Top"/>
+   <Characteristics category="ELECTRICAL">
+    <Textual definitionSource="WEB_CAO" textualCharacteristicName="VALUE" textualCharacteristicValue="à définir après test"/>
+    <Textual definitionSource="WEB_CAO" textualCharacteristicName="PACKAGE" textualCharacteristicValue="0402"/>
+   </Characteristics>
+  </BomItem>
+  <BomItem OEMDesignNumberRef="U.FL-R-SMT-1(10)_Hirose-U.FL-R-SMT-1" quantity="1" pinCount="3" category="ELECTRICAL" description="U.FL-R-SMT-1(10) Hirose-U.FL-R-SMT-1">
+   <RefDes name="J1" packageRef="Hirose-U.FL-R-SMT-1" populate="true" layerRef="Top"/>
+   <Characteristics category="ELECTRICAL">
+    <Textual definitionSource="WEB_CAO" textualCharacteristicName="VALUE" textualCharacteristicValue="U.FL-R-SMT-1(10)"/>
+    <Textual definitionSource="WEB_CAO" textualCharacteristicName="PACKAGE" textualCharacteristicValue="Hirose-U.FL-R-SMT-1"/>
+   </Characteristics>
+  </BomItem>
+  <BomItem OEMDesignNumberRef="0R0_0402" quantity="1" pinCount="2" category="ELECTRICAL" description="0R0 0402">
+   <RefDes name="R1" packageRef="0402" populate="true" layerRef="Top"/>
+   <Characteristics category="ELECTRICAL">
+    <Textual definitionSource="WEB_CAO" textualCharacteristicName="VALUE" textualCharacteristicValue="0R0"/>
+    <Textual definitionSource="WEB_CAO" textualCharacteristicName="PACKAGE" textualCharacteristicValue="0402"/>
+   </Characteristics>
+  </BomItem>
+ </Bom>
+ <Ecad name="C05-BLE-PCB">
+  <CadHeader units="MILLIMETER">
+   <Spec name="SPEC_Top">
+    <General type="MATERIAL">
+     <Property text="COPPER"/>
+    </General>
+    <Conductor type="CONDUCTIVITY">
+     <Property value="58000000" unit="SIEMENS/M"/>
+    </Conductor>
+   </Spec>
+   <Spec name="SPEC_Bottom">
+    <General type="MATERIAL">
+     <Property text="COPPER"/>
+    </General>
+    <Conductor type="CONDUCTIVITY">
+     <Property value="58000000" unit="SIEMENS/M"/>
+    </Conductor>
+   </Spec>
+   <Spec name="SPEC_DIELECTRIQUE_1">
+    <General type="MATERIAL">
+     <Property text="FR-4 Tg≥150"/>
+     <Property text="Type : Âme (core)"/>
+    </General>
+    <Dielectric type="DIELECTRIC_CONSTANT">
+     <Property value="4.3"/>
+    </Dielectric>
+    <Dielectric type="LOSS_TANGENT">
+     <Property value="0.02"/>
+    </Dielectric>
+   </Spec>
+   <Spec name="SPEC_MASQUE_DESSUS">
+    <General type="MATERIAL">
+     <Property text="SOLDERMASK"/>
+     <Property text="Couleur : vert"/>
+    </General>
+    <Dielectric type="DIELECTRIC_CONSTANT">
+     <Property value="3.8"/>
+    </Dielectric>
+   </Spec>
+   <Spec name="SPEC_MASQUE_DESSOUS">
+    <General type="MATERIAL">
+     <Property text="SOLDERMASK"/>
+     <Property text="Couleur : vert"/>
+    </General>
+    <Dielectric type="DIELECTRIC_CONSTANT">
+     <Property value="3.8"/>
+    </Dielectric>
+   </Spec>
+   <Spec name="FINITION">
+    <SurfaceFinish type="ENIG-N" comment="ENIG (or chimique)"/>
+   </Spec>
+   <Spec name="CLASSE_Défaut">
+    <General type="ELECTRICAL" comment="Classe de nets de l'editeur PCB : regles physiques et contraintes">
+     <Property name="NET_CLASS" text="Défaut"/>
+     <Property name="TRACE_WIDTH" value="0.25" unit="MM"/>
+     <Property name="CLEARANCE" value="0.2" unit="MM"/>
+     <Property name="VIA_DIAMETER" value="0.6" unit="MM"/>
+     <Property name="VIA_DRILL" value="0.3" unit="MM"/>
+    </General>
+   </Spec>
+   <Spec name="CLASSE_Masse">
+    <General type="ELECTRICAL" comment="Classe de nets de l'editeur PCB : regles physiques et contraintes">
+     <Property name="NET_CLASS" text="Masse"/>
+     <Property name="TRACE_WIDTH" value="0.4" unit="MM"/>
+     <Property name="CLEARANCE" value="0.2" unit="MM"/>
+     <Property name="VIA_DIAMETER" value="0.6" unit="MM"/>
+     <Property name="VIA_DRILL" value="0.3" unit="MM"/>
+    </General>
+   </Spec>
+   <Spec name="CLASSE_RF 50 ohms">
+    <General type="ELECTRICAL" comment="Classe de nets de l'editeur PCB : regles physiques et contraintes">
+     <Property name="NET_CLASS" text="RF 50 ohms"/>
+     <Property name="TRACE_WIDTH" value="1" unit="MM"/>
+     <Property name="CLEARANCE" value="0.21" unit="MM"/>
+     <Property name="VIA_DIAMETER" value="0.6" unit="MM"/>
+     <Property name="VIA_DRILL" value="0.3" unit="MM"/>
+    </General>
+   </Spec>
+   <Spec name="CONTRAINTE_ANT">
+    <General type="ELECTRICAL" comment="Contraintes propres au net, devant celles de sa classe">
+     <Property name="NET" text="ANT"/>
+     <Property name="MAX_VIAS" value="0"/>
+     <Property name="ALLOWED_LAYER" layerOrGroupRef="Top"/>
+    </General>
+   </Spec>
+   <Spec name="CONTRAINTE_RF_IN">
+    <General type="ELECTRICAL" comment="Contraintes propres au net, devant celles de sa classe">
+     <Property name="NET" text="RF_IN"/>
+     <Property name="MAX_VIAS" value="0"/>
+     <Property name="ALLOWED_LAYER" layerOrGroupRef="Top"/>
+    </General>
+   </Spec>
+  </CadHeader>
+  <CadData>
+   <Layer name="SERIGRAPHIE_DESSUS" layerFunction="SILKSCREEN" side="TOP" polarity="POSITIVE"/>
+   <Layer name="PATE_DESSUS" layerFunction="SOLDERPASTE" side="TOP" polarity="POSITIVE"/>
+   <Layer name="MASQUE_DESSUS" layerFunction="SOLDERMASK" side="TOP" polarity="POSITIVE"/>
+   <Layer name="Top" layerFunction="SIGNAL" side="TOP" polarity="POSITIVE"/>
+   <Layer name="DIELECTRIQUE_1" layerFunction="DIELCORE" side="INTERNAL" polarity="POSITIVE"/>
+   <Layer name="Bottom" layerFunction="PLANE" side="BOTTOM" polarity="POSITIVE"/>
+   <Layer name="MASQUE_DESSOUS" layerFunction="SOLDERMASK" side="BOTTOM" polarity="POSITIVE"/>
+   <Layer name="PATE_DESSOUS" layerFunction="SOLDERPASTE" side="BOTTOM" polarity="POSITIVE"/>
+   <Layer name="SERIGRAPHIE_DESSOUS" layerFunction="SILKSCREEN" side="BOTTOM" polarity="POSITIVE"/>
+   <Layer name="CONTOUR" layerFunction="BOARD_OUTLINE" side="ALL" polarity="POSITIVE"/>
+   <Layer name="PERCAGE_L1_L2" layerFunction="DRILL" side="ALL" polarity="POSITIVE">
+    <Span fromLayer="Top" toLayer="Bottom"/>
+   </Layer>
+   <Stackup name="EMPILAGE" overallThickness="1.6" tolPlus="0" tolMinus="0" whereMeasured="MASK" stackupStatus="PROPOSED">
+    <SpecRef id="FINITION"/>
+    <StackupGroup name="EMPILAGE_GROUPE" thickness="1.6" tolPlus="0" tolMinus="0">
+     <StackupLayer layerOrGroupRef="MASQUE_DESSUS" thickness="0.02" tolPlus="0" tolMinus="0" sequence="1">
+      <SpecRef id="SPEC_MASQUE_DESSUS"/>
+     </StackupLayer>
+     <StackupLayer layerOrGroupRef="Top" thickness="0.035" tolPlus="0" tolMinus="0" sequence="2">
+      <SpecRef id="SPEC_Top"/>
+     </StackupLayer>
+     <StackupLayer layerOrGroupRef="DIELECTRIQUE_1" thickness="1.49" tolPlus="0" tolMinus="0" sequence="3">
+      <SpecRef id="SPEC_DIELECTRIQUE_1"/>
+     </StackupLayer>
+     <StackupLayer layerOrGroupRef="Bottom" thickness="0.035" tolPlus="0" tolMinus="0" sequence="4">
+      <SpecRef id="SPEC_Bottom"/>
+     </StackupLayer>
+     <StackupLayer layerOrGroupRef="MASQUE_DESSOUS" thickness="0.02" tolPlus="0" tolMinus="0" sequence="5">
+      <SpecRef id="SPEC_MASQUE_DESSOUS"/>
+     </StackupLayer>
+    </StackupGroup>
+   </Stackup>
+   <Step name="C05-BLE-PCB" type="BOARD" stackupRef="EMPILAGE">
+    <PadStackDef name="PASTILLE_1">
+     <PadstackPadDef layerRef="Top" padUse="REGULAR">
+      <Location x="0" y="0"/>
+      <StandardPrimitiveRef id="FORME_1"/>
+     </PadstackPadDef>
+    </PadStackDef>
+    <PadStackDef name="PASTILLE_2">
+     <PadstackPadDef layerRef="Top" padUse="REGULAR">
+      <Location x="0" y="0"/>
+      <StandardPrimitiveRef id="FORME_2"/>
+     </PadstackPadDef>
+    </PadStackDef>
+    <PadStackDef name="PASTILLE_3">
+     <PadstackPadDef layerRef="Top" padUse="REGULAR">
+      <Location x="0" y="0"/>
+      <StandardPrimitiveRef id="FORME_3"/>
+     </PadstackPadDef>
+    </PadStackDef>
+    <PadStackDef name="VIA_4">
+     <PadstackHoleDef name="T0.3" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="0" y="0"/>
+     <PadstackPadDef layerRef="Top" padUse="REGULAR">
+      <Location x="0" y="0"/>
+      <StandardPrimitiveRef id="FORME_4"/>
+     </PadstackPadDef>
+     <PadstackPadDef layerRef="Bottom" padUse="REGULAR">
+      <Location x="0" y="0"/>
+      <StandardPrimitiveRef id="FORME_4"/>
+     </PadstackPadDef>
+    </PadStackDef>
+    <Datum x="0" y="0"/>
+    <Profile>
+     <Polygon>
+      <PolyBegin x="0" y="30"/>
+      <PolyStepSegment x="30" y="30"/>
+      <PolyStepSegment x="30" y="0"/>
+      <PolyStepSegment x="0" y="0"/>
+      <PolyStepSegment x="0" y="30"/>
+     </Polygon>
+    </Profile>
+    <Package name="0402" type="CHIP" pinOne="1" pinOneOrientation="LEFT">
+     <Outline>
+      <Polygon>
+       <PolyBegin x="-0.9862" y="0.6445"/>
+       <PolyStepSegment x="0.9863" y="0.6445"/>
+       <PolyStepSegment x="0.9863" y="-0.6445"/>
+       <PolyStepSegment x="-0.9862" y="-0.6445"/>
+       <PolyStepSegment x="-0.9862" y="0.6445"/>
+      </Polygon>
+      <LineDescRef id="TRAIT_1"/>
+     </Outline>
+     <Pin number="1" type="SURFACE">
+      <Location x="-0.475" y="0"/>
+      <StandardPrimitiveRef id="FORME_1"/>
+     </Pin>
+     <Pin number="2" type="SURFACE">
+      <Location x="0.475" y="0"/>
+      <StandardPrimitiveRef id="FORME_1"/>
+     </Pin>
+    </Package>
+    <Package name="Hirose-U.FL-R-SMT-1" type="CHIP" pinOne="1" pinOneOrientation="LOWER_CENTER">
+     <Outline>
+      <Polygon>
+       <PolyBegin x="-1.5" y="1.3"/>
+       <PolyStepSegment x="1.5" y="1.3"/>
+       <PolyStepSegment x="1.5" y="-1.3"/>
+       <PolyStepSegment x="-1.5" y="-1.3"/>
+       <PolyStepSegment x="-1.5" y="1.3"/>
+      </Polygon>
+      <LineDescRef id="TRAIT_1"/>
+     </Outline>
+     <Pin number="1" name="SIG" type="SURFACE">
+      <Location x="0" y="-1.525"/>
+      <StandardPrimitiveRef id="FORME_2"/>
+     </Pin>
+     <Pin number="2" name="GND" type="SURFACE">
+      <Location x="-1.475" y="0"/>
+      <StandardPrimitiveRef id="FORME_3"/>
+     </Pin>
+    </Package>
+    <Component refDes="C1" packageRef="0402" part="à définir après test_0402" layerRef="Top" mountType="SMT">
+     <NonstandardAttribute name="VALUE" type="STRING" value="à définir après test"/>
+     <NonstandardAttribute name="PACKAGE" type="STRING" value="0402"/>
+     <NonstandardAttribute name="NOT_MOUNTED_IN" type="STRING" value="Livraison : C1 et C2 non montés"/>
+     <Location x="15.714" y="12.8"/>
+    </Component>
+    <Component refDes="C2" packageRef="0402" part="à définir après test_0402" layerRef="Top" mountType="SMT">
+     <NonstandardAttribute name="VALUE" type="STRING" value="à définir après test"/>
+     <NonstandardAttribute name="PACKAGE" type="STRING" value="0402"/>
+     <NonstandardAttribute name="NOT_MOUNTED_IN" type="STRING" value="Livraison : C1 et C2 non montés"/>
+     <Location x="15.714" y="17.2"/>
+    </Component>
+    <Component refDes="J1" packageRef="Hirose-U.FL-R-SMT-1" part="U.FL-R-SMT-1(10)_Hirose-U.FL-R-SMT-1" layerRef="Top" mountType="SMT">
+     <NonstandardAttribute name="VALUE" type="STRING" value="U.FL-R-SMT-1(10)"/>
+     <NonstandardAttribute name="PACKAGE" type="STRING" value="Hirose-U.FL-R-SMT-1"/>
+     <Xform rotation="180"/>
+     <Location x="15" y="2.5"/>
+    </Component>
+    <Component refDes="R1" packageRef="0402" part="0R0_0402" layerRef="Top" mountType="SMT">
+     <NonstandardAttribute name="VALUE" type="STRING" value="0R0"/>
+     <NonstandardAttribute name="PACKAGE" type="STRING" value="0402"/>
+     <Xform rotation="90"/>
+     <Location x="15" y="15"/>
+    </Component>
+    <LogicalNet name="RF_IN" netClass="SIGNAL">
+     <NonstandardAttribute name="NET_CLASS" type="STRING" value="RF 50 ohms"/>
+     <PinRef componentRef="C1" pin="1"/>
+     <PinRef componentRef="J1" pin="1"/>
+     <PinRef componentRef="R1" pin="1"/>
+     <SpecRef id="CLASSE_RF 50 ohms"/>
+     <SpecRef id="CONTRAINTE_RF_IN"/>
+    </LogicalNet>
+    <LogicalNet name="GND" netClass="GROUND">
+     <NonstandardAttribute name="NET_CLASS" type="STRING" value="Masse"/>
+     <PinRef componentRef="C1" pin="2"/>
+     <PinRef componentRef="C2" pin="2"/>
+     <PinRef componentRef="J1" pin="2"/>
+     <PinRef componentRef="J1" pin="2"/>
+     <SpecRef id="CLASSE_Masse"/>
+    </LogicalNet>
+    <LogicalNet name="ANT" netClass="SIGNAL">
+     <NonstandardAttribute name="NET_CLASS" type="STRING" value="RF 50 ohms"/>
+     <PinRef componentRef="C2" pin="1"/>
+     <PinRef componentRef="R1" pin="2"/>
+     <SpecRef id="CLASSE_RF 50 ohms"/>
+     <SpecRef id="CONTRAINTE_ANT"/>
+    </LogicalNet>
+    <PhyNetGroup name="RESEAU_PHYSIQUE">
+     <PhyNet name="RF_IN_PHY">
+      <PhyNetPoint x="15.239" y="12.8" layerRef="Top" netNode="END" exposure="EXPOSED">
+       <StandardPrimitiveRef id="FORME_1"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="15" y="4.025" layerRef="Top" netNode="END" exposure="EXPOSED">
+       <Xform rotation="180"/>
+       <StandardPrimitiveRef id="FORME_2"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="15" y="14.525" layerRef="Top" netNode="END" exposure="EXPOSED">
+       <Xform rotation="90"/>
+       <StandardPrimitiveRef id="FORME_1"/>
+      </PhyNetPoint>
+     </PhyNet>
+     <PhyNet name="GND_PHY">
+      <PhyNetPoint x="16.189" y="12.8" layerRef="Top" netNode="END" exposure="EXPOSED">
+       <StandardPrimitiveRef id="FORME_1"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="16.189" y="17.2" layerRef="Top" netNode="END" exposure="EXPOSED">
+       <StandardPrimitiveRef id="FORME_1"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="16.475" y="2.5" layerRef="Top" netNode="END" exposure="EXPOSED">
+       <Xform rotation="180"/>
+       <StandardPrimitiveRef id="FORME_3"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="13.525" y="2.5" layerRef="Top" netNode="END" exposure="EXPOSED">
+       <Xform rotation="180"/>
+       <StandardPrimitiveRef id="FORME_3"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="13.74" y="5.2" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="16.26" y="5.2" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="13.74" y="6.491" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="16.26" y="6.491" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="13.74" y="7.782" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="16.26" y="7.782" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="13.74" y="9.073" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="16.26" y="9.073" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="13.74" y="10.364" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="16.26" y="10.364" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="13.74" y="11.655" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="16.26" y="11.655" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="13.74" y="12.945" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="13.74" y="14.236" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="16.26" y="14.236" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="13.74" y="15.527" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="16.26" y="15.527" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="13.74" y="16.818" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="13.74" y="18.109" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="16.26" y="18.109" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="13.74" y="19.4" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="16.26" y="19.4" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="16.95" y="12.8" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="16.95" y="17.2" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="12.5" y="1.5" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="12.5" y="2.5" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="12.5" y="3.5" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="13.525" y="4.05" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="13.525" y="0.9" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="17.5" y="1.5" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="17.5" y="2.5" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="17.5" y="3.5" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="16.475" y="4.05" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="16.475" y="0.9" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="0.9" y="0.9" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="29.1" y="0.9" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="0.9" y="3.543" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="29.1" y="3.543" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="0.9" y="6.186" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="29.1" y="6.186" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="0.9" y="8.829" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="29.1" y="8.829" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="0.9" y="11.471" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="29.1" y="11.471" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="0.9" y="14.114" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="29.1" y="14.114" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="0.9" y="16.757" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="29.1" y="16.757" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="0.9" y="19.4" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="29.1" y="19.4" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="3.72" y="0.9" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="3.72" y="19.4" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="6.54" y="0.9" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="6.54" y="19.4" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="9.36" y="0.9" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="9.36" y="19.4" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="20.64" y="0.9" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="20.64" y="19.4" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="23.46" y="0.9" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="23.46" y="19.4" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="26.28" y="0.9" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="26.28" y="19.4" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="19.7" y="5.525" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="24.4" y="5.525" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="5.6" y="10.15" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="10.3" y="10.15" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="19.7" y="10.15" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="24.4" y="10.15" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="5.6" y="14.775" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="10.3" y="14.775" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="19.7" y="14.775" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="24.4" y="14.775" layerRef="Top" secondaryLayerRef="Bottom" netNode="MIDDLE" exposure="COVERED" via="true">
+       <StandardPrimitiveRef id="FORME_4"/>
+      </PhyNetPoint>
+     </PhyNet>
+     <PhyNet name="ANT_PHY">
+      <PhyNetPoint x="15.239" y="17.2" layerRef="Top" netNode="END" exposure="EXPOSED">
+       <StandardPrimitiveRef id="FORME_1"/>
+      </PhyNetPoint>
+      <PhyNetPoint x="15" y="15.475" layerRef="Top" netNode="END" exposure="EXPOSED">
+       <Xform rotation="90"/>
+       <StandardPrimitiveRef id="FORME_1"/>
+      </PhyNetPoint>
+     </PhyNet>
+    </PhyNetGroup>
+    <LayerFeature layerRef="SERIGRAPHIE_DESSUS">
+     <Set>
+      <Features>
+       <Polyline>
+        <PolyBegin x="14.7278" y="13.4445"/>
+        <PolyStepSegment x="16.7003" y="13.4445"/>
+        <LineDescRef id="TRAIT_1"/>
+       </Polyline>
+      </Features>
+      <Features>
+       <Polyline>
+        <PolyBegin x="16.7003" y="13.4445"/>
+        <PolyStepSegment x="16.7003" y="12.1555"/>
+        <LineDescRef id="TRAIT_1"/>
+       </Polyline>
+      </Features>
+      <Features>
+       <Polyline>
+        <PolyBegin x="16.7003" y="12.1555"/>
+        <PolyStepSegment x="14.7278" y="12.1555"/>
+        <LineDescRef id="TRAIT_1"/>
+       </Polyline>
+      </Features>
+      <Features>
+       <Polyline>
+        <PolyBegin x="14.7278" y="12.1555"/>
+        <PolyStepSegment x="14.7278" y="13.4445"/>
+        <LineDescRef id="TRAIT_1"/>
+       </Polyline>
+      </Features>
+      <Features>
+       <Location x="18.7" y="12.7995"/>
+       <UserSpecial>
+        <Polyline>
+         <PolyBegin x="-0.083333" y="0.333333"/>
+         <PolyStepSegment x="-0.25" y="0.5"/>
+         <PolyStepSegment x="-0.583333" y="0.5"/>
+         <PolyStepSegment x="-0.75" y="0.333333"/>
+         <PolyStepSegment x="-0.75" y="-0.333333"/>
+         <PolyStepSegment x="-0.583333" y="-0.5"/>
+         <PolyStepSegment x="-0.25" y="-0.5"/>
+         <PolyStepSegment x="-0.083333" y="-0.333333"/>
+         <LineDescRef id="TRAIT_1"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="0.25" y="0.166667"/>
+         <PolyStepSegment x="0.416667" y="0.5"/>
+         <PolyStepSegment x="0.416667" y="-0.5"/>
+         <LineDescRef id="TRAIT_1"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="0.083333" y="-0.5"/>
+         <PolyStepSegment x="0.75" y="-0.5"/>
+         <LineDescRef id="TRAIT_1"/>
+        </Polyline>
+        <Text textString="C1" fontSize="3">
+         <BoundingBox lowerLeftX="-0.75" lowerLeftY="-0.5" upperRightX="0.75" upperRightY="0.5"/>
+        </Text>
+       </UserSpecial>
+      </Features>
+      <Features>
+       <Polyline>
+        <PolyBegin x="14.7278" y="17.8445"/>
+        <PolyStepSegment x="16.7003" y="17.8445"/>
+        <LineDescRef id="TRAIT_1"/>
+       </Polyline>
+      </Features>
+      <Features>
+       <Polyline>
+        <PolyBegin x="16.7003" y="17.8445"/>
+        <PolyStepSegment x="16.7003" y="16.5555"/>
+        <LineDescRef id="TRAIT_1"/>
+       </Polyline>
+      </Features>
+      <Features>
+       <Polyline>
+        <PolyBegin x="16.7003" y="16.5555"/>
+        <PolyStepSegment x="14.7278" y="16.5555"/>
+        <LineDescRef id="TRAIT_1"/>
+       </Polyline>
+      </Features>
+      <Features>
+       <Polyline>
+        <PolyBegin x="14.7278" y="16.5555"/>
+        <PolyStepSegment x="14.7278" y="17.8445"/>
+        <LineDescRef id="TRAIT_1"/>
+       </Polyline>
+      </Features>
+      <Features>
+       <Location x="18.7" y="17.1995"/>
+       <UserSpecial>
+        <Polyline>
+         <PolyBegin x="-0.083333" y="0.333333"/>
+         <PolyStepSegment x="-0.25" y="0.5"/>
+         <PolyStepSegment x="-0.583333" y="0.5"/>
+         <PolyStepSegment x="-0.75" y="0.333333"/>
+         <PolyStepSegment x="-0.75" y="-0.333333"/>
+         <PolyStepSegment x="-0.583333" y="-0.5"/>
+         <PolyStepSegment x="-0.25" y="-0.5"/>
+         <PolyStepSegment x="-0.083333" y="-0.333333"/>
+         <LineDescRef id="TRAIT_1"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="0.083333" y="0.333333"/>
+         <PolyStepSegment x="0.25" y="0.5"/>
+         <PolyStepSegment x="0.583333" y="0.5"/>
+         <PolyStepSegment x="0.75" y="0.333333"/>
+         <PolyStepSegment x="0.75" y="0.166667"/>
+         <PolyStepSegment x="0.083333" y="-0.5"/>
+         <PolyStepSegment x="0.75" y="-0.5"/>
+         <LineDescRef id="TRAIT_1"/>
+        </Polyline>
+        <Text textString="C2" fontSize="3">
+         <BoundingBox lowerLeftX="-0.75" lowerLeftY="-0.5" upperRightX="0.75" upperRightY="0.5"/>
+        </Text>
+       </UserSpecial>
+      </Features>
+      <Features>
+       <Polyline>
+        <PolyBegin x="16.5" y="1.2"/>
+        <PolyStepSegment x="13.5" y="1.2"/>
+        <LineDescRef id="TRAIT_1"/>
+       </Polyline>
+      </Features>
+      <Features>
+       <Polyline>
+        <PolyBegin x="13.5" y="1.2"/>
+        <PolyStepSegment x="13.5" y="1.225"/>
+        <LineDescRef id="TRAIT_1"/>
+       </Polyline>
+      </Features>
+      <Features>
+       <Polyline>
+        <PolyBegin x="13.5" y="3.775"/>
+        <PolyStepSegment x="13.5" y="3.8"/>
+        <LineDescRef id="TRAIT_1"/>
+       </Polyline>
+      </Features>
+      <Features>
+       <Polyline>
+        <PolyBegin x="13.5" y="3.8"/>
+        <PolyStepSegment x="14.325" y="3.8"/>
+        <LineDescRef id="TRAIT_1"/>
+       </Polyline>
+      </Features>
+      <Features>
+       <Polyline>
+        <PolyBegin x="15.675" y="3.8"/>
+        <PolyStepSegment x="16.5" y="3.8"/>
+        <LineDescRef id="TRAIT_1"/>
+       </Polyline>
+      </Features>
+      <Features>
+       <Polyline>
+        <PolyBegin x="16.5" y="3.8"/>
+        <PolyStepSegment x="16.5" y="3.775"/>
+        <LineDescRef id="TRAIT_1"/>
+       </Polyline>
+      </Features>
+      <Features>
+       <Polyline>
+        <PolyBegin x="16.5" y="1.225"/>
+        <PolyStepSegment x="16.5" y="1.2"/>
+        <LineDescRef id="TRAIT_1"/>
+       </Polyline>
+      </Features>
+      <Features>
+       <Location x="18.9" y="2.5"/>
+       <UserSpecial>
+        <Polyline>
+         <PolyBegin x="-0.083333" y="0.5"/>
+         <PolyStepSegment x="-0.083333" y="-0.333333"/>
+         <PolyStepSegment x="-0.25" y="-0.5"/>
+         <PolyStepSegment x="-0.583333" y="-0.5"/>
+         <PolyStepSegment x="-0.75" y="-0.333333"/>
+         <LineDescRef id="TRAIT_1"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="0.25" y="0.166667"/>
+         <PolyStepSegment x="0.416667" y="0.5"/>
+         <PolyStepSegment x="0.416667" y="-0.5"/>
+         <LineDescRef id="TRAIT_1"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="0.083333" y="-0.5"/>
+         <PolyStepSegment x="0.75" y="-0.5"/>
+         <LineDescRef id="TRAIT_1"/>
+        </Polyline>
+        <Text textString="J1" fontSize="3">
+         <BoundingBox lowerLeftX="-0.75" lowerLeftY="-0.5" upperRightX="0.75" upperRightY="0.5"/>
+        </Text>
+       </UserSpecial>
+      </Features>
+      <Features>
+       <Polyline>
+        <PolyBegin x="14.3555" y="14.0138"/>
+        <PolyStepSegment x="14.3555" y="15.9863"/>
+        <LineDescRef id="TRAIT_1"/>
+       </Polyline>
+      </Features>
+      <Features>
+       <Polyline>
+        <PolyBegin x="14.3555" y="15.9863"/>
+        <PolyStepSegment x="15.6445" y="15.9863"/>
+        <LineDescRef id="TRAIT_1"/>
+       </Polyline>
+      </Features>
+      <Features>
+       <Polyline>
+        <PolyBegin x="15.6445" y="15.9863"/>
+        <PolyStepSegment x="15.6445" y="14.0138"/>
+        <LineDescRef id="TRAIT_1"/>
+       </Polyline>
+      </Features>
+      <Features>
+       <Polyline>
+        <PolyBegin x="15.6445" y="14.0138"/>
+        <PolyStepSegment x="14.3555" y="14.0138"/>
+        <LineDescRef id="TRAIT_1"/>
+       </Polyline>
+      </Features>
+      <Features>
+       <Location x="12" y="15.0003"/>
+       <UserSpecial>
+        <Polyline>
+         <PolyBegin x="-0.75" y="-0.5"/>
+         <PolyStepSegment x="-0.75" y="0.5"/>
+         <PolyStepSegment x="-0.25" y="0.5"/>
+         <PolyStepSegment x="-0.083333" y="0.333333"/>
+         <PolyStepSegment x="-0.083333" y="0.166667"/>
+         <PolyStepSegment x="-0.25" y="0"/>
+         <PolyStepSegment x="-0.75" y="0"/>
+         <LineDescRef id="TRAIT_1"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="-0.416667" y="0"/>
+         <PolyStepSegment x="-0.083333" y="-0.5"/>
+         <LineDescRef id="TRAIT_1"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="0.25" y="0.166667"/>
+         <PolyStepSegment x="0.416667" y="0.5"/>
+         <PolyStepSegment x="0.416667" y="-0.5"/>
+         <LineDescRef id="TRAIT_1"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="0.083333" y="-0.5"/>
+         <PolyStepSegment x="0.75" y="-0.5"/>
+         <LineDescRef id="TRAIT_1"/>
+        </Polyline>
+        <Text textString="R1" fontSize="3">
+         <BoundingBox lowerLeftX="-0.75" lowerLeftY="-0.5" upperRightX="0.75" upperRightY="0.5"/>
+        </Text>
+       </UserSpecial>
+      </Features>
+      <Features>
+       <Polyline>
+        <PolyBegin x="0.3" y="29.7"/>
+        <PolyStepSegment x="29.7" y="29.7"/>
+        <PolyStepSegment x="29.7" y="20"/>
+        <PolyStepSegment x="0.3" y="20"/>
+        <PolyStepSegment x="0.3" y="29.7"/>
+        <LineDescRef id="TRAIT_1"/>
+       </Polyline>
+      </Features>
+      <Features>
+       <Location x="15" y="25"/>
+       <UserSpecial>
+        <Polyline>
+         <PolyBegin x="-4.875" y="0.75"/>
+         <PolyStepSegment x="-3.875" y="0.75"/>
+         <PolyStepSegment x="-4.875" y="-0.75"/>
+         <PolyStepSegment x="-3.875" y="-0.75"/>
+         <LineDescRef id="TRAIT_3"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="-3.375" y="0.75"/>
+         <PolyStepSegment x="-2.875" y="0.75"/>
+         <PolyStepSegment x="-2.625" y="0.5"/>
+         <PolyStepSegment x="-2.625" y="-0.5"/>
+         <PolyStepSegment x="-2.875" y="-0.75"/>
+         <PolyStepSegment x="-3.375" y="-0.75"/>
+         <PolyStepSegment x="-3.625" y="-0.5"/>
+         <PolyStepSegment x="-3.625" y="0.5"/>
+         <PolyStepSegment x="-3.375" y="0.75"/>
+         <LineDescRef id="TRAIT_3"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="-2.375" y="-0.75"/>
+         <PolyStepSegment x="-2.375" y="0.75"/>
+         <PolyStepSegment x="-1.375" y="-0.75"/>
+         <PolyStepSegment x="-1.375" y="0.75"/>
+         <LineDescRef id="TRAIT_3"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="-0.125" y="0.75"/>
+         <PolyStepSegment x="-1.125" y="0.75"/>
+         <PolyStepSegment x="-1.125" y="0"/>
+         <PolyStepSegment x="-0.375" y="0"/>
+         <LineDescRef id="TRAIT_3"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="-1.125" y="0"/>
+         <PolyStepSegment x="-1.125" y="-0.75"/>
+         <PolyStepSegment x="-0.125" y="-0.75"/>
+         <LineDescRef id="TRAIT_3"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="1.375" y="-0.75"/>
+         <PolyStepSegment x="1.375" y="0.25"/>
+         <PolyStepSegment x="1.875" y="0.75"/>
+         <PolyStepSegment x="2.375" y="0.25"/>
+         <PolyStepSegment x="2.375" y="-0.75"/>
+         <LineDescRef id="TRAIT_3"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="1.375" y="-0.25"/>
+         <PolyStepSegment x="2.375" y="-0.25"/>
+         <LineDescRef id="TRAIT_3"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="2.625" y="-0.75"/>
+         <PolyStepSegment x="2.625" y="0.75"/>
+         <PolyStepSegment x="3.625" y="-0.75"/>
+         <PolyStepSegment x="3.625" y="0.75"/>
+         <LineDescRef id="TRAIT_3"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="3.875" y="0.75"/>
+         <PolyStepSegment x="4.875" y="0.75"/>
+         <LineDescRef id="TRAIT_3"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="4.375" y="0.75"/>
+         <PolyStepSegment x="4.375" y="-0.75"/>
+         <LineDescRef id="TRAIT_3"/>
+        </Polyline>
+        <Text textString="ZONE ANT" fontSize="4">
+         <BoundingBox lowerLeftX="-4.875" lowerLeftY="-0.75" upperRightX="4.875" upperRightY="0.75"/>
+        </Text>
+       </UserSpecial>
+      </Features>
+      <Features>
+       <Location x="6" y="6"/>
+       <UserSpecial>
+        <Polyline>
+         <PolyBegin x="-2.6" y="0.4"/>
+         <PolyStepSegment x="-2.8" y="0.6"/>
+         <PolyStepSegment x="-3.2" y="0.6"/>
+         <PolyStepSegment x="-3.4" y="0.4"/>
+         <PolyStepSegment x="-3.4" y="-0.4"/>
+         <PolyStepSegment x="-3.2" y="-0.6"/>
+         <PolyStepSegment x="-2.8" y="-0.6"/>
+         <PolyStepSegment x="-2.6" y="-0.4"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="-2.2" y="0.6"/>
+         <PolyStepSegment x="-1.8" y="0.6"/>
+         <PolyStepSegment x="-1.6" y="0.4"/>
+         <PolyStepSegment x="-1.6" y="-0.4"/>
+         <PolyStepSegment x="-1.8" y="-0.6"/>
+         <PolyStepSegment x="-2.2" y="-0.6"/>
+         <PolyStepSegment x="-2.4" y="-0.4"/>
+         <PolyStepSegment x="-2.4" y="0.4"/>
+         <PolyStepSegment x="-2.2" y="0.6"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="-0.6" y="0.6"/>
+         <PolyStepSegment x="-1.4" y="0.6"/>
+         <PolyStepSegment x="-1.4" y="0"/>
+         <PolyStepSegment x="-0.8" y="0"/>
+         <PolyStepSegment x="-0.6" y="-0.2"/>
+         <PolyStepSegment x="-0.6" y="-0.4"/>
+         <PolyStepSegment x="-0.8" y="-0.6"/>
+         <PolyStepSegment x="-1.2" y="-0.6"/>
+         <PolyStepSegment x="-1.4" y="-0.4"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="0.6" y="0.6"/>
+         <PolyStepSegment x="1.2" y="0.6"/>
+         <PolyStepSegment x="1.4" y="0.4"/>
+         <PolyStepSegment x="1.4" y="0.2"/>
+         <PolyStepSegment x="1.2" y="0"/>
+         <PolyStepSegment x="0.6" y="0"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="0.6" y="0"/>
+         <PolyStepSegment x="1.2" y="0"/>
+         <PolyStepSegment x="1.4" y="-0.2"/>
+         <PolyStepSegment x="1.4" y="-0.4"/>
+         <PolyStepSegment x="1.2" y="-0.6"/>
+         <PolyStepSegment x="0.6" y="-0.6"/>
+         <PolyStepSegment x="0.6" y="0.6"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="1.6" y="0.6"/>
+         <PolyStepSegment x="1.6" y="-0.6"/>
+         <PolyStepSegment x="2.4" y="-0.6"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="3.4" y="0.6"/>
+         <PolyStepSegment x="2.6" y="0.6"/>
+         <PolyStepSegment x="2.6" y="0"/>
+         <PolyStepSegment x="3.2" y="0"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="2.6" y="0"/>
+         <PolyStepSegment x="2.6" y="-0.6"/>
+         <PolyStepSegment x="3.4" y="-0.6"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Text textString="C05 BLE" fontSize="3">
+         <BoundingBox lowerLeftX="-3.4" lowerLeftY="-0.6" upperRightX="3.4" upperRightY="0.6"/>
+        </Text>
+       </UserSpecial>
+      </Features>
+      <Features>
+       <Location x="6" y="4.2"/>
+       <UserSpecial>
+        <Polyline>
+         <PolyBegin x="-3.4" y="0.4"/>
+         <PolyStepSegment x="-3.2" y="0.6"/>
+         <PolyStepSegment x="-2.8" y="0.6"/>
+         <PolyStepSegment x="-2.6" y="0.4"/>
+         <PolyStepSegment x="-2.6" y="0.2"/>
+         <PolyStepSegment x="-3.4" y="-0.6"/>
+         <PolyStepSegment x="-2.6" y="-0.6"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="-2" y="-0.4"/>
+         <PolyStepSegment x="-2" y="-0.6"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="-0.8" y="0.6"/>
+         <PolyStepSegment x="-1.4" y="-0.2"/>
+         <PolyStepSegment x="-0.6" y="-0.2"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="-0.8" y="0.6"/>
+         <PolyStepSegment x="-0.8" y="-0.6"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="1.4" y="0.4"/>
+         <PolyStepSegment x="1.2" y="0.6"/>
+         <PolyStepSegment x="0.8" y="0.6"/>
+         <PolyStepSegment x="0.6" y="0.4"/>
+         <PolyStepSegment x="0.6" y="-0.4"/>
+         <PolyStepSegment x="0.8" y="-0.6"/>
+         <PolyStepSegment x="1.2" y="-0.6"/>
+         <PolyStepSegment x="1.4" y="-0.4"/>
+         <PolyStepSegment x="1.4" y="0"/>
+         <PolyStepSegment x="1" y="0"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="1.6" y="0.6"/>
+         <PolyStepSegment x="1.6" y="-0.6"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="2.4" y="0.6"/>
+         <PolyStepSegment x="2.4" y="-0.6"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="1.6" y="0"/>
+         <PolyStepSegment x="2.4" y="0"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="2.6" y="0.6"/>
+         <PolyStepSegment x="3.4" y="0.6"/>
+         <PolyStepSegment x="2.6" y="-0.6"/>
+         <PolyStepSegment x="3.4" y="-0.6"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Text textString="2,4 GHz" fontSize="3">
+         <BoundingBox lowerLeftX="-3.4" lowerLeftY="-0.6" upperRightX="3.4" upperRightY="0.6"/>
+        </Text>
+       </UserSpecial>
+      </Features>
+      <Features>
+       <Location x="6" y="2.4"/>
+       <UserSpecial>
+        <Polyline>
+         <PolyBegin x="-2.9" y="-0.6"/>
+         <PolyStepSegment x="-2.9" y="0.6"/>
+         <PolyStepSegment x="-2.3" y="0.6"/>
+         <PolyStepSegment x="-2.1" y="0.4"/>
+         <PolyStepSegment x="-2.1" y="0.2"/>
+         <PolyStepSegment x="-2.3" y="0"/>
+         <PolyStepSegment x="-2.9" y="0"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="-2.5" y="0"/>
+         <PolyStepSegment x="-2.1" y="-0.6"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="-1.1" y="0.6"/>
+         <PolyStepSegment x="-1.9" y="0.6"/>
+         <PolyStepSegment x="-1.9" y="0"/>
+         <PolyStepSegment x="-1.3" y="0"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="-1.9" y="0"/>
+         <PolyStepSegment x="-1.9" y="-0.6"/>
+         <PolyStepSegment x="-1.1" y="-0.6"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="-0.9" y="0.6"/>
+         <PolyStepSegment x="-0.5" y="-0.6"/>
+         <PolyStepSegment x="-0.1" y="0.6"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="0.5" y="-0.4"/>
+         <PolyStepSegment x="0.5" y="-0.6"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Polyline>
+         <PolyBegin x="2.9" y="0.4"/>
+         <PolyStepSegment x="2.7" y="0.6"/>
+         <PolyStepSegment x="2.3" y="0.6"/>
+         <PolyStepSegment x="2.1" y="0.4"/>
+         <PolyStepSegment x="2.1" y="-0.4"/>
+         <PolyStepSegment x="2.3" y="-0.6"/>
+         <PolyStepSegment x="2.7" y="-0.6"/>
+         <PolyStepSegment x="2.9" y="-0.4"/>
+         <LineDescRef id="TRAIT_4"/>
+        </Polyline>
+        <Text textString="rev. C" fontSize="3">
+         <BoundingBox lowerLeftX="-2.9" lowerLeftY="-0.6" upperRightX="2.9" upperRightY="0.6"/>
+        </Text>
+       </UserSpecial>
+      </Features>
+     </Set>
+    </LayerFeature>
+    <LayerFeature layerRef="PATE_DESSUS">
+     <Set>
+      <Pad>
+       <Location x="15.239" y="12.8"/>
+       <StandardPrimitiveRef id="FORME_1"/>
+      </Pad>
+      <Pad>
+       <Location x="16.189" y="12.8"/>
+       <StandardPrimitiveRef id="FORME_1"/>
+      </Pad>
+      <Pad>
+       <Location x="15.239" y="17.2"/>
+       <StandardPrimitiveRef id="FORME_1"/>
+      </Pad>
+      <Pad>
+       <Location x="16.189" y="17.2"/>
+       <StandardPrimitiveRef id="FORME_1"/>
+      </Pad>
+      <Pad>
+       <Xform rotation="180"/>
+       <Location x="15" y="4.025"/>
+       <StandardPrimitiveRef id="FORME_2"/>
+      </Pad>
+      <Pad>
+       <Xform rotation="180"/>
+       <Location x="16.475" y="2.5"/>
+       <StandardPrimitiveRef id="FORME_3"/>
+      </Pad>
+      <Pad>
+       <Xform rotation="180"/>
+       <Location x="13.525" y="2.5"/>
+       <StandardPrimitiveRef id="FORME_3"/>
+      </Pad>
+      <Pad>
+       <Xform rotation="90"/>
+       <Location x="15" y="14.525"/>
+       <StandardPrimitiveRef id="FORME_1"/>
+      </Pad>
+      <Pad>
+       <Xform rotation="90"/>
+       <Location x="15" y="15.475"/>
+       <StandardPrimitiveRef id="FORME_1"/>
+      </Pad>
+     </Set>
+    </LayerFeature>
+    <LayerFeature layerRef="MASQUE_DESSUS">
+     <Set>
+      <Pad>
+       <Location x="15.239" y="12.8"/>
+       <StandardPrimitiveRef id="FORME_5"/>
+      </Pad>
+      <Pad>
+       <Location x="16.189" y="12.8"/>
+       <StandardPrimitiveRef id="FORME_5"/>
+      </Pad>
+      <Pad>
+       <Location x="15.239" y="17.2"/>
+       <StandardPrimitiveRef id="FORME_5"/>
+      </Pad>
+      <Pad>
+       <Location x="16.189" y="17.2"/>
+       <StandardPrimitiveRef id="FORME_5"/>
+      </Pad>
+      <Pad>
+       <Xform rotation="180"/>
+       <Location x="15" y="4.025"/>
+       <StandardPrimitiveRef id="FORME_6"/>
+      </Pad>
+      <Pad>
+       <Xform rotation="180"/>
+       <Location x="16.475" y="2.5"/>
+       <StandardPrimitiveRef id="FORME_7"/>
+      </Pad>
+      <Pad>
+       <Xform rotation="180"/>
+       <Location x="13.525" y="2.5"/>
+       <StandardPrimitiveRef id="FORME_7"/>
+      </Pad>
+      <Pad>
+       <Xform rotation="90"/>
+       <Location x="15" y="14.525"/>
+       <StandardPrimitiveRef id="FORME_5"/>
+      </Pad>
+      <Pad>
+       <Xform rotation="90"/>
+       <Location x="15" y="15.475"/>
+       <StandardPrimitiveRef id="FORME_5"/>
+      </Pad>
+     </Set>
+    </LayerFeature>
+    <LayerFeature layerRef="Top">
+     <Set net="RF_IN">
+      <Features>
+       <Line startX="15" startY="4.025" endX="15" endY="14.286">
+        <LineDescRef id="TRAIT_2"/>
+       </Line>
+      </Features>
+     </Set>
+     <Set net="ANT">
+      <Features>
+       <Line startX="15" startY="15.714" endX="15" endY="19.5">
+        <LineDescRef id="TRAIT_2"/>
+       </Line>
+      </Features>
+     </Set>
+     <Set net="RF_IN" padUsage="TERMINATION">
+      <Pad padstackDefRef="PASTILLE_1">
+       <Location x="15.239" y="12.8"/>
+       <StandardPrimitiveRef id="FORME_1"/>
+       <PinRef componentRef="C1" pin="1"/>
+      </Pad>
+      <Pad padstackDefRef="PASTILLE_2">
+       <Xform rotation="180"/>
+       <Location x="15" y="4.025"/>
+       <StandardPrimitiveRef id="FORME_2"/>
+       <PinRef componentRef="J1" pin="1"/>
+      </Pad>
+      <Pad padstackDefRef="PASTILLE_1">
+       <Xform rotation="90"/>
+       <Location x="15" y="14.525"/>
+       <StandardPrimitiveRef id="FORME_1"/>
+       <PinRef componentRef="R1" pin="1"/>
+      </Pad>
+     </Set>
+     <Set net="GND" padUsage="TERMINATION">
+      <Pad padstackDefRef="PASTILLE_1">
+       <Location x="16.189" y="12.8"/>
+       <StandardPrimitiveRef id="FORME_1"/>
+       <PinRef componentRef="C1" pin="2"/>
+      </Pad>
+      <Pad padstackDefRef="PASTILLE_1">
+       <Location x="16.189" y="17.2"/>
+       <StandardPrimitiveRef id="FORME_1"/>
+       <PinRef componentRef="C2" pin="2"/>
+      </Pad>
+      <Pad padstackDefRef="PASTILLE_3">
+       <Xform rotation="180"/>
+       <Location x="16.475" y="2.5"/>
+       <StandardPrimitiveRef id="FORME_3"/>
+       <PinRef componentRef="J1" pin="2"/>
+      </Pad>
+      <Pad padstackDefRef="PASTILLE_3">
+       <Xform rotation="180"/>
+       <Location x="13.525" y="2.5"/>
+       <StandardPrimitiveRef id="FORME_3"/>
+       <PinRef componentRef="J1" pin="2"/>
+      </Pad>
+     </Set>
+     <Set net="ANT" padUsage="TERMINATION">
+      <Pad padstackDefRef="PASTILLE_1">
+       <Location x="15.239" y="17.2"/>
+       <StandardPrimitiveRef id="FORME_1"/>
+       <PinRef componentRef="C2" pin="1"/>
+      </Pad>
+      <Pad padstackDefRef="PASTILLE_1">
+       <Xform rotation="90"/>
+       <Location x="15" y="15.475"/>
+       <StandardPrimitiveRef id="FORME_1"/>
+       <PinRef componentRef="R1" pin="2"/>
+      </Pad>
+     </Set>
+     <Set net="GND" padUsage="VIA">
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="5.2"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.26" y="5.2"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="6.491"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.26" y="6.491"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="7.782"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.26" y="7.782"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="9.073"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.26" y="9.073"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="10.364"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.26" y="10.364"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="11.655"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.26" y="11.655"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="12.945"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="14.236"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.26" y="14.236"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="15.527"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.26" y="15.527"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="16.818"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="18.109"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.26" y="18.109"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="19.4"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.26" y="19.4"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.95" y="12.8"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.95" y="17.2"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="12.5" y="1.5"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="12.5" y="2.5"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="12.5" y="3.5"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.525" y="4.05"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.525" y="0.9"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="17.5" y="1.5"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="17.5" y="2.5"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="17.5" y="3.5"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.475" y="4.05"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.475" y="0.9"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="0.9" y="0.9"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="29.1" y="0.9"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="0.9" y="3.543"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="29.1" y="3.543"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="0.9" y="6.186"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="29.1" y="6.186"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="0.9" y="8.829"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="29.1" y="8.829"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="0.9" y="11.471"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="29.1" y="11.471"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="0.9" y="14.114"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="29.1" y="14.114"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="0.9" y="16.757"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="29.1" y="16.757"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="0.9" y="19.4"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="29.1" y="19.4"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="3.72" y="0.9"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="3.72" y="19.4"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="6.54" y="0.9"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="6.54" y="19.4"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="9.36" y="0.9"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="9.36" y="19.4"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="20.64" y="0.9"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="20.64" y="19.4"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="23.46" y="0.9"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="23.46" y="19.4"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="26.28" y="0.9"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="26.28" y="19.4"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="19.7" y="5.525"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="24.4" y="5.525"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="5.6" y="10.15"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="10.3" y="10.15"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="19.7" y="10.15"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="24.4" y="10.15"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="5.6" y="14.775"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="10.3" y="14.775"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="19.7" y="14.775"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="24.4" y="14.775"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+     </Set>
+     <Set net="ANT">
+      <Features>
+       <Contour>
+        <Polygon>
+         <PolyBegin x="15.5" y="19"/>
+         <PolyStepSegment x="14.5" y="19"/>
+         <PolyStepSegment x="14.5" y="20"/>
+         <PolyStepSegment x="15.5" y="20"/>
+         <PolyStepSegment x="15.5" y="19"/>
+         <FillDesc fillProperty="FILL"/>
+        </Polygon>
+       </Contour>
+      </Features>
+     </Set>
+     <Set net="GND">
+      <Features>
+       <Contour>
+        <Polygon>
+         <PolyBegin x="15.714692" y="20"/>
+         <PolyStepSegment x="29.695372" y="20"/>
+         <PolyStepSegment x="29.695372" y="0.3"/>
+         <PolyStepSegment x="0.304628" y="0.3"/>
+         <PolyStepSegment x="0.304628" y="20"/>
+         <PolyStepSegment x="14.29" y="20"/>
+         <PolyStepSegment x="14.29" y="3.5"/>
+         <PolyStepSegment x="14.05" y="3.5"/>
+         <PolyStepSegment x="14.05" y="1.4"/>
+         <PolyStepSegment x="15.95" y="1.4"/>
+         <PolyStepSegment x="15.95" y="3.5"/>
+         <PolyStepSegment x="15.71" y="3.5"/>
+         <PolyStepSegment x="15.71" y="3.983647"/>
+         <PolyStepSegment x="15.714833" y="4.025"/>
+         <PolyStepSegment x="15.714833" y="14.286"/>
+         <PolyStepSegment x="15.71" y="14.327353"/>
+         <PolyStepSegment x="15.71" y="15.672647"/>
+         <PolyStepSegment x="15.714833" y="15.714"/>
+         <PolyStepSegment x="15.714833" y="19.5"/>
+         <PolyStepSegment x="15.714692" y="19.501214"/>
+         <PolyStepSegment x="15.714692" y="20"/>
+         <FillDesc fillProperty="FILL"/>
+        </Polygon>
+       </Contour>
+      </Features>
+     </Set>
+    </LayerFeature>
+    <LayerFeature layerRef="Bottom">
+     <Set net="GND" padUsage="VIA">
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="5.2"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.26" y="5.2"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="6.491"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.26" y="6.491"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="7.782"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.26" y="7.782"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="9.073"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.26" y="9.073"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="10.364"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.26" y="10.364"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="11.655"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.26" y="11.655"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="12.945"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="14.236"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.26" y="14.236"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="15.527"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.26" y="15.527"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="16.818"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="18.109"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.26" y="18.109"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.74" y="19.4"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.26" y="19.4"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.95" y="12.8"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.95" y="17.2"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="12.5" y="1.5"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="12.5" y="2.5"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="12.5" y="3.5"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.525" y="4.05"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="13.525" y="0.9"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="17.5" y="1.5"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="17.5" y="2.5"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="17.5" y="3.5"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.475" y="4.05"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="16.475" y="0.9"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="0.9" y="0.9"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="29.1" y="0.9"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="0.9" y="3.543"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="29.1" y="3.543"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="0.9" y="6.186"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="29.1" y="6.186"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="0.9" y="8.829"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="29.1" y="8.829"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="0.9" y="11.471"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="29.1" y="11.471"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="0.9" y="14.114"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="29.1" y="14.114"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="0.9" y="16.757"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="29.1" y="16.757"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="0.9" y="19.4"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="29.1" y="19.4"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="3.72" y="0.9"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="3.72" y="19.4"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="6.54" y="0.9"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="6.54" y="19.4"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="9.36" y="0.9"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="9.36" y="19.4"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="20.64" y="0.9"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="20.64" y="19.4"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="23.46" y="0.9"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="23.46" y="19.4"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="26.28" y="0.9"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="26.28" y="19.4"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="19.7" y="5.525"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="24.4" y="5.525"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="5.6" y="10.15"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="10.3" y="10.15"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="19.7" y="10.15"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="24.4" y="10.15"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="5.6" y="14.775"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="10.3" y="14.775"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="19.7" y="14.775"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+      <Pad padstackDefRef="VIA_4">
+       <Location x="24.4" y="14.775"/>
+       <StandardPrimitiveRef id="FORME_4"/>
+      </Pad>
+     </Set>
+     <Set net="GND">
+      <Features>
+       <Contour>
+        <Polygon>
+         <PolyBegin x="29.695372" y="20"/>
+         <PolyStepSegment x="29.695372" y="0.3"/>
+         <PolyStepSegment x="0.304628" y="0.3"/>
+         <PolyStepSegment x="0.304628" y="20"/>
+         <PolyStepSegment x="29.695372" y="20"/>
+         <FillDesc fillProperty="FILL"/>
+        </Polygon>
+       </Contour>
+      </Features>
+     </Set>
+    </LayerFeature>
+    <LayerFeature layerRef="CONTOUR">
+     <Set>
+      <Features>
+       <Polyline>
+        <PolyBegin x="0" y="30"/>
+        <PolyStepSegment x="30" y="30"/>
+        <PolyStepSegment x="30" y="0"/>
+        <PolyStepSegment x="0" y="0"/>
+        <PolyStepSegment x="0" y="30"/>
+        <LineDescRef id="TRAIT_5"/>
+       </Polyline>
+      </Features>
+     </Set>
+    </LayerFeature>
+    <LayerFeature layerRef="PERCAGE_L1_L2">
+     <Set net="GND" padUsage="VIA" geometry="VIA_4">
+      <Hole name="H1" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="13.74" y="5.2"/>
+      <Hole name="H2" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="16.26" y="5.2"/>
+      <Hole name="H3" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="13.74" y="6.491"/>
+      <Hole name="H4" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="16.26" y="6.491"/>
+      <Hole name="H5" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="13.74" y="7.782"/>
+      <Hole name="H6" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="16.26" y="7.782"/>
+      <Hole name="H7" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="13.74" y="9.073"/>
+      <Hole name="H8" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="16.26" y="9.073"/>
+      <Hole name="H9" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="13.74" y="10.364"/>
+      <Hole name="H10" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="16.26" y="10.364"/>
+      <Hole name="H11" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="13.74" y="11.655"/>
+      <Hole name="H12" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="16.26" y="11.655"/>
+      <Hole name="H13" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="13.74" y="12.945"/>
+      <Hole name="H14" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="13.74" y="14.236"/>
+      <Hole name="H15" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="16.26" y="14.236"/>
+      <Hole name="H16" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="13.74" y="15.527"/>
+      <Hole name="H17" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="16.26" y="15.527"/>
+      <Hole name="H18" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="13.74" y="16.818"/>
+      <Hole name="H19" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="13.74" y="18.109"/>
+      <Hole name="H20" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="16.26" y="18.109"/>
+      <Hole name="H21" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="13.74" y="19.4"/>
+      <Hole name="H22" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="16.26" y="19.4"/>
+      <Hole name="H23" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="16.95" y="12.8"/>
+      <Hole name="H24" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="16.95" y="17.2"/>
+      <Hole name="H25" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="12.5" y="1.5"/>
+      <Hole name="H26" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="12.5" y="2.5"/>
+      <Hole name="H27" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="12.5" y="3.5"/>
+      <Hole name="H28" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="13.525" y="4.05"/>
+      <Hole name="H29" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="13.525" y="0.9"/>
+      <Hole name="H30" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="17.5" y="1.5"/>
+      <Hole name="H31" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="17.5" y="2.5"/>
+      <Hole name="H32" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="17.5" y="3.5"/>
+      <Hole name="H33" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="16.475" y="4.05"/>
+      <Hole name="H34" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="16.475" y="0.9"/>
+      <Hole name="H35" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="0.9" y="0.9"/>
+      <Hole name="H36" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="29.1" y="0.9"/>
+      <Hole name="H37" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="0.9" y="3.543"/>
+      <Hole name="H38" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="29.1" y="3.543"/>
+      <Hole name="H39" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="0.9" y="6.186"/>
+      <Hole name="H40" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="29.1" y="6.186"/>
+      <Hole name="H41" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="0.9" y="8.829"/>
+      <Hole name="H42" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="29.1" y="8.829"/>
+      <Hole name="H43" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="0.9" y="11.471"/>
+      <Hole name="H44" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="29.1" y="11.471"/>
+      <Hole name="H45" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="0.9" y="14.114"/>
+      <Hole name="H46" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="29.1" y="14.114"/>
+      <Hole name="H47" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="0.9" y="16.757"/>
+      <Hole name="H48" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="29.1" y="16.757"/>
+      <Hole name="H49" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="0.9" y="19.4"/>
+      <Hole name="H50" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="29.1" y="19.4"/>
+      <Hole name="H51" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="3.72" y="0.9"/>
+      <Hole name="H52" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="3.72" y="19.4"/>
+      <Hole name="H53" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="6.54" y="0.9"/>
+      <Hole name="H54" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="6.54" y="19.4"/>
+      <Hole name="H55" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="9.36" y="0.9"/>
+      <Hole name="H56" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="9.36" y="19.4"/>
+      <Hole name="H57" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="20.64" y="0.9"/>
+      <Hole name="H58" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="20.64" y="19.4"/>
+      <Hole name="H59" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="23.46" y="0.9"/>
+      <Hole name="H60" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="23.46" y="19.4"/>
+      <Hole name="H61" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="26.28" y="0.9"/>
+      <Hole name="H62" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="26.28" y="19.4"/>
+      <Hole name="H63" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="19.7" y="5.525"/>
+      <Hole name="H64" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="24.4" y="5.525"/>
+      <Hole name="H65" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="5.6" y="10.15"/>
+      <Hole name="H66" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="10.3" y="10.15"/>
+      <Hole name="H67" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="19.7" y="10.15"/>
+      <Hole name="H68" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="24.4" y="10.15"/>
+      <Hole name="H69" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="5.6" y="14.775"/>
+      <Hole name="H70" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="10.3" y="14.775"/>
+      <Hole name="H71" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="19.7" y="14.775"/>
+      <Hole name="H72" diameter="0.3" platingStatus="VIA" plusTol="0" minusTol="0" x="24.4" y="14.775"/>
+     </Set>
+    </LayerFeature>
+   </Step>
+  </CadData>
+ </Ecad>
+</IPC-2581>

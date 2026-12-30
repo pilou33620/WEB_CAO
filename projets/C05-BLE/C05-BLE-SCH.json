@@ -1,0 +1,311 @@
+{
+ "format": "schemedit-2",
+ "pages": [
+  {
+   "name": "Hiérarchie",
+   "isHierarchy": true,
+   "comps": [],
+   "wires": [],
+   "drawings": [],
+   "uid": 1,
+   "scale": 1,
+   "ox": 554,
+   "oy": 400,
+   "viewed": true
+  },
+  {
+   "name": "Carte test antenne BLE 2400-2483,5 MHz",
+   "isHierarchy": false,
+   "comps": [
+    {
+     "id": 1,
+     "type": "header",
+     "x": 1200,
+     "y": 1420,
+     "rot": 0,
+     "mir": true,
+     "ref": "J1",
+     "value": "U.FL-R-SMT-1(10)",
+     "pkg": "Hirose-U.FL-R-SMT-1",
+     "csvPartName": "CONN_Embase_UFL_HIROSE",
+     "csvMpn": "CL0331-0472-2-10 (Part No.: U.FL-R-SMT-1(10))",
+     "manufacturer": "HIROSE",
+     "symSch": "lib/symbole/header.json",
+     "fpPcb": "lib/empreinte/Hirose-U.FL-R-SMT-1.json"
+    },
+    {
+     "id": 2,
+     "type": "resistor",
+     "x": 1680,
+     "y": 1400,
+     "rot": 0,
+     "mir": false,
+     "ref": "R1",
+     "value": "0R0",
+     "pkg": "0402",
+     "csvPartName": "R0402_0R0",
+     "csvMpn": "xx",
+     "manufacturer": "OPEN",
+     "lcsc": "C17168",
+     "symSch": "lib/symbole/resistor.json",
+     "fpPcb": "lib/empreinte/0402.json",
+     "simModel": "lib/simulation/resistor.sub",
+     "specs": {
+      "Power Rating": "60mW"
+     },
+     "specsProvenance": "catalogue"
+    },
+    {
+     "id": 3,
+     "type": "capacitor",
+     "x": 1460,
+     "y": 1560,
+     "rot": 90,
+     "mir": false,
+     "ref": "C1",
+     "value": "à définir après test",
+     "pkg": "0402",
+     "fpPcb": "lib/empreinte/0402.json",
+     "nonMonte": [
+      "livraison"
+     ]
+    },
+    {
+     "id": 4,
+     "type": "capacitor",
+     "x": 1900,
+     "y": 1560,
+     "rot": 90,
+     "mir": false,
+     "ref": "C2",
+     "value": "à définir après test",
+     "pkg": "0402",
+     "fpPcb": "lib/empreinte/0402.json",
+     "nonMonte": [
+      "livraison"
+     ]
+    },
+    {
+     "id": 5,
+     "type": "port",
+     "x": 1300,
+     "y": 1400,
+     "rot": 180,
+     "mir": false,
+     "ref": "",
+     "value": "RF_IN"
+    },
+    {
+     "id": 6,
+     "type": "gnd",
+     "x": 1300,
+     "y": 1440,
+     "rot": 270,
+     "mir": false,
+     "ref": "",
+     "value": "GND"
+    },
+    {
+     "id": 7,
+     "type": "gnd",
+     "x": 1460,
+     "y": 1660,
+     "rot": 0,
+     "mir": false,
+     "ref": "",
+     "value": "GND"
+    },
+    {
+     "id": 8,
+     "type": "gnd",
+     "x": 1900,
+     "y": 1660,
+     "rot": 0,
+     "mir": false,
+     "ref": "",
+     "value": "GND"
+    },
+    {
+     "id": 10,
+     "type": "annot_text",
+     "x": 1660,
+     "y": 1900,
+     "rot": 0,
+     "mir": false,
+     "ref": "",
+     "value": "ANT s'arrête en bord de zone antenne (MIFA imprimée) : bout volontairement libre, l'antenne vient de WEB_ANTENNA."
+    },
+    {
+     "id": 11,
+     "type": "annot_text",
+     "x": 1660,
+     "y": 1980,
+     "rot": 0,
+     "mir": false,
+     "ref": "",
+     "value": "RF_IN et ANT : ligne 50 Ω ±10 % sur L1, coplanaire avec masse, largeur 1 mm, écart 0,21 mm, sans via."
+    },
+    {
+     "id": 12,
+     "type": "annot_text",
+     "x": 1660,
+     "y": 2060,
+     "rot": 0,
+     "mir": false,
+     "ref": "",
+     "value": "R1 : 0 Ω monté. C1 et C2 : non montés, valeur à définir après test (réseau en pi)."
+    },
+    {
+     "id": 13,
+     "type": "annot_text",
+     "x": 1660,
+     "y": 2140,
+     "rot": 0,
+     "mir": false,
+     "ref": "",
+     "value": "Pas de point de test sur RF_IN ni ANT : exception acceptée au cahier des charges rév. C."
+    },
+    {
+     "id": 14,
+     "type": "port",
+     "x": 2120,
+     "y": 1400,
+     "rot": 180,
+     "mir": false,
+     "ref": "",
+     "value": "ANT"
+    }
+   ],
+   "wires": [
+    {
+     "x1": 1240,
+     "y1": 1400,
+     "x2": 1280,
+     "y2": 1400
+    },
+    {
+     "x1": 1280,
+     "y1": 1400,
+     "x2": 1460,
+     "y2": 1400
+    },
+    {
+     "x1": 1460,
+     "y1": 1400,
+     "x2": 1640,
+     "y2": 1400
+    },
+    {
+     "x1": 1460,
+     "y1": 1520,
+     "x2": 1460,
+     "y2": 1400
+    },
+    {
+     "x1": 1720,
+     "y1": 1400,
+     "x2": 1900,
+     "y2": 1400
+    },
+    {
+     "x1": 1900,
+     "y1": 1400,
+     "x2": 2100,
+     "y2": 1400
+    },
+    {
+     "x1": 1900,
+     "y1": 1520,
+     "x2": 1900,
+     "y2": 1400
+    },
+    {
+     "x1": 1240,
+     "y1": 1400,
+     "x2": 1280,
+     "y2": 1400
+    },
+    {
+     "x1": 1240,
+     "y1": 1440,
+     "x2": 1280,
+     "y2": 1440
+    },
+    {
+     "x1": 1460,
+     "y1": 1600,
+     "x2": 1460,
+     "y2": 1640
+    },
+    {
+     "x1": 1900,
+     "y1": 1600,
+     "x2": 1900,
+     "y2": 1640
+    }
+   ],
+   "drawings": [
+    {
+     "id": 9,
+     "shape": "rect",
+     "type": "rect",
+     "x1": 900,
+     "y1": 1200,
+     "x2": 2420,
+     "y2": 1800,
+     "style": "dashed",
+     "width": 2,
+     "color": "#2f86cc",
+     "label": "ENTREE RF 50 OHMS - 2400 à 2483,5 MHz",
+     "isZone": false
+    }
+   ],
+   "uid": 15,
+   "scale": 0.6146341463414634,
+   "ox": -516.2926829268292,
+   "oy": -683.2,
+   "viewed": true
+  }
+ ],
+ "page": 1,
+ "netClasses": {
+  "RF_IN": "RF",
+  "ANT": "Antenne",
+  "GND": "Masse"
+ },
+ "variantes": {
+  "liste": [
+   {
+    "id": "livraison",
+    "nom": "Livraison : C1 et C2 non montés"
+   }
+  ],
+  "active": "livraison"
+ },
+ "symboles": {},
+ "cartouche": {
+  "titre": "Carte test antenne BLE 2400-2483,5 MHz",
+  "dessine": "Claude (WEB_CAO)",
+  "dateDessin": "2026-12-30"
+ },
+ "contraintes": {
+  "nets": {
+   "RF_IN": {
+    "viasMax": 0,
+    "couches": [
+     0
+    ]
+   },
+   "ANT": {
+    "viasMax": 0,
+    "couches": [
+     0
+    ]
+   }
+  },
+  "groupes": []
+ },
+ "ercMatrice": {},
+ "busAlias": {},
+ "netlist": "* Netlist — Éditeur schématique\n* 30/12/2026 20:00:59\n* 2 feuille(s) · 3 net(s)\n\n=== Composants ===\n  ; repère  valeur            boîtier           feuille\n    C1      à définir après test  0402              f2\n    C2      à définir après test  0402              f2\n    J1      U.FL-R-SMT-1(10)  Hirose-U.FL-R-SMT-1  f2\n    R1      0R0               0402              f2\n\n=== Références Fabricants & Bibliothèque ===\n  ; repère  part name                   part number                 fabricant           empreinte\n  ; C1      —                           —                           —                   lib/empreinte/0402.json\n  ; C2      —                           —                           —                   lib/empreinte/0402.json\n  ; J1      CONN_Embase_UFL_HIROSE      CL0331-0472-2-10 (Part No.: U.FL-R-SMT-1(10))  HIROSE              lib/empreinte/Hirose-U.FL-R-SMT-1.json\n  ; R1      R0402_0R0                   xx                          OPEN                lib/empreinte/0402.json\n\n=== Nets globaux (masses, alimentations, étiquettes globales) ===\n\nNET \"GND\"   ; feuille 2\n    C1.2        (f2)   \n    C2.2        (f2)   \n    J1.2        (f2)   \n\n=== Feuille 1 — Hiérarchie ===\n  (aucun net local)\n\n=== Feuille 2 — Carte test antenne BLE 2400-2483,5 MHz ===\n\nNET \"ANT\"\n    C2.1        \n    R1.2        \n\nNET \"RF_IN\"\n    C1.1        \n    J1.1        \n    R1.1        \n"
+}
