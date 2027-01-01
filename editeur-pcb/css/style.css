@@ -947,6 +947,7 @@
     cursor: pointer;
     transition: all .15s ease;
     white-space: nowrap;
+    -webkit-user-select: none;
     user-select: none;
   }
   .re-main-tab:hover {
@@ -1163,7 +1164,7 @@
   .drcw{position:fixed;top:70px;right:16px;width:380px;max-width:calc(100vw - 32px);max-height:70vh;
     display:flex;flex-direction:column;z-index:900;background:var(--panel);border:1px solid var(--border2);
     border-radius:6px;box-shadow:0 8px 28px rgba(0,0,0,.5);font-size:12px}
-  .drcw-head{display:flex;align-items:center;gap:6px;padding:7px 10px;border-bottom:1px solid var(--border);cursor:move;user-select:none}
+  .drcw-head{display:flex;align-items:center;gap:6px;padding:7px 10px;border-bottom:1px solid var(--border);cursor:move;-webkit-user-select:none;user-select:none}
   .drcw-head b{color:var(--red)}
   .drcw-head span{flex:1;color:var(--txt-dim)}
   .drcw-bar{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--border)}

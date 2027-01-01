@@ -1258,7 +1258,7 @@ b.simXtV,.simXtCoche b.simXtV,.simXtLect b.simXtV{
   font-size:10px;padding:2px 6px;border-radius:3px;cursor:pointer;white-space:nowrap;
 }
 .simBusRSerieLabel{
-  display:inline-flex;align-items:center;gap:3px;font-size:10px;color:var(--txt-dim);cursor:pointer;user-select:none;margin:0 2px;white-space:nowrap;
+  display:inline-flex;align-items:center;gap:3px;font-size:10px;color:var(--txt-dim);cursor:pointer;-webkit-user-select:none;user-select:none;margin:0 2px;white-space:nowrap;
 }
 .simBusRSerieLabel:hover{
   color:var(--txt);

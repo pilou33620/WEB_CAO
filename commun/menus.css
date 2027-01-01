@@ -148,7 +148,7 @@ body.ruban-replie .band{top:100%;bottom:auto;border-bottom:1px solid var(--borde
 .opt-fen[hidden]{display:none}
 #canvasWrap:has(#vueCube) .opt-fen{top:90px;max-height:calc(100% - 148px)}
 .opt-tete{flex:none;display:flex;align-items:center;gap:8px;height:27px;padding:0 6px 0 10px;cursor:move;touch-action:none;
-  background:var(--panel2);border-bottom:1px solid var(--border);font:700 10.5px var(--ui);letter-spacing:.06em;user-select:none}
+  background:var(--panel2);border-bottom:1px solid var(--border);font:700 10.5px var(--ui);letter-spacing:.06em;-webkit-user-select:none;user-select:none}
 .opt-tete span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .opt-tete button{background:none;border:0;color:var(--txt-dim);cursor:pointer;font-size:13px;padding:2px 5px;border-radius:3px}
 .opt-tete button:hover{background:#262a31;color:#fff}

@@ -310,7 +310,7 @@ function rafraichirTable() {
     LIB_STATE.colonnesVisibles.forEach(col => {
       const isTri = LIB_STATE.tri.colonne === col;
       const fleche = isTri ? (LIB_STATE.tri.asc ? " ▲" : " ▼") : "";
-      let styleCol = "cursor:pointer; user-select:none; white-space:nowrap;";
+      let styleCol = "cursor:pointer; -webkit-user-select:none;user-select:none; white-space:nowrap;";
       if (col === colPcb || col === colSch) {
         styleCol += " color:var(--blue); min-width:160px;";
       } else if (col === colSim) {

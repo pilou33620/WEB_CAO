@@ -543,7 +543,7 @@
               </div>
               <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
                 <button id="pBtnKicadImport" type="button">📥 Importer un projet KiCad (.zip)…</button>
-                <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--txt-dim); cursor:pointer; user-select:none;">
+                <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--txt-dim); cursor:pointer; -webkit-user-select:none;user-select:none;">
                   <input type="checkbox" id="pKicadLib" style="accent-color:var(--blue); cursor:pointer;">
                   <span>Ajouter ses symboles et empreintes à la LIB (sans remplacer ceux qui existent)</span>
                 </label>
@@ -622,7 +622,7 @@
             </div>
 
             <div style="margin-top:10px; display:flex; align-items:center; gap:8px; font-size:12px; color:var(--txt-dim);">
-              <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; user-select:none;">
+              <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; -webkit-user-select:none;user-select:none;">
                 <input type="checkbox" id="libInitVide" checked style="accent-color:var(--blue); cursor:pointer;">
                 <span>Copier les composants et empreintes par défaut si le dossier est vide</span>
               </label>
@@ -649,7 +649,7 @@
         <!-- Option d'ergonomie : Mode tactile pour iPad et tablettes -->
         <div class="users" id="blocTactile">
           <h2>Ergonomie & Écran tactile</h2>
-          <label style="display:flex; align-items:flex-start; gap:12px; cursor:pointer; user-select:none;">
+          <label style="display:flex; align-items:flex-start; gap:12px; cursor:pointer; -webkit-user-select:none;user-select:none;">
             <input type="checkbox" id="chkModeTactile" style="margin-top:3px; width:18px; height:18px; cursor:pointer; accent-color:var(--blue);">
             <div>
               <b style="color:var(--txt); font-size:13px;">Mode tactile (iPad Pro / tablette / écran tactile)</b>

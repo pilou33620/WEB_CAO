@@ -287,7 +287,7 @@ function refreshPanels(){
       '<option value="rect"'+(isRect?" selected":"")+'>Rectangle (cadre)</option>'+
       '</select></div>'+
       (isRect ? (
-        '<div class="prop"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;font-weight:600;color:var(--txt);">'+
+        '<div class="prop"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;-webkit-user-select:none;user-select:none;font-weight:600;color:var(--txt);">'+
         '<input type="checkbox" id="pDIsZone"'+(d.isZone||d.category||(d.label&&d.isZone===undefined)?' checked':'')+' style="width:16px;height:16px;accent-color:var(--yellow);"> '+
         'Zone fonctionnelle (Room)</label></div>'+
         '<div class="prop"><label>Catégorie</label>'+

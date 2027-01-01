@@ -514,7 +514,7 @@ function anim3dPage(J){
   return '<!doctype html>\n<html lang="fr"><head><meta charset="utf-8">'+
     '<meta name="viewport" content="width=device-width,initial-scale=1">\n'+
     "<title>"+esc(J.titre)+" — assemblage 3D</title>\n"+
-    "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}"+
+    "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}"+
     "canvas{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}"+
     "p{position:fixed;left:14px;bottom:10px;margin:0;color:#8a929b;font:12px system-ui,sans-serif}</style></head>\n"+
     '<body><canvas id="c"></canvas><p>Glisser : tourner · molette : zoom · double-clic : vue de l\'animation</p>\n'+

@@ -156,7 +156,8 @@ function tactileInitialiser(opts){
 
 /* Le stylet ne sélectionne pas le texte de la page, mode tactile ou non : sur
    iPad, Safari lit un appui long ou un glissé du crayon comme une sélection de
-   texte. En mode tactile, le doigt non plus. La souris garde la sienne, et les
+   texte. En mode tactile, le doigt non plus (sur tablette et téléphone,
+   tactile.css le fait aussi hors de ce mode). La souris garde la sienne, et les
    champs de saisie restent sélectionnables par tous. */
 let TACTILE_POINTEUR = "";
 function tactileSaisissable(n){

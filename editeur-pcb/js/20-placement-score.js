@@ -485,7 +485,7 @@ var PLACEMENT_SCORE = (function() {
 
         <!-- 6. Ordre de placement suggéré -->
         <details style="background:var(--panel2);border:1px solid var(--border2);border-radius:6px;padding:8px 10px;">
-          <summary style="font-weight:600;font-size:11px;color:var(--txt-dim);cursor:pointer;user-select:none;">
+          <summary style="font-weight:600;font-size:11px;color:var(--txt-dim);cursor:pointer;-webkit-user-select:none;user-select:none;">
             Ordre suggéré de placement (Tiers 1 à 4)
           </summary>
           <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;font-size:11px;">
