@@ -158,11 +158,11 @@ function tactileInitialiser(opts){
    iPad, Safari lit un appui long ou un glissé du crayon comme une sélection de
    texte. En mode tactile, le doigt non plus (sur tablette et téléphone,
    tactile.css le fait aussi hors de ce mode). La souris garde la sienne, et les
-   champs de saisie restent sélectionnables par tous. */
+   champs de saisie, résultats et messages restent sélectionnables par tous. */
 let TACTILE_POINTEUR = "";
 function tactileSaisissable(n){
   const el = n && (n.nodeType === 1 ? n : n.parentElement);
-  return !!(el && el.closest && el.closest('input, textarea, [contenteditable]:not([contenteditable="false"])'));
+  return !!el && getComputedStyle(el).webkitUserSelect === "text";   // la liste est dans tactile.css ; la valeur s'hérite
 }
 function tactileAntiSelection(){
   if(TACTILE_POINTEUR !== "" || typeof document.addEventListener !== "function") return;

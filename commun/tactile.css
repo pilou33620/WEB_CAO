@@ -15,7 +15,8 @@ body.mode-tactile #cvBox {
    prend le texte voisin (onglets, panneaux, barre d'état) et pose les poignées
    bleues de Safari d'un bout à l'autre de l'écran. Sur tablette et téléphone
    (pointer:coarse), cela vaut même sans le mode tactile. Les champs de saisie
-   gardent leur sélection : sous iOS, un champ non sélectionnable ne se tape plus. */
+   gardent leur sélection : sous iOS, un champ non sélectionnable ne se tape plus.
+   Les résultats et les messages aussi, pour les copier. */
 canvas,
 body.mode-tactile {
   -webkit-touch-callout: none;
@@ -31,7 +32,21 @@ body.mode-tactile {
 }
 input,
 textarea,
-[contenteditable]:not([contenteditable="false"]) {
+[contenteditable]:not([contenteditable="false"]),
+pre,
+[role="alert"],
+.err,
+#simResultats,
+.rap-corps,
+#rpRes,
+#drcwList,
+.drc-fen .drc-infos,
+.drc-fen .drc-liste,
+#ercResume,
+#ercListe,
+#vbRes,
+#auditListe,
+.insp-texte-message {
   -webkit-touch-callout: default;
   -webkit-user-select: text;
   user-select: text;
